@@ -1,0 +1,70 @@
+# Spec Delta
+
+## Purpose
+
+A short daily summary, ready when I wake up, of today's calendar and of what needs my attention in mail and chat. It is delivered into the app, with a content-free push.
+
+## ADDED Requirements
+
+### Requirement: Daily schedule
+The system SHALL generate one morning brief per day at the configured local time and IANA time zone (default 07:00 Europe/Amsterdam), following daylight saving time changes.
+
+#### Scenario: Normal morning
+- **WHEN** the clock reaches 07:00 Europe/Amsterdam
+- **THEN** generation of today's brief starts
+
+#### Scenario: DST change
+- **WHEN** the day is a daylight saving transition day
+- **THEN** the brief still runs at 07:00 local time
+
+### Requirement: At most one brief per day
+The system SHALL produce at most one brief per local date. If the app was down at the scheduled time, it SHALL produce the missed brief once on startup, as long as it is still that same date and before a configured cutoff (default 12:00).
+
+#### Scenario: Restart after brief
+- **WHEN** the app restarts at 09:00 and today's brief already exists
+- **THEN** no second brief is generated
+
+#### Scenario: Missed schedule
+- **WHEN** the app starts at 08:15 and today's brief does not exist
+- **THEN** today's brief is generated once
+
+### Requirement: Brief contents
+The brief SHALL contain these sections:
+- today's events in time order, with conflicts marked
+- the first free block of at least 60 minutes
+- up to 5 notable unread Important emails from the last 24h, as sender and a one-line gist
+- unread Chat DMs and @mentions from the last 24h, as sender, space and gist
+- one suggested first thing to pick up
+
+#### Scenario: Busy day
+- **WHEN** today has six events, two of which overlap
+- **THEN** the brief lists all six in order and marks the overlapping pair as a conflict
+
+#### Scenario: Empty source
+- **WHEN** there is no qualifying mail
+- **THEN** the mail section says there is nothing important, rather than being omitted
+
+#### Scenario: Source unavailable
+- **WHEN** one source's tool returns an error
+- **THEN** the brief is still produced, and that section says the source could not be read
+
+### Requirement: Delivery in app with content-free push
+The brief SHALL appear in the app as a dedicated brief message. After it is stored, the system SHALL send the `brief_ready` push template, which contains no brief content.
+
+#### Scenario: Brief ready notification
+- **WHEN** today's brief has been stored
+- **THEN** a push "Your morning brief is ready" is sent, and tapping it opens the brief in the app
+
+### Requirement: Brief follow-up
+I SHALL be able to reply to a brief and continue the conversation with the brief as context.
+
+#### Scenario: Ask about a brief item
+- **WHEN** I reply "tell me more about the second email" to the brief
+- **THEN** the agent answers in the same thread using the brief's context and read tools
+
+### Requirement: Brief failure handling
+If brief generation fails, the system SHALL retry up to a configured count with backoff. If it still fails, it SHALL store a short failure note in the app instead of a brief and send no push.
+
+#### Scenario: Persistent model failure
+- **WHEN** all retries fail
+- **THEN** the app shows "Morning brief could not be generated" with the time, and no push is sent
