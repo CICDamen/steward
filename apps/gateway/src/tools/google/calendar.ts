@@ -1,27 +1,12 @@
 import type { StewardConfig } from "@steward/config";
-import { addDays, formatInZone, localDate, startOfLocalDate } from "@steward/shared";
+import { type CalendarEvent, addDays, formatInZone, localDate, startOfLocalDate } from "@steward/shared";
 import { z } from "zod";
 import { ToolError, defineTool } from "../../registry.js";
 import type { CalendarApi, RawEvent } from "./adapters.js";
 import { toToolError } from "./errors.js";
 import { truncate } from "./text.js";
 
-export interface CalendarEvent {
-  id: string;
-  calendarId: string;
-  title: string;
-  /** ISO 8601 with offset for timed events; YYYY-MM-DD for all-day events. */
-  start: string;
-  end: string;
-  allDay: boolean;
-  location: string;
-  myResponse: "accepted" | "declined" | "tentative" | "needsAction";
-  declined: boolean;
-  /** Marked "free" (transparent) in Calendar: doesn't block time. */
-  free: boolean;
-  videoCall: boolean;
-  description: string;
-}
+export type { CalendarEvent };
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const when = z.string().refine((s) => DATE.test(s) || !Number.isNaN(Date.parse(s)), "expected YYYY-MM-DD or ISO 8601");

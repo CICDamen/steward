@@ -26,4 +26,5 @@ WORKDIR /app
 COPY --from=build --chown=1000:1000 /out ./
 USER 1000:1000
 # Works with readOnlyRootFilesystem: writable paths are /tmp (emptyDir) and /data (PVC).
-CMD ["node", "dist/index.js"]
+# Each package.json "main" names its entry point (gateway: dist/index.js, app: dist/server/index.js).
+CMD ["node", "."]

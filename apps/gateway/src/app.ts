@@ -1,7 +1,9 @@
 import { Hono } from "hono";
+import { bearerMatches } from "./auth.js";
 import type { DB } from "./db.js";
 import type { Executor } from "./executor.js";
 import { mcpHandler } from "./mcp.js";
+import { type PushService, SendInput, SubscriptionInput } from "./push.js";
 import type { ToolRegistry } from "./registry.js";
 
 export interface AppDeps {
@@ -12,6 +14,8 @@ export interface AppDeps {
   version: string;
   /** Names of missing settings; empty when ready. Never values. */
   readinessProblems: () => string[];
+  /** Absent when the VAPID Secret is missing; push routes then answer 503. */
+  push?: { service: PushService; publicKey: string } | undefined;
 }
 
 export function createApp(deps: AppDeps): Hono {
@@ -29,5 +33,29 @@ export function createApp(deps: AppDeps): Hono {
   const mcp = mcpHandler(deps);
   app.post("/mcp", (c) => mcp(c));
   app.on(["GET", "DELETE"], "/mcp", (c) => c.json({ error: "method not allowed (stateless server)" }, 405));
+
+  // Push API for the steward pod only (same caller token as MCP). Bodies are strict: a send
+  // names a template and nothing else, so no content can ride along.
+  app.use("/push/*", async (c, next) => {
+    if (!bearerMatches(c.req.header("authorization"), deps.callerToken)) return c.json({ error: "unauthorized" }, 401);
+    if (!deps.push) return c.json({ error: "push_not_configured" }, 503);
+    await next();
+  });
+  const body = async (c: { req: { json: () => Promise<unknown> } }): Promise<unknown> => c.req.json().catch(() => undefined);
+  app.get("/push/vapid-public-key", (c) => c.json({ publicKey: deps.push!.publicKey }));
+  app.get("/push/subscriptions", (c) => c.json({ devices: deps.push!.service.list() }));
+  app.post("/push/subscriptions", async (c) => {
+    const parsed = SubscriptionInput.safeParse(await body(c));
+    if (!parsed.success) return c.json({ error: "invalid_subscription" }, 400);
+    return c.json({ device: deps.push!.service.subscribe(parsed.data) }, 201);
+  });
+  app.delete("/push/subscriptions/:id", (c) =>
+    deps.push!.service.remove(c.req.param("id")) ? c.body(null, 204) : c.json({ error: "not_found" }, 404),
+  );
+  app.post("/push/send", async (c) => {
+    const parsed = SendInput.safeParse(await body(c));
+    if (!parsed.success) return c.json({ error: "invalid_template" }, 400);
+    return c.json(await deps.push!.service.send(parsed.data.template));
+  });
   return app;
 }

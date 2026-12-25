@@ -3,10 +3,12 @@ import { ConfigError, loadConfig } from "@steward/config";
 import { createApp } from "./app.js";
 import { audit, openDb } from "./db.js";
 import { createExecutor } from "./executor.js";
+import { createPushService } from "./push.js";
 import { allowedHosts, createEgressProxy } from "./proxy.js";
 import { ToolRegistry } from "./registry.js";
 import { readSecrets } from "./secrets.js";
 import { buildTools } from "./tools/index.js";
+import { sendNotification } from "web-push";
 
 const VERSION = process.env.STEWARD_VERSION ?? "0.1.0";
 
@@ -23,7 +25,25 @@ function main(): void {
   const registry = new ToolRegistry(buildTools(config, secrets));
   const executor = createExecutor({ db, registry });
 
+  const { vapidPublicKey, vapidPrivateKey, vapidSubject } = secrets;
+  const push =
+    vapidPublicKey && vapidPrivateKey && vapidSubject
+      ? {
+          publicKey: vapidPublicKey,
+          service: createPushService({
+            db,
+            sender: (sub, payload) =>
+              sendNotification(sub, payload, {
+                vapidDetails: { subject: vapidSubject, publicKey: vapidPublicKey, privateKey: vapidPrivateKey },
+                TTL: 4 * 3600,
+                timeout: 10_000,
+              }),
+          }),
+        }
+      : undefined;
+
   const app = createApp({
+    push,
     db,
     registry,
     executor,

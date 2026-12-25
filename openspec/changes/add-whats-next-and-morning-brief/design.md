@@ -65,7 +65,7 @@
 
 ### D2. Model egress through a hostname-allowlisting CONNECT proxy in the gateway
 
-- The steward pod sets `HTTPS_PROXY=http://gateway:3128` and `NO_PROXY=gateway` in the env passed to `query()`, with the rest of `process.env` spread in.
+- The steward pod sets `HTTPS_PROXY=http://gateway:3128` and `NO_PROXY=gateway` in the env passed to `query()`, plus an allowlist of harmless variables from `process.env` (PATH, HOME, locale, TZ, NODE_EXTRA_CA_CERTS). `env` replaces the CLI's environment, so an allowlist rather than a spread keeps stray Secrets (for example the caller token) out of the CLI.
 - The proxy accepts only `CONNECT <host>:443` for hosts in the allowlist for the current auth mode:
   - `oauth`: `api.anthropic.com` and `platform.claude.com`
   - `api_key`: `api.anthropic.com`
@@ -189,15 +189,13 @@ Exact versions get pinned and their docs re-checked at implementation time.
 ### D8. Brief generation
 
 - The scheduler starts one agent run per day in a new thread of kind `brief`, with a fixed system prompt.
-- It uses `outputFormat` with a draft-07 JSON schema containing:
-  - events
-  - conflicts
-  - firstFreeBlock
+- Before the agent run, the job reads today's calendar directly through the gateway (session = the brief thread's id) and computes events, conflicts and the first free block in code. The free block is searched between the later of now and `brief.workdayStart` (default 08:00) and `brief.workdayEnd` (default 18:00), for at least `brief.freeBlockMinutes` (default 60).
+- Those facts go into the prompt. The model then reads mail and chat and returns, through `outputFormat` with a draft-07 JSON schema:
   - mail[≤5]
   - chat
   - suggestion
   - sourceErrors
-- Conflicts and the free block are computed deterministically from the calendar tool result and handed to the prompt, so the model doesn't do time arithmetic.
+- The stored brief merges the computed facts with the model's output, so the model never copies or recomputes times.
 - The UI renders the structured brief. Replies continue that thread with `resume`.
 - One brief per date is enforced by a unique key on the local date in the `briefs` table.
 

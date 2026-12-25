@@ -32,6 +32,10 @@ export const configSchema = z
         time: hhmm.default("07:00"),
         catchUpCutoff: hhmm.default("12:00"),
         retries: z.number().int().min(0).max(10).default(3),
+        /** Window searched for the brief's first free block. */
+        workdayStart: hhmm.default("08:00"),
+        workdayEnd: hhmm.default("18:00"),
+        freeBlockMinutes: z.number().int().min(15).max(480).default(60),
       })
       .prefault({}),
     conflicts: z

@@ -17,7 +17,7 @@ describe("config schema", () => {
   it("applies spec defaults", () => {
     const cfg = parseConfig({ gateway });
     expect(cfg.timezone).toBe("Europe/Amsterdam");
-    expect(cfg.brief).toEqual({ time: "07:00", catchUpCutoff: "12:00", retries: 3 });
+    expect(cfg.brief).toEqual({ time: "07:00", catchUpCutoff: "12:00", retries: 3, workdayStart: "08:00", workdayEnd: "18:00", freeBlockMinutes: 60 });
     expect(cfg.conflicts.schedule).toBe("*/30 6-22 * * *");
     expect(cfg.retention.chatDays).toBe(90);
     expect(cfg.model.auth).toBe("oauth");

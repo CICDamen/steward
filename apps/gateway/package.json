@@ -8,7 +8,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "auth:google": "node dist/cli/auth-google.js"
   },
   "dependencies": {
     "@googleapis/calendar": "20.2.0",
@@ -22,6 +23,7 @@
     "better-sqlite3": "13.2.0",
     "google-auth-library": "11.4.1",
     "hono": "5.0.5",
+    "web-push": "4.0.0",
     "zod": "4.6.7"
   },
   "files": [

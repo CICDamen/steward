@@ -43,11 +43,11 @@
 
 ## 6. Steward app: agent runtime and chat backend
 
-- [ ] 6.1 Add app SQLite migrations: `threads` (kind chat|brief, sdk_session_id), `messages`, `briefs` (unique local date), `conflict_notifications` (date + pair) and `preferences`; verify migration tests
-- [ ] 6.2 Implement the `query()` options factory per design D3 (tools [], settingSources [], MCP header with caller token + thread session, `dontAsk`, `allowedTools`, env with spread `process.env` + nonessential-traffic flags + only the selected credential, `CLAUDE_CONFIG_DIR=/data/claude`, model from config) and the `PreToolUse` guard; verify unit tests snapshot the options per auth mode and that a stray `.claude/settings.json` in the working dir does not change the tool list
-- [ ] 6.3 Implement the chat API: create thread, post message, SSE stream of assistant text plus tool-use indicators (tool name only), resume via `sdk_session_id`, model/gateway errors surfaced as retryable without losing my message; verify integration tests with a stubbed model and a real gateway in test mode
+- [x] 6.1 Add app SQLite migrations: `threads` (kind chat|brief, sdk_session_id), `messages`, `briefs` (unique local date), `conflict_notifications` (date + pair) and `preferences`; verify migration tests
+- [x] 6.2 Implement the `query()` options factory per design D3 (tools [], settingSources [], MCP header with caller token + thread session, `dontAsk`, `allowedTools`, env from an allowlist of `process.env` + nonessential-traffic flags + only the selected credential, `CLAUDE_CONFIG_DIR=/data/claude`, model from config) and the `PreToolUse` guard; verify unit tests snapshot the options per auth mode and that a stray `.claude/settings.json` in the working dir does not change the tool list
+- [x] 6.3 Implement the chat API: create thread, post message, SSE stream of assistant text plus tool-use indicators (tool name only), resume via `sdk_session_id`, model/gateway errors surfaced as retryable without losing my message; verify integration tests with a stubbed model and a real gateway in test mode
 - [ ] 6.4 Write the system prompt for "what's next" (use the tools every turn, Europe/Amsterdam time, say clearly that sending/deleting/paying is not possible in this version); verify a live smoke test against my account answers "what's next?" with the next event and its time
-- [ ] 6.5 Implement the daily retention job (messages, briefs and SDK session JSONL under `CLAUDE_CONFIG_DIR` older than the configured days); verify a test with backdated rows and files shows only the old ones deleted
+- [x] 6.5 Implement the daily retention job (messages, briefs and SDK session JSONL under `CLAUDE_CONFIG_DIR` older than the configured days); verify a test with backdated rows and files shows only the old ones deleted
 
 ## 7. Steward app: PWA UI
 
@@ -58,14 +58,14 @@
 
 ## 8. Notifications
 
-- [ ] 8.1 Implement gateway push endpoints (subscribe, unsubscribe, send by template ID only; 404/410 removes the subscription) with templates `brief_ready`, `calendar_conflict` and `test`; verify tests show extra fields are rejected and gone subscriptions are pruned
-- [ ] 8.2 Implement the conflict detector as a pure function (excludes all-day, declined and free events) and tests for overlap, adjacency (end == start is no conflict), declined and all-day; verify all pass
-- [ ] 8.3 Implement the conflict job (croner `*/30 6-22 * * *` in the configured time zone, direct MCP call with session `scheduler:conflicts`, dedupe per date + pair, push `calendar_conflict`, no model involved); verify an integration test sends exactly one push for a new pair across two runs and still works with the model endpoint unreachable
+- [x] 8.1 Implement gateway push endpoints (subscribe, unsubscribe, send by template ID only; 404/410 removes the subscription) with templates `brief_ready`, `calendar_conflict` and `test`; verify tests show extra fields are rejected and gone subscriptions are pruned
+- [x] 8.2 Implement the conflict detector as a pure function (excludes all-day, declined and free events) and tests for overlap, adjacency (end == start is no conflict), declined and all-day; verify all pass
+- [x] 8.3 Implement the conflict job (croner `*/30 6-22 * * *` in the configured time zone, direct MCP call with session `scheduler:conflicts`, dedupe per date + pair, push `calendar_conflict`, no model involved); verify an integration test sends exactly one push for a new pair across two runs and still works with the model endpoint unreachable
 
 ## 9. Morning brief
 
-- [ ] 9.1 Define the brief JSON schema (draft-07, via `z.toJSONSchema(..., {target: "draft-07"})`) and deterministic pre-computation of conflicts and the first ≥60-minute free block; verify unit tests for the free-block calculation including a full day and an empty day
-- [ ] 9.2 Implement the brief job (croner at the configured time and zone; unique local date; missed-run catch-up on startup before the cutoff; retries with backoff; failure note without push; `brief_ready` push after storing); verify tests for normal run, restart after brief, catch-up at 08:15, no catch-up after 12:00, DST day scheduling and persistent failure
+- [x] 9.1 Define the brief JSON schema (draft-07, via `z.toJSONSchema(..., {target: "draft-07"})`) and deterministic pre-computation of conflicts and the first ≥60-minute free block; verify unit tests for the free-block calculation including a full day and an empty day
+- [x] 9.2 Implement the brief job (croner at the configured time and zone; unique local date; missed-run catch-up on startup before the cutoff; retries with backoff; failure note without push; `brief_ready` push after storing); verify tests for normal run, restart after brief, catch-up at 08:15, no catch-up after 12:00, DST day scheduling and persistent failure
 - [ ] 9.3 Write the brief prompt (sections per spec, ≤5 mail items, "nothing important" for empty sections, source-error notes, one suggestion); verify a live run on my account produces a valid structured brief and replying to it continues the thread
 
 ## 10. Homelab deployment (PR to cicdamen-infra/homelab-k3s)

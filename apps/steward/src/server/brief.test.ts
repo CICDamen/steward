@@ -1,0 +1,177 @@
+import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { parseConfig } from "@steward/config";
+import type { CalendarEvent } from "@steward/shared";
+import { Cron } from "croner";
+import { afterEach, describe, expect, it } from "vitest";
+import { FAKE_TOKEN, type FakeGateway, startFakeGateway } from "../test/fake-gateway.js";
+import type { QueryFn } from "./agent/runner.js";
+import { type Brief, briefOutputSchema, briefStatus, calendarFacts, needsCatchUp, runBrief } from "./brief.js";
+import { openDb } from "./db.js";
+import { createGatewayClient } from "./gateway.js";
+import { dailyPattern } from "./scheduler.js";
+import { createStore } from "./store.js";
+
+const config = parseConfig({ gateway: { url: "http://gateway:8080", proxyUrl: "http://gateway:3128" } });
+const runtime = { config, callerToken: "c", claudeConfigDir: "/tmp/claude", workDir: "/tmp/work", env: {} };
+const DATE = "2026-12-28";
+const at = (hhmm: string, date = DATE) => Date.parse(`${date}T${hhmm}:00+01:00`);
+const ev = (id: string, s: string, e: string): CalendarEvent => ({
+  id, calendarId: "primary", title: `Meeting ${id}`, start: `${DATE}T${s}:00+01:00`, end: `${DATE}T${e}:00+01:00`,
+  allDay: false, location: "", myResponse: "accepted", declined: false, free: false, videoCall: false, description: "",
+});
+const EVENTS = [ev("a", "09:00", "10:00"), ev("b", "09:30", "10:30"), ev("c", "13:00", "14:00")];
+const MODEL_OUT = {
+  mail: [{ sender: "Alex", gist: "Asks whether the contract review can move to Thursday" }],
+  chat: [],
+  suggestion: "Answer Alex before the 09:00 meeting.",
+  sourceErrors: [],
+};
+
+const ok = (structured: unknown = MODEL_OUT) =>
+  [{ type: "result", subtype: "success", is_error: false, result: "", structured_output: structured, session_id: "sess-brief" }] as unknown as SDKMessage[];
+const fail = () =>
+  [{ type: "result", subtype: "error_during_execution", is_error: true, errors: ["API Error: 529 overloaded"], session_id: "s" }] as unknown as SDKMessage[];
+
+function stubQuery(script: SDKMessage[][]): QueryFn & { calls: { prompt: string; options: Options }[] } {
+  const calls: { prompt: string; options: Options }[] = [];
+  const fn = ((args: { prompt: string; options: Options }) => {
+    calls.push(args);
+    const msgs = script.shift() ?? fail();
+    return (async function* () {
+      yield* msgs;
+    })();
+  }) as QueryFn & { calls: typeof calls };
+  fn.calls = calls;
+  return fn;
+}
+
+let gw: FakeGateway | undefined;
+afterEach(async () => {
+  await gw?.close();
+  gw = undefined;
+});
+
+async function setup(script: SDKMessage[][], calendar: () => unknown = () => ({ events: EVENTS })) {
+  gw = await startFakeGateway({ calendar_events: calendar });
+  const db = openDb(":memory:");
+  let now = at("07:00");
+  const store = createStore(db, () => now);
+  const queryFn = stubQuery(script);
+  const sleeps: number[] = [];
+  const deps = {
+    db,
+    store,
+    runtime,
+    queryFn,
+    gateway: createGatewayClient({ url: gw.url, callerToken: FAKE_TOKEN }),
+    now: () => now,
+    sleep: async (ms: number) => void sleeps.push(ms),
+    log: () => {},
+  };
+  return { db, store, deps, queryFn, sleeps, gw, setNow: (t: number) => (now = t) };
+}
+
+describe("morning brief", () => {
+  it("normal run: stores a structured brief, links the session for replies, then pushes brief_ready", async () => {
+    const { db, store, deps, queryFn, gw } = await setup([ok()]);
+    expect(await runBrief(deps, DATE)).toBe("ready");
+    const { threadId, status } = briefStatus(db, DATE)!;
+    expect(status).toBe("ready");
+    const thread = store.getThread(threadId!)!;
+    expect(thread).toMatchObject({ kind: "brief", sdkSessionId: "sess-brief" });
+    const [msg] = store.messages(thread.id);
+    const brief = JSON.parse(msg!.content) as Brief;
+    expect(msg!.role).toBe("brief");
+    expect(brief.events.map((e) => [e.id, e.conflict])).toEqual([["a", true], ["b", true], ["c", false]]);
+    expect(brief.conflicts).toEqual([{ a: "a", b: "b", aTitle: "Meeting a", bTitle: "Meeting b" }]);
+    expect(brief.firstFreeBlock).toEqual({ start: "2026-12-28T08:00:00+01:00", end: "2026-12-28T09:00:00+01:00", minutes: 60 });
+    expect(brief.mail).toEqual(MODEL_OUT.mail);
+    expect(brief.sourceErrors).toEqual([]);
+    expect(gw.pushes).toEqual(["brief_ready"]);
+    // The calendar was read under the brief thread's session; the model got a schema and the facts.
+    expect(gw.calls[0]).toMatchObject({ session: thread.id, tool: "calendar_events" });
+    expect(queryFn.calls[0]!.options.outputFormat).toEqual({ type: "json_schema", schema: briefOutputSchema });
+    expect(queryFn.calls[0]!.prompt).toContain('"firstFreeBlock"');
+  });
+
+  it("restart after the brief: no second brief", async () => {
+    const { deps, queryFn, gw, setNow, db } = await setup([ok(), ok()]);
+    await runBrief(deps, DATE);
+    setNow(at("09:00"));
+    expect(needsCatchUp(db, config, at("09:00"))).toBeNull();
+    expect(await runBrief(deps, DATE)).toBe("exists");
+    expect(queryFn.calls).toHaveLength(1);
+    expect(gw.pushes).toEqual(["brief_ready"]);
+  });
+
+  it("catch-up: starting at 08:15 without today's brief produces it once; not after 12:00 or before 07:00", async () => {
+    const { db, deps } = await setup([ok()]);
+    expect(needsCatchUp(db, config, at("06:59"))).toBeNull();
+    expect(needsCatchUp(db, config, at("12:00"))).toBeNull();
+    expect(needsCatchUp(db, config, at("08:15"))).toBe(DATE);
+    await runBrief(deps, DATE);
+    expect(needsCatchUp(db, config, at("08:15"))).toBeNull();
+  });
+
+  it("runs concurrently at most once per date", async () => {
+    const { deps, queryFn } = await setup([ok(), ok()]);
+    const results = await Promise.all([runBrief(deps, DATE), runBrief(deps, DATE)]);
+    expect(results.sort()).toEqual(["busy", "ready"]);
+    expect(queryFn.calls).toHaveLength(1);
+  });
+
+  it("persistent failure: retries with backoff, stores a failure note, sends no push", async () => {
+    const { db, store, deps, queryFn, sleeps, gw } = await setup([fail(), fail(), ok({ wrong: true }), fail()]);
+    expect(await runBrief(deps, DATE)).toBe("failed");
+    expect(queryFn.calls).toHaveLength(config.brief.retries + 1);
+    expect(sleeps).toEqual([30_000, 60_000, 120_000]);
+    const { status, threadId } = briefStatus(db, DATE)!;
+    expect(status).toBe("failed");
+    expect(store.messages(threadId!)).toMatchObject([{ role: "error", content: "Morning brief could not be generated (07:00)." }]);
+    expect(store.listThreads()).toHaveLength(1); // failed attempts leave no empty threads
+    expect(gw.pushes).toEqual([]);
+  });
+
+  it("recovers on a retry", async () => {
+    const { deps, gw } = await setup([fail(), ok()]);
+    expect(await runBrief(deps, DATE)).toBe("ready");
+    expect(gw.pushes).toEqual(["brief_ready"]);
+  });
+
+  it("still produces a brief when the calendar can't be read, and says so", async () => {
+    const { store, deps, db } = await setup([ok({ ...MODEL_OUT, sourceErrors: ["chat"] })], () => {
+      throw "auth_expired";
+    });
+    expect(await runBrief(deps, DATE)).toBe("ready");
+    const brief = JSON.parse(store.messages(briefStatus(db, DATE)!.threadId!)[0]!.content) as Brief;
+    expect(brief.events).toEqual([]);
+    expect(brief.sourceErrors).toEqual(["calendar", "chat"]);
+  });
+});
+
+describe("free block window", () => {
+  it("uses the whole workday on an empty day and finds nothing on a full one", () => {
+    expect(calendarFacts([], config, DATE, at("07:00")).firstFreeBlock).toEqual({
+      start: "2026-12-28T08:00:00+01:00", end: "2026-12-28T18:00:00+01:00", minutes: 600,
+    });
+    expect(calendarFacts([ev("x", "07:00", "18:30")], config, DATE, at("07:00")).firstFreeBlock).toBeNull();
+  });
+  it("starts from now when the brief is generated late", () => {
+    expect(calendarFacts([], config, DATE, at("11:20")).firstFreeBlock?.start).toBe("2026-12-28T11:20:00+01:00");
+  });
+});
+
+describe("brief schedule", () => {
+  it("fires at 07:00 local on DST transition days", () => {
+    const cron = new Cron(dailyPattern("07:00"), { timezone: "Europe/Amsterdam", paused: true });
+    // Spring forward (2027-03-28) and fall back (2027-10-31).
+    expect(cron.nextRun(new Date("2027-03-27T12:00:00Z"))?.toISOString()).toBe("2027-03-28T05:00:00.000Z");
+    expect(cron.nextRun(new Date("2027-03-28T12:00:00Z"))?.toISOString()).toBe("2027-03-29T05:00:00.000Z");
+    expect(cron.nextRun(new Date("2027-10-30T12:00:00Z"))?.toISOString()).toBe("2027-10-31T06:00:00.000Z");
+    cron.stop();
+  });
+  it("uses a draft-07 schema with every field required", () => {
+    expect(briefOutputSchema.$schema).toBe("http://json-schema.org/draft-07/schema#");
+    expect(briefOutputSchema.required).toEqual(["mail", "chat", "suggestion", "sourceErrors"]);
+  });
+});

@@ -1,0 +1,43 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { Hono } from "hono";
+import { type ChatDeps, chatRoutes } from "./chat.js";
+import { type RouteDeps, appRoutes } from "./routes.js";
+
+export interface ServerDeps extends ChatDeps, RouteDeps {
+  /** Names of missing settings; empty when ready. Never values. */
+  readinessProblems: () => string[];
+  /** Built UI (vite output); omitted in API-only tests. */
+  uiDir?: string | undefined;
+}
+
+export function createServer(deps: ServerDeps): Hono {
+  const app = new Hono();
+  app.get("/healthz", (c) => c.json({ ok: true }));
+  app.get("/readyz", (c) => {
+    const missing = deps.readinessProblems();
+    try {
+      deps.db.prepare("SELECT 1").get();
+    } catch {
+      missing.push("database");
+    }
+    return missing.length === 0 ? c.json({ ready: true }) : c.json({ ready: false, missing }, 503);
+  });
+  app.route("/api", chatRoutes(deps));
+  app.route("/api", appRoutes(deps));
+  app.all("/api/*", (c) => c.json({ error: "not found" }, 404));
+
+  const ui = deps.uiDir;
+  if (ui && existsSync(join(ui, "index.html"))) {
+    const index = readFileSync(join(ui, "index.html"), "utf8");
+    app.use("/sw.js", async (c, next) => {
+      await next();
+      c.header("cache-control", "no-cache");
+    });
+    app.use("/*", serveStatic({ root: ui }));
+    // Client-side routes (/brief/today, /conflicts, /settings, /t/:id) get the app shell.
+    app.get("*", (c) => c.html(index, 200, { "cache-control": "no-cache" }));
+  }
+  return app;
+}

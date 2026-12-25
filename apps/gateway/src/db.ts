@@ -80,7 +80,7 @@ export function openDb(path: string): DB {
 }
 
 export interface AuditRecord {
-  kind: "tool_call" | "tool_outcome" | "request_rejected" | "egress_refused" | "push";
+  kind: "tool_call" | "tool_outcome" | "request_rejected" | "egress_refused" | "push_subscribed" | "push_unsubscribed" | "push_sent";
   sessionId?: string | null;
   tool?: string | null;
   argsHash?: string | null;
