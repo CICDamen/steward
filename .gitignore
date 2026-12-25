@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+*.db
+*.db-*
+.env
+*.secret.yaml
+*.pem
+
+# Built PWA (vite output)
+apps/steward/public/
+.dev/

@@ -44,7 +44,7 @@ None. This is the first change in the project.
 - **Dependencies:**
   - `@anthropic-ai/claude-agent-sdk`, which bundles a Claude Code CLI binary
   - `@modelcontextprotocol/sdk`
-  - `googleapis`
+  - `@googleapis/calendar`, `@googleapis/gmail` and `@googleapis/chat` (per-API packages, instead of the `googleapis` monolith)
   - `web-push`
   - a SQLite driver
   - a cron library with IANA time zone support

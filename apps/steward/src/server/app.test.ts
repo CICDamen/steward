@@ -1,0 +1,91 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseConfig } from "@steward/config";
+import { afterEach, describe, expect, it } from "vitest";
+import { FAKE_TOKEN, type FakeGateway, startFakeGateway } from "../test/fake-gateway.js";
+import type { QueryFn } from "./agent/runner.js";
+import { createServer } from "./app.js";
+import { openDb } from "./db.js";
+import { createGatewayClient } from "./gateway.js";
+import { createStore } from "./store.js";
+
+const config = parseConfig({ gateway: { url: "http://gateway:8080", proxyUrl: "http://gateway:3128" } });
+const runtime = { config, callerToken: FAKE_TOKEN, claudeConfigDir: "/tmp/claude", workDir: "/tmp/work", env: {} };
+const NOW = Date.parse("2026-12-28T08:00:00+01:00");
+const e = (id: string, s: string, en: string) => ({
+  id, calendarId: "primary", title: `T${id}`, start: `2026-12-28T${s}:00+01:00`, end: `2026-12-28T${en}:00+01:00`,
+  allDay: false, location: "Room 1", myResponse: "accepted", declined: false, free: false, videoCall: false, description: "secret notes",
+});
+
+let gw: FakeGateway | undefined;
+afterEach(async () => {
+  await gw?.close();
+  gw = undefined;
+});
+
+async function setup(missing: string[] = [], uiDir?: string) {
+  gw = await startFakeGateway({ calendar_events: () => ({ events: [e("a", "09:00", "10:00"), e("b", "09:30", "11:00")] }) });
+  const db = openDb(":memory:");
+  const app = createServer({
+    db,
+    store: createStore(db),
+    config,
+    runtime,
+    queryFn: (() => {
+      throw new Error("model not used");
+    }) as QueryFn,
+    gateway: createGatewayClient({ url: gw.url, callerToken: FAKE_TOKEN }),
+    now: () => NOW,
+    log: () => {},
+    readinessProblems: () => [...missing],
+    uiDir,
+  });
+  return { app, db, gw };
+}
+
+describe("steward server", () => {
+  it("reports readiness by setting name only", async () => {
+    const { app } = await setup(["CLAUDE_CODE_OAUTH_TOKEN"]);
+    const res = await app.request("/readyz");
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ ready: false, missing: ["CLAUDE_CODE_OAUTH_TOKEN"] });
+  });
+
+  it("lists today's conflicts with times and titles only", async () => {
+    const { app, gw } = await setup();
+    const body = (await (await app.request("/api/conflicts/today")).json()) as { conflicts: { a: object }[] };
+    expect(body).toEqual({
+      date: "2026-12-28",
+      conflicts: [
+        {
+          pairKey: "a|b",
+          a: { id: "a", title: "Ta", start: "2026-12-28T09:00:00+01:00", end: "2026-12-28T10:00:00+01:00" },
+          b: { id: "b", title: "Tb", start: "2026-12-28T09:30:00+01:00", end: "2026-12-28T11:00:00+01:00" },
+        },
+      ],
+    });
+    expect(gw.calls[0]?.session).toBe("ui:conflicts");
+  });
+
+  it("reports today's brief as pending until it exists", async () => {
+    const { app } = await setup();
+    expect(await (await app.request("/api/briefs/today")).json()).toEqual({ date: "2026-12-28", status: "pending", threadId: null });
+  });
+
+  it("relays the test push as a template id", async () => {
+    const { app, gw } = await setup();
+    expect((await app.request("/api/push/test", { method: "POST" })).status).toBe(200);
+    expect(gw.pushes).toEqual(["test"]);
+  });
+
+  it("serves the UI shell for client routes but 404s unknown API paths", async () => {
+    const ui = mkdtempSync(join(tmpdir(), "ui-"));
+    writeFileSync(join(ui, "index.html"), "<!doctype html><title>steward</title>");
+    writeFileSync(join(ui, "sw.js"), "self.addEventListener('push', () => {});");
+    const { app } = await setup([], ui);
+    expect(await (await app.request("/brief/today")).text()).toContain("<title>steward</title>");
+    expect((await app.request("/sw.js")).headers.get("cache-control")).toBe("no-cache");
+    expect((await app.request("/api/nope")).status).toBe(404);
+  });
+});

@@ -1,0 +1,96 @@
+import type { HookCallback, Options } from "@anthropic-ai/claude-agent-sdk";
+import type { StewardConfig } from "@steward/config";
+import { credentialEnv } from "./credentials.js";
+
+export const MCP_SERVER_NAME = "steward";
+export const TOOL_PREFIX = `mcp__${MCP_SERVER_NAME}__`;
+
+/** Ambient variables the claude CLI needs to run; everything else is withheld from the child process. */
+const PASSTHROUGH = ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "TZ", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE"];
+
+export interface AgentRuntime {
+  config: StewardConfig;
+  /** Shared MCP caller token for the gateway. */
+  callerToken: string;
+  /** Writable directory for the CLI's config and session transcripts (CLAUDE_CONFIG_DIR). */
+  claudeConfigDir: string;
+  /** Empty working directory for the CLI (nothing to read there). */
+  workDir: string;
+  env?: NodeJS.ProcessEnv;
+}
+
+export interface TurnOptions {
+  /** Chat thread id: also the gateway session id that carries taint. */
+  threadId: string;
+  systemPrompt: string;
+  /** SDK session to continue, if this is a follow-up. */
+  resume?: string | null;
+  outputSchema?: Record<string, unknown>;
+  abortController?: AbortController;
+}
+
+/** Defence in depth: refuse any tool that isn't one of the gateway's (design D3). */
+export const gatewayOnlyGuard: HookCallback = async (input) => {
+  if (input.hook_event_name === "PreToolUse" && !input.tool_name.startsWith(TOOL_PREFIX)) {
+    return {
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: "Only steward gateway tools are available.",
+      },
+    };
+  }
+  return {};
+};
+
+export function agentEnv(rt: AgentRuntime): Record<string, string> {
+  const src = rt.env ?? process.env;
+  const env: Record<string, string> = {};
+  for (const k of PASSTHROUGH) {
+    const v = src[k];
+    if (v) env[k] = v;
+  }
+  const gatewayHost = new URL(rt.config.gateway.url).hostname;
+  return {
+    ...env,
+    ...credentialEnv(rt.config.model.auth, src),
+    HTTPS_PROXY: rt.config.gateway.proxyUrl,
+    https_proxy: rt.config.gateway.proxyUrl,
+    NO_PROXY: gatewayHost,
+    no_proxy: gatewayHost,
+    CLAUDE_CONFIG_DIR: rt.claudeConfigDir,
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+    ENABLE_CLAUDEAI_MCP_SERVERS: "false",
+    DISABLE_AUTOUPDATER: "1",
+    DISABLE_TELEMETRY: "1",
+    DISABLE_ERROR_REPORTING: "1",
+  };
+}
+
+/** The single factory for every query() steward makes (chat turns and briefs). */
+export function queryOptions(rt: AgentRuntime, turn: TurnOptions): Options {
+  const opts: Options = {
+    tools: [],
+    settingSources: [],
+    mcpServers: {
+      [MCP_SERVER_NAME]: {
+        type: "http",
+        url: `${rt.config.gateway.url.replace(/\/$/, "")}/mcp`,
+        headers: { Authorization: `Bearer ${rt.callerToken}`, "X-Steward-Session": turn.threadId },
+      },
+    },
+    allowedTools: [`${TOOL_PREFIX}*`],
+    permissionMode: "dontAsk",
+    model: rt.config.model.id,
+    systemPrompt: turn.systemPrompt,
+    includePartialMessages: true,
+    cwd: rt.workDir,
+    env: agentEnv(rt),
+    hooks: { PreToolUse: [{ hooks: [gatewayOnlyGuard] }] },
+  };
+  if (turn.resume) opts.resume = turn.resume;
+  if (turn.outputSchema) opts.outputFormat = { type: "json_schema", schema: turn.outputSchema };
+  if (turn.abortController) opts.abortController = turn.abortController;
+  return opts;
+}

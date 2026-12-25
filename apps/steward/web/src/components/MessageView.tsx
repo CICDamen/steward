@@ -1,0 +1,24 @@
+import type { Brief, Message } from "../types.js";
+import { BriefView } from "./BriefView.js";
+
+export function MessageView({ m, onRetry }: { m: Message; onRetry?: (() => void) | undefined }) {
+  if (m.role === "brief") {
+    let brief: Brief | null = null;
+    try {
+      brief = JSON.parse(m.content) as Brief;
+    } catch {
+      /* shown as an error below */
+    }
+    return brief ? <BriefView brief={brief} /> : <div className="msg error">This brief could not be displayed.</div>;
+  }
+  return (
+    <div className={`msg ${m.role}`}>
+      {m.content}
+      {m.role === "error" && onRetry && (
+        <button type="button" className="link" onClick={onRetry}>
+          Retry
+        </button>
+      )}
+    </div>
+  );
+}

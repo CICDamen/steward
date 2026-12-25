@@ -1,0 +1,26 @@
+{
+  "name": "steward",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.30.0",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "lint": "eslint .",
+    "typecheck": "pnpm -r typecheck",
+    "dev:gateway": "mkdir -p .dev && STEWARD_CONFIG=config/steward.dev.yaml GATEWAY_DB=.dev/gateway.db STEWARD_CALLER_TOKEN=${STEWARD_CALLER_TOKEN:-dev-token} node apps/gateway/dist/index.js",
+    "dev:app": "mkdir -p .dev && STEWARD_CONFIG=config/steward.dev.yaml STEWARD_DATA=.dev/app STEWARD_CALLER_TOKEN=${STEWARD_CALLER_TOKEN:-dev-token} node apps/steward/dist/server/index.js"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.12",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0",
+    "vitest": "5.1.2"
+  }
+}

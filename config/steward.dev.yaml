@@ -1,0 +1,8 @@
+# Local development config: both processes on this machine. Production config lives in the
+# homelab repo's ConfigMap (workloads/steward/).
+timezone: Europe/Amsterdam
+model:
+  auth: oauth
+gateway:
+  url: http://127.0.0.1:8080
+  proxyUrl: http://127.0.0.1:3128
