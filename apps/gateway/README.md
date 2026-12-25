@@ -12,9 +12,12 @@ audit log, tunnels the agent's model traffic to allowlisted hosts, and sends web
 | 8080 | `GET`/`DELETE /mcp` | — | 405 (there are no server-side MCP sessions) |
 | 8080 | `GET /healthz` | — | Liveness: always 200 while the process runs |
 | 8080 | `GET /readyz` | — | 200 when ready. Otherwise 503 with `{"ready":false,"missing":[...]}`, listing setting **names**, never values |
+| 8080 | `GET /push/vapid-public-key` | Bearer | The VAPID public key browsers subscribe with |
+| 8080 | `GET`/`POST /push/subscriptions`, `DELETE /push/subscriptions/:id` | Bearer | List, add and remove devices. Endpoints must be a known push service over HTTPS |
+| 8080 | `POST /push/send` | Bearer | Send one fixed template (`brief_ready`, `calendar_conflict`, `test`) to every device. Any other field is rejected |
 | 3128 | `CONNECT host:443` | — (network policy limits callers) | Egress proxy for the agent. Only allowlisted hosts on port 443; anything else gets 403 and an audit record. Plain HTTP requests get 405 |
 
-The push routes (`/push/...`) come with task group 8.
+The push routes answer 503 `push_not_configured` until the VAPID keys are set.
 
 ## Tools
 
@@ -95,7 +98,7 @@ request is rejected.
 | Column | Meaning |
 | :- | :- |
 | `ts` | ISO 8601 UTC |
-| `kind` | `tool_call`, `tool_outcome`, `request_rejected`, `egress_refused` or `push` |
+| `kind` | `tool_call`, `tool_outcome`, `request_rejected`, `egress_refused`, `push_subscribed`, `push_unsubscribed` or `push_sent` |
 | `session_id`, `tool` | Who and what (the tool is null when unknown) |
 | `args_hash` | SHA-256 of the canonical `{tool, args}`. Arguments themselves are never stored |
 | `decision` | `allow`, `deny`, `needs_approval` or `reject` |

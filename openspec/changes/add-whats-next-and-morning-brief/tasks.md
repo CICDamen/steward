@@ -4,7 +4,7 @@
 
 - [x] 1.1 Create the pnpm workspace with `packages/policy`, `apps/gateway`, `apps/steward` and a shared tsconfig/lint/test setup (Vitest); verify `pnpm -r build` and `pnpm -r test` succeed on empty packages
 - [x] 1.2 Re-check current docs and pin exact versions of `@anthropic-ai/claude-agent-sdk`, `@modelcontextprotocol/sdk`, the `@googleapis/*` per-API packages, `web-push`, `better-sqlite3`, `croner`, `hono`, `vite-plugin-pwa`, `zod`, PDD Kit, LemmaScript (`lsc`) and Dafny, noting any behaviour that differs from design.md; verify the lockfile is committed and a short `docs/dependencies.md` lists versions plus doc URLs checked
-- [ ] 1.3 Add Dockerfiles (Node 26 slim, non-root UID 1000, read-only-rootfs friendly, optional deps kept for the CLI binary) and a GitHub Actions workflow pushing `ghcr.io/<owner>/steward-app` and `steward-gateway` with `:main` and `<ver>-<sha12>` tags; verify a CI run publishes both images
+- [x] 1.3 Add Dockerfiles (Node 26 slim, non-root UID 1000, read-only-rootfs friendly, optional deps kept for the CLI binary) and a GitHub Actions workflow pushing `ghcr.io/<owner>/steward-app` and `steward-gateway` with `:main` and `<ver>-<sha12>` tags; verify a CI run publishes both images
 - [x] 1.4 Add the config schema (`steward.yaml`, zod) shared by both apps, with defaults from the specs; verify unit tests reject invalid time zones, unknown auth modes and missing required fields
 
 ## 2. Feasibility spike under gVisor

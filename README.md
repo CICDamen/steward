@@ -1,2 +1,141 @@
 # steward
-A personal assistant on your homelab that tells you what's next and suggests what to pick up, and acts only within rules you set.
+
+A personal assistant that runs on my homelab. It tells me what's next, suggests what to pick up, and acts only within
+rules I set.
+
+steward is an agent with tools. Each tool reaches one outside system, like my calendar or mail. A small, proved policy
+decides what the agent may do with each tool. New abilities come from adding tools, and the policy governs every one
+of them the same way.
+
+## What it does today (milestone 1)
+
+- **"What's next?":** ask in the chat and it answers from my calendar, mail and chat.
+- **Morning brief at 07:00 (Europe/Amsterdam):** today's events and conflicts, the first free hour, important unread
+  mail, Chat messages that need me, and one suggestion of what to pick up. A push notification says it's ready.
+- **Conflict alerts:** every 30 minutes from 06:00 to 22:30 it checks today's calendar and sends one push per new
+  overlap. This check never involves the model.
+
+Everything is read-only for now: it can't send, delete or pay.
+
+## Capabilities
+
+### What the agent can use
+
+The agent's only tools are the ones the gateway serves. Every tool call goes through the policy first.
+
+| Tool | What it gives the agent | Action class | Untrusted |
+| :- | :- | :- | :- |
+| `calendar_events` | My events in a time window (default: today) | `read` | yes |
+| `gmail_recent_important` | Unread Important inbox mail from the recent window: sender, subject, time, snippet. Never message bodies | `read` | yes |
+| `chat_recent_mentions` | Unread Google Chat DMs and messages that @mention me | `read` | yes |
+
+Details per tool, including the exact Google API calls: [apps/gateway/README.md](apps/gateway/README.md#tools).
+
+### What the agent can't do
+
+- **No built-in tools:** no shell, no file access, no web browsing. The agent's built-in tools are switched off, and
+  a guard blocks any tool the gateway doesn't serve.
+- **No credentials:** Google tokens and push keys live only in the gateway. The agent's process gets a short
+  allowlist of environment variables and nothing else.
+- **No direct network access:** the agent can reach only the gateway. Its model traffic goes through the gateway's
+  proxy, which allows only the Anthropic API hosts.
+- **No outbound actions yet:** there's no approval screen, so anything that needs an approval is refused.
+
+### How permissions work
+
+Each tool declares what kind of action it is. On every call, the gateway asks the policy function
+[`decide()`](packages/policy/src/policy.ts) and gets back one of three answers: `allow`, `deny` or `needs_approval`.
+
+| Action class | Meaning | Rule |
+| :- | :- | :- |
+| `read` | Looks something up | Allowed |
+| `write_internal` | Changes something only steward sees, like a task or a preference | Allowed. If the write can make something leave steward (`outboundCapable`), it needs an approval once the session is tainted |
+| `send` | Something leaves steward: an email, a message, an invite reply | Always needs an approval |
+| `delete` | Removes something | Always needs an approval |
+| `pay` | Spends money | Always needs an approval |
+
+Rules that apply to every tool:
+
+- **Deny by default:** an unknown tool, or arguments that don't match the tool's schema, are denied.
+- **One approval, one action:** an approval is bound to one session, one tool and the exact arguments. It works
+  once and then expires.
+- **Untrusted content taints the session:** mail, chat and calendar text can contain instructions written by other
+  people. After the agent reads any of it, nothing can leave steward without my approval for the rest of that
+  session.
+- **Everything is audited:** every decision, and whether the call then succeeded, goes into an append-only log in
+  the gateway. The log never holds arguments or fetched content, only a hash of the arguments.
+
+These rules aren't only tested, they're proved: [LemmaScript](https://github.com/midspiral/LemmaScript) and Dafny
+check `decide()` against its contracts on every CI run. A mutation check breaks the code in 16 ways and confirms the
+proof catches each one. Details and the trust boundary: [packages/policy/README.md](packages/policy/README.md).
+
+### Adding a capability
+
+1. Write the tool in `apps/gateway/src/tools/` with `defineTool`. Give it a name, a description for the model, a
+   zod input schema, and a handler that calls the outside API using the gateway's credentials.
+2. Declare it honestly:
+   - `actionClass`: one of the five classes above
+   - `untrusted`: whether its results contain text written by someone else
+   - `outboundCapable`: for `write_internal` only, whether the write can make something leave steward
+3. Register it in `buildTools` in [apps/gateway/src/tools/index.ts](apps/gateway/src/tools/index.ts). The MCP tool
+   list and the policy registry are both derived from that one list, so they can't drift apart.
+4. If it needs new Google access, add the scope to `GOOGLE_SCOPES` and re-run the consent helper.
+
+The policy itself doesn't change when you add a tool. The declaration in step 2 is what the proof relies on: a
+payment tool labelled `read` would be allowed. Check the class on every new tool when reviewing.
+
+Approved actions (`send`, `delete`, `pay`) need the approval screen, which is planned for a later milestone. Until
+then, tools in those classes are refused.
+
+## How it's built
+
+Two pods on k3s, both sandboxed with gVisor:
+
+```
+ phone/laptop ──tailnet──▶ steward pod ─────────────▶ gateway pod ──▶ Google APIs, web push
+                           web app, chat API,          tools over MCP, policy,
+                           agent, scheduler            audit log, push,
+                           (no credentials)            model proxy ─────────▶ Anthropic API
+```
+
+- **`steward` pod:** the installable web app (PWA), the chat API, the agent (Claude Agent SDK) and the scheduler.
+  It holds no tool credentials and can reach only the gateway.
+- **`gateway` pod:** holds every credential, serves the tools over MCP, runs the policy, keeps the audit log, sends
+  push notifications from fixed templates, and is the agent's only way to the model API.
+- **Storage:** SQLite in each pod. Chat history is kept 90 days; the audit log is kept forever.
+- **Access:** tailnet only, through Traefik. There's no app login; the tailnet is the boundary.
+- **Model auth:** a Claude subscription token (`claude setup-token`) or an API key, switched in config. See the
+  terms note in [apps/steward/README.md](apps/steward/README.md#model-auth-modes).
+
+Deployment lives in [cicdamen-infra/homelab-k3s](https://github.com/cicdamen-infra/homelab-k3s)
+(`workloads/steward/`), synced by Argo CD. CI pushes `ghcr.io/cicdamen/steward-app` and `steward-gateway` on every
+merge to `main`, and Renovate bumps the pinned digests there.
+
+## Repository
+
+| Path | What it is |
+| :- | :- |
+| [`apps/steward`](apps/steward) | The app: web UI, chat API, agent, scheduler, morning brief |
+| [`apps/gateway`](apps/gateway) | The gateway: tools, policy enforcement, audit log, push, model proxy |
+| [`packages/policy`](packages/policy) | The proved policy function `decide()` |
+| [`packages/config`](packages/config) | The config schema (`steward.yaml`) |
+| [`packages/shared`](packages/shared) | Time-zone helpers and calendar calculations (conflicts, free blocks) |
+| [`openspec/`](openspec) | Specs and change proposals ([OpenSpec](https://github.com/Fission-AI/OpenSpec)) |
+| [`docs/dependencies.md`](docs/dependencies.md) | Pinned versions and the docs each was checked against |
+
+## Development
+
+Requires Node 26 and pnpm (version pinned in `package.json`).
+
+```bash
+pnpm install
+pnpm build
+pnpm lint && pnpm typecheck && pnpm test
+
+pnpm dev:gateway                             # terminal 1: gateway on :8080, proxy on :3128
+CLAUDE_CODE_OAUTH_TOKEN=... pnpm dev:app     # terminal 2: app on http://localhost:3000
+```
+
+Proving the policy needs Dafny 4.11: `pnpm --filter @steward/policy verify`. More in each package's README.
+
+`main` is protected: changes go through a pull request, and the `test` and `verify-policy` checks must pass.
