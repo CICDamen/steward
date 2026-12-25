@@ -99,7 +99,8 @@ export function approvalMatches(a: Approval, call: Call, now: number): boolean {
     a.sessionId === call.sessionId &&
     a.tool === call.tool &&
     a.argsHash === call.argsHash &&
-    !a.consumed &&
+    // DELIBERATELY BROKEN (task 3.4): an approval can be reused.
+    true &&
     now < a.expiresAt
   );
 }
