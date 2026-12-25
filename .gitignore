@@ -6,3 +6,7 @@ coverage/
 .env
 *.secret.yaml
 *.pem
+
+# Built PWA (vite output)
+apps/steward/public/
+.dev/

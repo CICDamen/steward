@@ -3,10 +3,11 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["**/dist/**", "**/node_modules/**", "**/coverage/**"] },
+  { ignores: ["**/dist/**", "**/node_modules/**", "**/coverage/**", "apps/steward/public/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   { files: ["**/*.{js,mjs,cjs}"], languageOptions: { globals: globals.node } },
+  { files: ["apps/steward/web/**/*.{ts,tsx}"], languageOptions: { globals: { ...globals.browser, ...globals.serviceworker } } },
   {
     rules: {
       "@typescript-eslint/no-unused-vars": [

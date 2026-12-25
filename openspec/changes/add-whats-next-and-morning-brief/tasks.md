@@ -3,7 +3,7 @@
 ## 1. Repo scaffolding and CI
 
 - [x] 1.1 Create the pnpm workspace with `packages/policy`, `apps/gateway`, `apps/steward` and a shared tsconfig/lint/test setup (Vitest); verify `pnpm -r build` and `pnpm -r test` succeed on empty packages
-- [ ] 1.2 Re-check current docs and pin exact versions of `@anthropic-ai/claude-agent-sdk`, `@modelcontextprotocol/sdk`, the `@googleapis/*` per-API packages, `web-push`, `better-sqlite3`, `croner`, `hono`, `vite-plugin-pwa`, `zod`, PDD Kit, LemmaScript (`lsc`) and Dafny, noting any behaviour that differs from design.md; verify the lockfile is committed and a short `docs/dependencies.md` lists versions plus doc URLs checked
+- [x] 1.2 Re-check current docs and pin exact versions of `@anthropic-ai/claude-agent-sdk`, `@modelcontextprotocol/sdk`, the `@googleapis/*` per-API packages, `web-push`, `better-sqlite3`, `croner`, `hono`, `vite-plugin-pwa`, `zod`, PDD Kit, LemmaScript (`lsc`) and Dafny, noting any behaviour that differs from design.md; verify the lockfile is committed and a short `docs/dependencies.md` lists versions plus doc URLs checked
 - [ ] 1.3 Add Dockerfiles (Node 26 slim, non-root UID 1000, read-only-rootfs friendly, optional deps kept for the CLI binary) and a GitHub Actions workflow pushing `ghcr.io/<owner>/steward-app` and `steward-gateway` with `:main` and `<ver>-<sha12>` tags; verify a CI run publishes both images
 - [x] 1.4 Add the config schema (`steward.yaml`, zod) shared by both apps, with defaults from the specs; verify unit tests reject invalid time zones, unknown auth modes and missing required fields
 
@@ -52,9 +52,9 @@
 ## 7. Steward app: PWA UI
 
 - [ ] 7.1 Build the React/Vite chat UI (thread list, streaming messages, tool indicators, retry on error) with a manifest (standalone, icons) and service worker via `vite-plugin-pwa`; verify Lighthouse marks it installable and it opens standalone from the iPhone Home Screen
-- [ ] 7.2 Add the brief view (renders the structured brief sections, reply continues the thread) and the conflict view (today's overlapping events); verify component tests render a fixture brief and conflict list
+- [x] 7.2 Add the brief view (renders the structured brief sections, reply continues the thread) and the conflict view (today's overlapping events); verify component tests render a fixture brief and conflict list
 - [ ] 7.3 Add the settings screen: enable/disable notifications from a user tap, send a test push, list devices; verify on iPhone (iOS ≥ 16.4) that the test push arrives
-- [ ] 7.4 Write `apps/steward/README.md` (config keys, auth-mode switch including the Anthropic terms note, local dev); verify the documented local-dev command starts the app against a gateway in test mode
+- [x] 7.4 Write `apps/steward/README.md` (config keys, auth-mode switch including the Anthropic terms note, local dev); verify the documented local-dev command starts the app against a gateway in test mode
 
 ## 8. Notifications
 

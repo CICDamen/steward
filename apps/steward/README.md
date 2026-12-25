@@ -1,0 +1,97 @@
+# steward app
+
+The installable web app and the agent. One Node process:
+
+- the chat API and the PWA (React and Vite, `web/`)
+- the agent turns (Claude Agent SDK; tools come only from the gateway over MCP)
+- the scheduler: morning brief, conflict check and retention
+
+It holds no Google or push credentials. Those live in the gateway (`apps/gateway`). Its network egress is limited to the gateway: model traffic goes through the gateway's CONNECT proxy.
+
+## Routes
+
+| Route | Purpose |
+|---|---|
+| `GET /healthz` | Liveness |
+| `GET /readyz` | 503 `{ready:false, missing:[names]}` while a credential or the caller token is missing |
+| `GET/POST /api/threads`, `GET /api/threads/:id` | Threads and their messages |
+| `POST /api/threads/:id/messages` | Sends a message. Returns an SSE stream of `text`, `tool` (name and label only), `done` and `error` (`retryable: true`) events |
+| `POST /api/threads/:id/retry` | Re-runs the last user message after a failed turn |
+| `GET /api/briefs/today` | `{date, status: ready\|failed\|pending, threadId}` |
+| `GET /api/conflicts/today` | Today's overlapping events, read live from the gateway |
+| `GET /api/push/vapid-public-key`, `GET/POST /api/push/devices`, `DELETE /api/push/devices/:id`, `POST /api/push/test` | Pass-through to the gateway's push API |
+| anything else | The PWA (client routes: `/t/:id`, `/brief/today`, `/conflicts`, `/settings`) |
+
+There is no login: the app is reachable only over the tailnet (Traefik `tailscale-only`).
+
+## Configuration
+
+Both apps read `steward.yaml` from `STEWARD_CONFIG` (default `/etc/steward/steward.yaml`). The schema with its defaults is in `packages/config/src/schema.ts`. The keys this app uses:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `timezone` | `Europe/Amsterdam` | All schedules and displayed times |
+| `brief.time` | `07:00` | Daily brief time (follows DST) |
+| `brief.catchUpCutoff` | `12:00` | A missed brief is made on startup only before this time |
+| `brief.retries` | `3` | Retries after a failed brief, with 30 s, 60 s and 120 s backoff |
+| `brief.workdayStart` / `workdayEnd` | `08:00` / `18:00` | Window searched for the first free block |
+| `brief.freeBlockMinutes` | `60` | Minimum free block length |
+| `conflicts.schedule` | `*/30 6-22 * * *` | Conflict check (cron, in `timezone`) |
+| `retention.chatDays` | `90` | Messages, briefs and agent transcripts older than this are deleted daily at 03:15 |
+| `model.id` | `claude-sonnet-5-5` | Model |
+| `model.auth` | `oauth` | `oauth`, `api_key`, `bedrock` or `vertex` (below) |
+| `gateway.url` | required | For example `http://gateway:8080` |
+| `gateway.proxyUrl` | required | For example `http://gateway:3128` |
+
+Environment:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `STEWARD_DATA` | `/data` | `steward.db`, `claude/` (`CLAUDE_CONFIG_DIR`) and `work/` (empty CLI working directory) |
+| `STEWARD_CALLER_TOKEN` | required | Shared secret for the gateway's MCP and push API |
+| `PORT` | `3000` | HTTP port |
+| `STEWARD_UI_DIR` | `public/` next to `dist/` | Built PWA |
+| the selected auth mode's credential | required | See below |
+
+## Model auth modes
+
+Set `model.auth` and provide only that mode's variables. The agent's environment gets only the selected mode's credential. The gateway proxy's allowlist follows the same setting.
+
+| `model.auth` | Variables | Egress allowlist |
+|---|---|---|
+| `oauth` | `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) | `api.anthropic.com`, `platform.claude.com` |
+| `api_key` | `ANTHROPIC_API_KEY` | `api.anthropic.com` |
+| `bedrock` | `AWS_REGION`, optionally `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` or `AWS_BEARER_TOKEN_BEDROCK` | `model.providerHosts` |
+| `vertex` | `CLOUD_ML_REGION`, `ANTHROPIC_VERTEX_PROJECT_ID`, optionally `GOOGLE_APPLICATION_CREDENTIALS` | `model.providerHosts` |
+
+To switch modes:
+
+1. Change `model.auth` in the ConfigMap.
+2. Replace the `steward-model` Secret with the new variables.
+3. Restart both pods; the gateway rebuilds its proxy allowlist at startup.
+
+**Terms note:** `oauth` uses a Claude subscription token. Anthropic's terms say products built on the Agent SDK should use API keys rather than subscription logins. steward is a single-user personal tool, and subscription use is a deliberate choice that may stop working. Switching to `api_key` needs no code change.
+
+## Local development
+
+Requirements: Node 26 and pnpm 12 (see the repo root).
+
+```sh
+pnpm install
+pnpm build                      # all packages; the PWA builds to apps/steward/public
+pnpm dev:gateway                # terminal 1: gateway on :8080, proxy on :3128
+CLAUDE_CODE_OAUTH_TOKEN=... pnpm dev:app   # terminal 2: app on http://localhost:3000
+```
+
+Both use `config/steward.dev.yaml`, data in `.dev/`, and the caller token `dev-token` unless `STEWARD_CALLER_TOKEN` is set.
+
+- **Test mode:** without Google credentials, the gateway starts with no tools. `/readyz` lists the missing secrets, and chat still works end to end, with answers that say the calendar is unavailable.
+- **Google tools locally:** export `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REFRESH_TOKEN` for `dev:gateway` (see `apps/gateway/README.md`, `auth:google`).
+- **Push locally:** also export the `VAPID_*` variables. Browsers allow push on `http://localhost`.
+- **UI work:** run `pnpm --filter @steward/app dev:ui` for Vite with hot reload on :5173. It proxies `/api` to :3000.
+
+Tests: `pnpm --filter @steward/app test`.
+
+- Server tests use a stubbed SDK and a fake gateway that speaks real MCP (`src/test/fake-gateway.ts`).
+- UI tests render the components to static HTML.
+- `src/server/agent/isolation.test.ts` runs the real bundled CLI against that fake gateway. It checks that only gateway tools are loaded and that the headers arrive.

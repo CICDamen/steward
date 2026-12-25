@@ -8,3 +8,5 @@
 openspec
 .agents
 .claude
+apps/steward/public
+.dev

@@ -10,7 +10,9 @@
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "lint": "eslint .",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "dev:gateway": "mkdir -p .dev && STEWARD_CONFIG=config/steward.dev.yaml GATEWAY_DB=.dev/gateway.db STEWARD_CALLER_TOKEN=${STEWARD_CALLER_TOKEN:-dev-token} node apps/gateway/dist/index.js",
+    "dev:app": "mkdir -p .dev && STEWARD_CONFIG=config/steward.dev.yaml STEWARD_DATA=.dev/app STEWARD_CALLER_TOKEN=${STEWARD_CALLER_TOKEN:-dev-token} node apps/steward/dist/server/index.js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
