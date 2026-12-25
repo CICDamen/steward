@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/coverage
+**/*.db
+**/*.db-*
+.git
+.github
+openspec
+.agents
+.claude

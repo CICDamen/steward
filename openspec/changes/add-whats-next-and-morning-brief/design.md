@@ -111,7 +111,8 @@ A `PreToolUse` hook rejects anything not prefixed `mcp__steward__`, as defence i
 
 Rules for the package:
 - No dependencies, no I/O, no classes, no exceptions, no `Date.now()`; the clock is passed in.
-- Plain records, string-literal and discriminated unions, and arrays with `find`/`some`/`every` only. These are constructs the LemmaScript spec lists for both Dafny and Lean, and classes are Dafny-only.
+- Plain records, string-literal unions and arrays. No closures: scans are index recursion with `//@ decreases`, because PDD Kit's Lean translation refuses closures that capture parameters (Dafny accepted them, Lean does not).
+- Contracts quantify over the inputs directly and never call the implementation's helpers, so a bug in a helper cannot hide inside the spec.
 - Argument schema checks stay outside `decide`. The gateway validates arguments with zod and passes `argsValid: boolean` plus a canonical argument hash (sorted-key JSON, then SHA-256), so `decide` has no hashing or parsing. Proofs treat `argsHash` as an opaque string compared for equality.
 
 **PDD workflow in M1:**
@@ -126,12 +127,14 @@ Invariants to prove, starting with I1–I3, which carry the guardrails:
 | # | Invariant |
 | :- | :- |
 | I1 | An unregistered tool or `argsValid = false` ⇒ `deny` |
-| I2 | An outbound class (`send`, `delete`, `pay`, outbound-capable `write_internal`) gives `allow` only if exactly one approval matches the session and `argsHash`, is unconsumed and is unexpired at `now`. That approval is the one returned as consumed |
+| I2 | An outbound class (`send`, `delete`, `pay`, outbound-capable `write_internal` in a tainted session) gives `allow` only if an unconsumed approval for the same session, tool and `argsHash` exists that is unexpired at `now`. That approval is the one returned as consumed |
 | I3 | Taint is monotone: once tainted, `session'.tainted` stays true. A call to an `untrusted` read tool that is allowed yields `session'.tainted = true` |
 | I4 | A non-outbound `read` call with valid arguments ⇒ `allow`, and approvals are never consumed |
 | I5 | The result is total: every input yields exactly one verdict with a reason |
 
-Backend: Dafny, LemmaScript's default and the one with the widest TypeScript coverage. Lean stays an option if Dafny becomes a problem. The exact `lsc`, Dafny and PDD Kit versions are pinned in task 1.2.
+Backend: Dafny, LemmaScript's default and the one with the widest TypeScript coverage. `lsc` (0.6.24) and Dafny (4.11.0) are pinned in `docs/dependencies.md`.
+
+**PDD Kit's role (decided 2026-12-25).** PDD Kit's own LemmaScript backend proves through Lean, not Dafny. We keep Dafny for the proofs and use PDD Kit for planning. Concretely, `pdd-kit tool backend` must accept `policy.ts`, which is what drove the closure-free style. The contracts follow its practice of independent specs. Because PDD Kit's `mutate` and `spec-quality` tools run on the Lean path, the package has its own Dafny mutation test (`pnpm --filter @steward/policy mutate`). Every mutant must be killed, and CI runs it.
 
 **Why now rather than in a later change:** LemmaScript is a Tech Preview, and its supported subset isn't fully documented. Settling the shape of `decide` under the prover before the gateway is built around it avoids rewriting both later.
 
@@ -167,7 +170,7 @@ Backend: Dafny, LemmaScript's default and the one with the widest TypeScript cov
 
 ### D7. Steward app stack
 
-- Node 24 LTS on a Debian slim image. The bundled CLI binary needs glibc or musl, so the image uses glibc and does not install with `--omit=optional`.
+- Node 26 LTS (Node 24 at planning time; 26 became the active LTS) on a Debian slim image. The bundled CLI binary needs glibc or musl, so the image uses glibc and does not install with `--omit=optional`.
 - Hono for the HTTP API, with server-sent events (SSE) streaming replies to the UI.
 - React and Vite for the UI, with `vite-plugin-pwa` providing the manifest and service worker.
 - `better-sqlite3` with plain SQL migrations.

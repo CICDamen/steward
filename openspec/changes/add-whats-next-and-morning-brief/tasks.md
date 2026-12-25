@@ -2,10 +2,10 @@
 
 ## 1. Repo scaffolding and CI
 
-- [ ] 1.1 Create the pnpm workspace with `packages/policy`, `apps/gateway`, `apps/steward` and a shared tsconfig/lint/test setup (Vitest); verify `pnpm -r build` and `pnpm -r test` succeed on empty packages
-- [ ] 1.2 Re-check current docs and pin exact versions of `@anthropic-ai/claude-agent-sdk`, `@modelcontextprotocol/sdk`, `googleapis`, `web-push`, `better-sqlite3`, `croner`, `hono`, `vite-plugin-pwa`, `zod`, PDD Kit, LemmaScript (`lsc`) and Dafny, noting any behaviour that differs from design.md; verify the lockfile is committed and a short `docs/dependencies.md` lists versions plus doc URLs checked
-- [ ] 1.3 Add Dockerfiles (Node 24 slim, non-root UID 1000, read-only-rootfs friendly, optional deps kept for the CLI binary) and a GitHub Actions workflow pushing `ghcr.io/<owner>/steward-app` and `steward-gateway` with `:main` and `<ver>-<sha12>` tags; verify a CI run publishes both images
-- [ ] 1.4 Add the config schema (`steward.yaml`, zod) shared by both apps, with defaults from the specs; verify unit tests reject invalid time zones, unknown auth modes and missing required fields
+- [x] 1.1 Create the pnpm workspace with `packages/policy`, `apps/gateway`, `apps/steward` and a shared tsconfig/lint/test setup (Vitest); verify `pnpm -r build` and `pnpm -r test` succeed on empty packages
+- [ ] 1.2 Re-check current docs and pin exact versions of `@anthropic-ai/claude-agent-sdk`, `@modelcontextprotocol/sdk`, the `@googleapis/*` per-API packages, `web-push`, `better-sqlite3`, `croner`, `hono`, `vite-plugin-pwa`, `zod`, PDD Kit, LemmaScript (`lsc`) and Dafny, noting any behaviour that differs from design.md; verify the lockfile is committed and a short `docs/dependencies.md` lists versions plus doc URLs checked
+- [ ] 1.3 Add Dockerfiles (Node 26 slim, non-root UID 1000, read-only-rootfs friendly, optional deps kept for the CLI binary) and a GitHub Actions workflow pushing `ghcr.io/<owner>/steward-app` and `steward-gateway` with `:main` and `<ver>-<sha12>` tags; verify a CI run publishes both images
+- [x] 1.4 Add the config schema (`steward.yaml`, zod) shared by both apps, with defaults from the specs; verify unit tests reject invalid time zones, unknown auth modes and missing required fields
 
 ## 2. Feasibility spike under gVisor
 
@@ -14,32 +14,32 @@
 
 ## 3. Action policy package (contract-first with PDD Kit)
 
-- [ ] 3.1 Install PDD Kit and the LemmaScript toolchain (`lsc`, Dafny) at the versions pinned in 1.2, add `lemmascript.json` to `packages/policy`, and add a dev container or CI image with Dafny; verify `lsc check --backend=dafny` passes on a trivial annotated function in the package
-- [ ] 3.2 Using PDD Kit's planning step, write the types (`Call`, `ToolSpec` with action class and `untrusted`, `SessionState`, `Approval`, `Decision`), the `decide()` signature and `//@ requires`/`//@ ensures` contracts for invariants I1–I5 from design D4, with stub bodies; verify `lsc gen` translates the file without unsupported-construct errors, and that I approve the contracts as matching the `action-policy` spec
-- [ ] 3.3 Run "Prove the plan" to complete `decide()` and its proofs in the same file (no dependencies, I/O, classes or exceptions; clock passed in); verify `lsc check --backend=dafny` proves at least I1–I3, and record any unproved invariant with its reason in `packages/policy/README.md`
+- [x] 3.1 Install PDD Kit and the LemmaScript toolchain (`lsc`, Dafny) at the versions pinned in 1.2, add `lemmascript.json` to `packages/policy`, and add a dev container or CI image with Dafny; verify `lsc check --backend=dafny` passes on a trivial annotated function in the package
+- [x] 3.2 Using PDD Kit's planning step, write the types (`Call`, `ToolSpec` with action class and `untrusted`, `SessionState`, `Approval`, `Decision`), the `decide()` signature and `//@ requires`/`//@ ensures` contracts for invariants I1–I5 from design D4, with stub bodies; verify `lsc gen` translates the file without unsupported-construct errors, and that I approve the contracts as matching the `action-policy` spec
+- [x] 3.3 Run "Prove the plan" to complete `decide()` and its proofs in the same file (no dependencies, I/O, classes or exceptions; clock passed in); verify `lsc check --backend=dafny` proves at least I1–I3, and record any unproved invariant with its reason in `packages/policy/README.md`
 - [ ] 3.4 Add lint rules to `packages/policy` banning `Date`, `Math.random`, classes, `throw` and imports, plus a CI job running `lsc check` on every change to the package; verify that a deliberately broken contract makes CI fail
-- [ ] 3.5 Write tests for every `action-policy` scenario (unknown tool, invalid args, read allow, outbound needs_approval, taint after untrusted read, tainted outbound, exact match consume, reuse refused, argument mismatch, expiry, determinism), plus property tests (fast-check) mirroring I1–I5; verify all pass
-- [ ] 3.6 Implement the canonical argument encoding and hashing helper outside `decide` (in gateway or a sibling module); verify tests show key order doesn't change the hash and any value change does
-- [ ] 3.7 Document in `packages/policy/README.md` the policy model, the invariants with their proof status, the supported TypeScript subset, and how to run `lsc check` locally; verify the documented command runs as written
+- [x] 3.5 Write tests for every `action-policy` scenario (unknown tool, invalid args, read allow, outbound needs_approval, taint after untrusted read, tainted outbound, exact match consume, reuse refused, argument mismatch, expiry, determinism), plus property tests (fast-check) mirroring I1–I5; verify all pass
+- [x] 3.6 Implement the canonical argument encoding and hashing helper outside `decide` (in gateway or a sibling module); verify tests show key order doesn't change the hash and any value change does
+- [x] 3.7 Document in `packages/policy/README.md` the policy model, the invariants with their proof status, the supported TypeScript subset, and how to run `lsc check` locally; verify the documented command runs as written
 
 ## 4. Gateway core
 
-- [ ] 4.1 Add gateway SQLite migrations for `audit_log` (append-only, enforced with triggers that abort UPDATE/DELETE), `sessions` (taint), `approvals` and `push_subscriptions`; verify a test shows UPDATE/DELETE on `audit_log` fails
-- [ ] 4.2 Implement the tool registry (name, class, untrusted, zod schema, handler) that generates both the MCP tool list and the policy registry; verify a test shows a tool added to the registry appears in both
-- [ ] 4.3 Implement the MCP Streamable HTTP endpoint with constant-time caller-token check and required `X-Steward-Session`, running validate → decide → audit → execute → persist taint → audit outcome; verify integration tests for 401 without token, rejection without session, a denied call never reaching its handler, and audit rows for each case
-- [ ] 4.4 Map `needs_approval` to a tool error "approval required; not available in this version" (M1); verify with a test-only `send` tool that nothing executes and the audit row shows `needs_approval`
-- [ ] 4.5 Implement the CONNECT proxy on :3128 with the auth-mode-derived allowlist and port 443 only, auditing refused attempts; verify tests for allowed host, disallowed host (403), non-443 port (403) and the oauth vs api_key allowlist difference
-- [ ] 4.6 Implement health/readiness endpoints and the startup config + Secret checks (readiness fails naming the missing setting, never its value); verify with tests for missing Google and VAPID secrets
-- [ ] 4.7 Write `apps/gateway/README.md` (ports, endpoints, Secrets, audit schema); verify it matches the implemented routes
+- [x] 4.1 Add gateway SQLite migrations for `audit_log` (append-only, enforced with triggers that abort UPDATE/DELETE), `sessions` (taint), `approvals` and `push_subscriptions`; verify a test shows UPDATE/DELETE on `audit_log` fails
+- [x] 4.2 Implement the tool registry (name, class, untrusted, zod schema, handler) that generates both the MCP tool list and the policy registry; verify a test shows a tool added to the registry appears in both
+- [x] 4.3 Implement the MCP Streamable HTTP endpoint with constant-time caller-token check and required `X-Steward-Session`, running validate → decide → audit → execute → persist taint → audit outcome; verify integration tests for 401 without token, rejection without session, a denied call never reaching its handler, and audit rows for each case
+- [x] 4.4 Map `needs_approval` to a tool error "approval required; not available in this version" (M1); verify with a test-only `send` tool that nothing executes and the audit row shows `needs_approval`
+- [x] 4.5 Implement the CONNECT proxy on :3128 with the auth-mode-derived allowlist and port 443 only, auditing refused attempts; verify tests for allowed host, disallowed host (403), non-443 port (403) and the oauth vs api_key allowlist difference
+- [x] 4.6 Implement health/readiness endpoints and the startup config + Secret checks (readiness fails naming the missing setting, never its value); verify with tests for missing Google and VAPID secrets
+- [x] 4.7 Write `apps/gateway/README.md` (ports, endpoints, Secrets, audit schema); verify it matches the implemented routes
 
 ## 5. Google Workspace read tools
 
 - [ ] 5.1 Manual setup: create the Google Cloud project (Personal audience, or Internal as fallback), enable the Calendar, Gmail and Chat APIs, and create the OAuth client; verify the consent screen grants all read scopes on the Workspace account (record any admin block, and if Chat is blocked set `chat.enabled: false`)
 - [ ] 5.2 Implement the local `auth:google` CLI (loopback redirect, read-only scopes only, prints the `kubectl create secret` command without echoing the token to logs); verify it obtains a refresh token and that the granted scopes contain no write scope
-- [ ] 5.3 Implement the calendar events tool (window ≤ configured maximum, selected calendars, Europe/Amsterdam times, declined/free/all-day flags, truncated descriptions); verify unit tests with recorded API fixtures, including the window-too-large error and declined events
-- [ ] 5.4 Implement the important-mail tool (`is:unread is:important in:inbox newer_than:1d`, `format=metadata`, cap 15, sender/subject/time/snippet); verify tests show no `full`/`raw` format request is ever made and labels are untouched
-- [ ] 5.5 Implement the chat tool (DMs and @mentions in the window, unread via read-state if available; resolve the design open question and note the choice in the gateway README); verify fixture tests for DM, mention, and a non-mention message in a group space being excluded
-- [ ] 5.6 Map Google errors to `auth_expired`, `permission_denied`, `rate_limited` and `unavailable`, and register all three tools as `read` + `untrusted`; verify tests check error mapping and that a gateway DB scan after reads finds no message content
+- [x] 5.3 Implement the calendar events tool (window ≤ configured maximum, selected calendars, Europe/Amsterdam times, declined/free/all-day flags, truncated descriptions); verify unit tests with recorded API fixtures, including the window-too-large error and declined events
+- [x] 5.4 Implement the important-mail tool (`is:unread is:important in:inbox newer_than:1d`, `format=metadata`, cap 15, sender/subject/time/snippet); verify tests show no `full`/`raw` format request is ever made and labels are untouched
+- [x] 5.5 Implement the chat tool (DMs and @mentions in the window, unread via read-state if available; resolve the design open question and note the choice in the gateway README); verify fixture tests for DM, mention, and a non-mention message in a group space being excluded
+- [x] 5.6 Map Google errors to `auth_expired`, `permission_denied`, `rate_limited` and `unavailable`, and register all three tools as `read` + `untrusted`; verify tests check error mapping and that a gateway DB scan after reads finds no message content
 
 ## 6. Steward app: agent runtime and chat backend
 
@@ -64,7 +64,7 @@
 
 ## 9. Morning brief
 
-- [ ] 9.1 Define the brief JSON schema (draft-07, via `z.toJSONSchema(..., {target: "draft-7"})`) and deterministic pre-computation of conflicts and the first ≥60-minute free block; verify unit tests for the free-block calculation including a full day and an empty day
+- [ ] 9.1 Define the brief JSON schema (draft-07, via `z.toJSONSchema(..., {target: "draft-07"})`) and deterministic pre-computation of conflicts and the first ≥60-minute free block; verify unit tests for the free-block calculation including a full day and an empty day
 - [ ] 9.2 Implement the brief job (croner at the configured time and zone; unique local date; missed-run catch-up on startup before the cutoff; retries with backoff; failure note without push; `brief_ready` push after storing); verify tests for normal run, restart after brief, catch-up at 08:15, no catch-up after 12:00, DST day scheduling and persistent failure
 - [ ] 9.3 Write the brief prompt (sections per spec, ≤5 mail items, "nothing important" for empty sections, source-error notes, one suggestion); verify a live run on my account produces a valid structured brief and replying to it continues the thread
 
