@@ -25,7 +25,10 @@ export function ThreadView({ id }: { id: string }) {
       live = false;
     };
   }, [id]);
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [messages, pending]);
+  // Block body: Chromium's scrollIntoView returns a Promise, which React would call as the effect cleanup.
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [messages, pending]);
 
   const run = useCallback(
     async (text: string | null) => {
