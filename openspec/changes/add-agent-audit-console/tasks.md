@@ -41,4 +41,4 @@
 
 - [x] 5.1 Update the root `README.md` ("Everything is audited" and Capabilities) to describe the run log, refusal capture, chain and Activity console; verify links resolve
 - [x] 5.2 Run `pnpm lint && pnpm typecheck && pnpm test` and `openspec validate add-agent-audit-console --strict`; verify all pass
-- [ ] 5.3 Smoke test against the dev gateway: ask "what's next?", trigger a guard refusal with a test hook, and check overview, timeline, session trace, refusals and export reflect it; verify by screenshot
+- [x] 5.3 Smoke test against the dev gateway: ask "what's next?", trigger a guard refusal with a test hook, and check overview, timeline, session trace, refusals and export reflect it; verify by screenshot
