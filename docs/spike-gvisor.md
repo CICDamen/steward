@@ -17,7 +17,7 @@ Checked on the homelab k3s cluster on 2026-12-27, against the production deploym
 | Mode | Evidence | Result |
 | :- | :- | :- |
 | `oauth` | The gateway proxy allows only `api.anthropic.com` and `platform.claude.com` on port 443 and audits every refused `CONNECT`. Across 7 live chat sessions and one restart, `audit_log` holds zero `egress_refused` rows, so the CLI contacted no host outside the design D2 allowlist | Pass |
-| `api_key` | Not run: production uses `oauth` | Open |
+| `api_key` | Out of scope: production uses `oauth`. A local run with the gateway proxy in `api_key` mode (allowlist `api.anthropic.com`) reached Anthropic with nothing refused, but stopped at an invalid key, so no full turn was observed | Not verified |
 
 The proxy doesn't log allowed hosts, so this shows the CLI stays within the allowlist, not that it needs
 both hosts. Testing `api_key` means switching `model.auth` and the `steward-model` Secret (see the homelab

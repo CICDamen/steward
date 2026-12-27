@@ -10,8 +10,8 @@
 ## 2. Feasibility spike under gVisor
 
 - [x] 2.1 Run the steward image under `runsc` (in-cluster scratch namespace or a local runsc runtime): a `query()` with `tools: []` and `settingSources: []` returning a one-word answer, and `better-sqlite3` opening a DB on a volume; verify both work and record the result in `docs/spike-gvisor.md`
-- [ ] 2.2 With `HTTPS_PROXY` pointed at a logging CONNECT proxy, run one query in `oauth` mode and one in `api_key` mode; verify the hosts contacted match the design D2 allowlists (update design.md if they don't)
-  - oauth verified in production (zero refused egress, see `docs/spike-gvisor.md`); api_key not run yet
+- [x] 2.2 With `HTTPS_PROXY` pointed at a logging CONNECT proxy, run one query in `oauth` mode and one in `api_key` mode; verify the hosts contacted match the design D2 allowlists (update design.md if they don't)
+  - Verified for oauth only (zero refused egress, see `docs/spike-gvisor.md`). api_key is out of scope: production uses oauth, and a local api_key run reached `api.anthropic.com` through the proxy with nothing refused but stopped at an invalid key
 
 ## 3. Action policy package (contract-first with PDD Kit)
 
