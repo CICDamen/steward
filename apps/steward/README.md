@@ -38,6 +38,7 @@ Both apps read `steward.yaml` from `STEWARD_CONFIG` (default `/etc/steward/stewa
 | `brief.freeBlockMinutes` | `60` | Minimum free block length |
 | `conflicts.schedule` | `*/30 6-22 * * *` | Conflict check (cron, in `timezone`) |
 | `retention.chatDays` | `90` | Messages, briefs and agent transcripts older than this are deleted daily at 03:15 |
+| `owner.name` | unset | My name, so the agent recognises my own mail, invites and notifications and addresses me as "you" |
 | `model.id` | `claude-sonnet-5-5` | Model |
 | `model.auth` | `oauth` | `oauth`, `api_key`, `bedrock` or `vertex` (below) |
 | `gateway.url` | required | For example `http://gateway:8080` |
@@ -49,6 +50,7 @@ Environment:
 |---|---|---|
 | `STEWARD_DATA` | `/data` | `steward.db`, `claude/` (`CLAUDE_CONFIG_DIR`) and `work/` (empty CLI working directory) |
 | `STEWARD_CALLER_TOKEN` | required | Shared secret for the gateway's MCP and push API |
+| `STEWARD_OWNER_EMAILS` | unset | My email addresses, comma-separated (overrides `owner.emails`). Comes from a Secret so the addresses stay out of the public config repo |
 | `PORT` | `3000` | HTTP port |
 | `STEWARD_UI_DIR` | `public/` next to `dist/` | Built PWA |
 | the selected auth mode's credential | required | See below |

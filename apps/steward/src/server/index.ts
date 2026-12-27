@@ -13,12 +13,13 @@ import { openDb } from "./db.js";
 import { createGatewayClient } from "./gateway.js";
 import { runRetention } from "./retention.js";
 import { startScheduler } from "./scheduler.js";
+import { withOwnerEmails } from "./owner.js";
 import { createStore } from "./store.js";
 
 function main(): void {
   let config;
   try {
-    config = loadConfig();
+    config = withOwnerEmails(loadConfig(), process.env);
   } catch (e) {
     console.error(e instanceof ConfigError ? e.message : `cannot load config: ${String(e)}`);
     process.exit(1);
