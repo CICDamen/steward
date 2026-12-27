@@ -137,6 +137,20 @@ describe("morning brief", () => {
     expect(gw.pushes).toEqual([]);
   });
 
+  it("stops retrying when the model credential is the problem", async () => {
+    const signedOut = [{ type: "result", subtype: "success", is_error: true, result: "Not logged in · Please run /login", session_id: "s" }] as unknown as SDKMessage[];
+    const { db, store, deps, queryFn, sleeps, gw } = await setup([signedOut, ok()]);
+    expect(await runBrief(deps, DATE)).toBe("failed");
+    expect(queryFn.calls).toHaveLength(1);
+    expect(sleeps).toEqual([]);
+    const { threadId } = briefStatus(db, DATE)!;
+    expect(store.messages(threadId!)).toMatchObject([
+      { role: "error", content: "Morning brief could not be generated (07:00). Steward isn't signed in to the model." },
+    ]);
+    expect(db.prepare("SELECT outcome, error_kind FROM agent_runs").all()).toEqual([{ outcome: "error", error_kind: "model_auth" }]);
+    expect(gw.pushes).toEqual([]);
+  });
+
   it("recovers on a retry", async () => {
     const { deps, gw } = await setup([fail(), ok()]);
     expect(await runBrief(deps, DATE)).toBe("ready");

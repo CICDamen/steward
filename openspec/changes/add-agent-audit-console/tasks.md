@@ -17,6 +17,7 @@
 - [x] 2.5 Route chat turns, retries and brief attempts through `recordRun` (`chat.ts`, `brief.ts`) and record `job_runs` for morning brief, conflict check and retention in `scheduler.ts`; verify each trigger produces the expected run/job rows in tests
 - [x] 2.6 Close orphaned runs as `aborted` at startup in `index.ts`; verify with a test that seeds an open run
 - [x] 2.7 Confirm `retention.ts` leaves audit tables alone, and add a content-scan test (read fixture mail through a turn, then search the audit tables for its subject/snippet); verify both pass
+- [x] 2.8 Classify model sign-in failures ("Not logged in", invalid key, 401, expired or revoked OAuth token) as error kind `model_auth`: name the setting to set in the chat error, mark it not retryable, stop brief retries, and add it to the reason glossary; verify runner, chat and brief tests
 
 ## 3. Steward app: audit API
 

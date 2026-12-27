@@ -118,7 +118,12 @@ export function briefStatus(db: DB, date: string): { status: "ready" | "failed";
   return r ? { status: r.status, threadId: r.thread_id } : null;
 }
 
-async function attempt(deps: BriefDeps, date: string, threadId: string): Promise<{ brief: Brief; sessionId: string } | null> {
+/** One brief attempt: the brief, `model_auth` when the model credential is the problem, or null for any other failure. */
+async function attempt(
+  deps: BriefDeps,
+  date: string,
+  threadId: string,
+): Promise<{ brief: Brief; sessionId: string } | "model_auth" | null> {
   const now = deps.now ?? Date.now;
   const config = deps.runtime.config;
   const cal = await todaysEvents(deps.gateway, threadId);
@@ -147,7 +152,7 @@ ${cal.ok ? JSON.stringify(facts) : "The calendar could not be read."}`;
   for await (const ev of turn) {
     if (ev.type === "error") {
       deps.log?.(`brief ${date}: ${ev.kind}`);
-      return null;
+      return ev.kind === "model_auth" ? "model_auth" : null;
     }
     if (ev.type === "done") {
       const parsed = BriefModelOutput.safeParse(ev.structured);
@@ -186,11 +191,14 @@ export async function runBrief(deps: BriefDeps, date: string): Promise<BriefOutc
   running.add(date);
   try {
     const retries = deps.runtime.config.brief.retries;
-    for (let i = 0; i <= retries; i++) {
+    let signedOut = false;
+    for (let i = 0; i <= retries && !signedOut; i++) {
       if (i > 0) await sleep(30_000 * 2 ** (i - 1));
       const thread = store.createThread("brief", `Morning brief ${date}`);
       const result = await attempt(deps, date, thread.id);
-      if (result) {
+      // Retrying can't fix a missing or rejected model credential.
+      signedOut = result === "model_auth";
+      if (result && result !== "model_auth") {
         db.transaction(() => {
           store.addMessage(thread.id, "brief", JSON.stringify(result.brief));
           store.setSdkSession(thread.id, result.sessionId);
@@ -208,7 +216,8 @@ export async function runBrief(deps: BriefDeps, date: string): Promise<BriefOutc
     const tz = deps.runtime.config.timezone;
     db.transaction(() => {
       const thread = store.createThread("brief", `Morning brief ${date}`);
-      store.addMessage(thread.id, "error", `Morning brief could not be generated (${formatInZone(now(), tz).slice(11, 16)}).`);
+      const why = signedOut ? " Steward isn't signed in to the model." : "";
+      store.addMessage(thread.id, "error", `Morning brief could not be generated (${formatInZone(now(), tz).slice(11, 16)}).${why}`);
       db.prepare("INSERT INTO briefs (local_date, thread_id, status, created_at) VALUES (?, ?, 'failed', ?)").run(
         date,
         thread.id,

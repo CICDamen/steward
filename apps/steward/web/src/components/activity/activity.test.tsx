@@ -91,7 +91,7 @@ describe("reason glossary", () => {
     "unauthenticated", "missing_session",
     "host_not_allowed", "port_not_allowed", "bad_target", "not_connect",
     "not_gateway_tool", "permission_denied",
-    "model_unreachable", "gateway_unreachable", "failed",
+    "model_auth", "model_unreachable", "gateway_unreachable", "failed",
     "auth_expired", "rate_limited", "unavailable", "invalid_window", "internal",
     "ready", "exists", "busy", "calendar_error", "pushed", "exception",
   ];

@@ -23,3 +23,15 @@ The `PreToolUse` guard SHALL record each denial it issues as an agent-side refus
 #### Scenario: Guard denial
 - **WHEN** the guard denies `Bash`
 - **THEN** a refusal event for `Bash` with source `guard` exists for the current run, and the tool does not run
+
+### Requirement: Model sign-in failures are named
+A run that fails because the model credential is missing, invalid, expired or revoked SHALL end with error kind `model_auth`, distinct from other failures. The chat SHALL say that steward isn't signed in to the model and name the setting to set for the configured auth mode, never its value. Such a failure SHALL NOT be offered as retryable, and the morning brief SHALL NOT retry it.
+
+#### Scenario: Token missing in oauth mode
+- **WHEN** a chat turn runs without `CLAUDE_CODE_OAUTH_TOKEN` and the agent reports "Not logged in"
+- **THEN** the thread shows "Steward isn't signed in to the model. Set CLAUDE_CODE_OAUTH_TOKEN (model.auth: oauth) and restart steward.", the stream's error has `retryable: false`, and the run record has error kind `model_auth`
+
+#### Scenario: Brief without a credential
+- **WHEN** the morning brief's first attempt fails with `model_auth`
+- **THEN** no further attempts are made, and the stored failure note says steward isn't signed in to the model
+

@@ -18,6 +18,7 @@ export const REASONS: Record<string, string> = {
   not_gateway_tool: "Blocked by the guard: not a gateway tool",
   permission_denied: "Denied by the agent's permission check",
   // Run errors
+  model_auth: "Not signed in to the model: the credential is missing, invalid or expired",
   model_unreachable: "Couldn't reach the model",
   gateway_unreachable: "Couldn't reach the gateway",
   failed: "The run failed",

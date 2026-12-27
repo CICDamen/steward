@@ -162,4 +162,15 @@ describe("chat API", () => {
     expect(dump).not.toContain(subject);
     expect(dump).not.toContain("offsite");
   });
+
+  it("names the setting to fix when the model credential is missing, and doesn't offer a retry", async () => {
+    const { app, store, db } = setup([[failure("Not logged in · Please run /login")]]);
+    const id = await newThread(app);
+    const events = await sse(await post(app, `/api/threads/${id}/messages`, { text: "what's next?" }));
+    expect(events.at(-1)).toMatchObject({ event: "error", data: { kind: "model_auth", retryable: false } });
+    expect(store.messages(id).at(-1)!.content).toBe(
+      "Steward isn't signed in to the model. Set CLAUDE_CODE_OAUTH_TOKEN (model.auth: oauth) and restart steward.",
+    );
+    expect(db.prepare("SELECT outcome, error_kind FROM agent_runs").get()).toEqual({ outcome: "error", error_kind: "model_auth" });
+  });
 });

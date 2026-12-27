@@ -73,6 +73,9 @@
   - Recording failures are caught and logged as codes, never content.
   - A failure to record never fails the turn. Availability for the user wins over completeness. A missing run shows up as a gap in the trail.
 - **Startup:** any `agent_runs` row with `ended_at IS NULL` is closed as `aborted`.
+- **Sign-in failures:**
+  - Without a model credential, the agent quits in under a second with "Not logged in · Please run /login". Before this change that showed up only as a generic `failed`, with nothing in the gateway's log.
+  - `classifyError` checks for sign-in failures first and returns `model_auth`. The chat names the setting to set for the configured auth mode, and the brief doesn't retry.
 - **Cost of resumed runs:**
   - The SDK's `total_cost_usd` is a running total for a resumed session, and chat follow-ups resume the thread's session.
   - So each run stores the reported total (`cost_reported_usd`) and marks whether it resumed.

@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
+import { credentialNames } from "./agent/credentials.js";
 import { type AgentRuntime, queryOptions } from "./agent/options.js";
 import { type QueryFn, type TurnEvent, runTurn } from "./agent/runner.js";
 import type { AuditLog, RunTrigger } from "./audit/log.js";
@@ -16,6 +17,7 @@ export const TOOL_LABELS: Record<string, string> = {
 };
 
 const ERROR_TEXT: Record<string, string> = {
+  model_auth: "Steward isn't signed in to the model.",
   model_unreachable: "Steward could not reach the model.",
   gateway_unreachable: "Steward could not reach its gateway.",
   failed: "Steward could not answer this time.",
@@ -37,6 +39,12 @@ export function chatRoutes(deps: ChatDeps): Hono {
   const now = deps.now ?? Date.now;
   const log = deps.log ?? console.error;
   const busy = new Set<string>();
+  const mode = deps.runtime.config.model.auth;
+  /** The message shown in the thread; a sign-in failure names the setting to fix (never its value). */
+  const errorText = (kind: string) =>
+    kind === "model_auth"
+      ? `${ERROR_TEXT.model_auth} Set ${credentialNames(mode).join(" and ")} (model.auth: ${mode}) and restart steward.`
+      : ERROR_TEXT[kind]!;
   const app = new Hono();
 
   app.get("/threads", (c) => c.json({ threads: store.listThreads() }));
@@ -87,8 +95,11 @@ export function chatRoutes(deps: ChatDeps): Hono {
           } else {
             if (ev.sessionId) store.setSdkSession(threadId, ev.sessionId);
             log(`turn failed in thread ${threadId}: ${ev.kind}`);
-            const msg = store.addMessage(threadId, "error", ERROR_TEXT[ev.kind]!);
-            await sse.writeSSE({ event: "error", data: JSON.stringify({ kind: ev.kind, retryable: true, message: msg }) });
+            const msg = store.addMessage(threadId, "error", errorText(ev.kind));
+            await sse.writeSSE({
+              event: "error",
+              data: JSON.stringify({ kind: ev.kind, retryable: ev.kind !== "model_auth", message: msg }),
+            });
           }
         }
       } finally {

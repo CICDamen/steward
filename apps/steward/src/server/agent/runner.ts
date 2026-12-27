@@ -4,7 +4,7 @@ import { TOOL_PREFIX } from "./options.js";
 
 export type QueryFn = (args: { prompt: string; options: Options }) => Query | AsyncIterable<SDKMessage>;
 
-export type ErrorKind = "model_unreachable" | "gateway_unreachable" | "failed";
+export type ErrorKind = "model_auth" | "model_unreachable" | "gateway_unreachable" | "failed";
 
 /** What the SDK's result message says about the run, minus any content. */
 export interface ResultMeta {
@@ -37,6 +37,10 @@ export function resultMeta(m: SDKResultMessage): ResultMeta {
 }
 
 export function classifyError(text: string): ErrorKind {
+  // Sign-in problems first: a missing, invalid, expired or revoked model credential. Retrying won't help.
+  if (/not logged in|please run \/login|invalid api key|invalid x-api-key|authentication_error|oauth token (has expired|has been revoked)|API Error: 401/i.test(text)) {
+    return "model_auth";
+  }
   if (/mcp|gateway/i.test(text)) return "gateway_unreachable";
   if (/connection error|ECONNREFUSED|ECONNRESET|ETIMEDOUT|fetch failed|proxy|overloaded|API Error: (5\d\d|Connection)|socket hang up|ENOTFOUND/i.test(text)) {
     return "model_unreachable";

@@ -1,6 +1,6 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
-import { type QueryFn, runTurn } from "./runner.js";
+import { type QueryFn, classifyError, runTurn } from "./runner.js";
 
 const resultMsg = (extra: Record<string, unknown>) =>
   ({
@@ -55,5 +55,26 @@ describe("runTurn result metadata", () => {
     const bare = { type: "result", subtype: "success", is_error: false, result: "ok", session_id: "s1" } as unknown as SDKMessage;
     for await (const e of runTurn(once(bare), "p", {})) events.push(e);
     expect(events[0]).toMatchObject({ meta: { figures: { tokensIn: 0, costUsd: 0, turns: 0 }, denials: [] } });
+  });
+});
+
+describe("classifyError", () => {
+  it("recognises sign-in failures before anything else", () => {
+    for (const text of [
+      "Not logged in · Please run /login",
+      "Invalid API key · Please run /login",
+      'API Error: 401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}',
+      "OAuth token has expired. Please obtain a new token or refresh your existing token.",
+      "OAuth token has been revoked",
+    ]) {
+      expect(classifyError(text), text).toBe("model_auth");
+    }
+  });
+
+  it("keeps the other kinds", () => {
+    expect(classifyError("API Error: Connection error.")).toBe("model_unreachable");
+    expect(classifyError("API Error: 529 overloaded")).toBe("model_unreachable");
+    expect(classifyError("MCP server steward failed to connect")).toBe("gateway_unreachable");
+    expect(classifyError("something else")).toBe("failed");
   });
 });
