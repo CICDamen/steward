@@ -91,11 +91,42 @@ then, tools in those classes are refused.
 
 Two pods on k3s, both sandboxed with gVisor:
 
-```
- phone/laptop ──tailnet──▶ steward pod ─────────────▶ gateway pod ──▶ Google APIs, web push
-                           web app, chat API,          tools over MCP, policy,
-                           agent, scheduler            audit log, push,
-                           (no credentials)            model proxy ─────────▶ Anthropic API
+```mermaid
+flowchart LR
+    user(["Phone / laptop"])
+
+    subgraph k3s["k3s · gVisor"]
+        direction LR
+        subgraph app["steward pod · no credentials"]
+            direction TB
+            web["Web app (PWA)<br/>+ chat API"]
+            agent["Agent<br/>Claude Agent SDK"]
+            sched["Scheduler"]
+            web --> agent
+        end
+        subgraph gw["gateway pod · holds every credential"]
+            direction TB
+            tools["Tools over MCP"]
+            policy{{"Policy<br/>decide()"}}
+            audit[("Audit log")]
+            push["Push"]
+            proxy["Model proxy"]
+            tools --> policy --> audit
+        end
+    end
+
+    google["Google APIs"]
+    webpush["Web push"]
+    anthropic["Anthropic API"]
+
+    user -- tailnet --> web
+    agent -- MCP --> tools
+    sched -- MCP --> tools
+    sched --> push
+    agent -- model traffic --> proxy
+    policy -- allow --> google
+    push --> webpush
+    proxy --> anthropic
 ```
 
 - **`steward` pod:** the installable web app (PWA), the chat API, the agent (Claude Agent SDK) and the scheduler.
