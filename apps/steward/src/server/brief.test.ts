@@ -5,6 +5,7 @@ import { Cron } from "croner";
 import { afterEach, describe, expect, it } from "vitest";
 import { FAKE_TOKEN, type FakeGateway, startFakeGateway } from "../test/fake-gateway.js";
 import type { QueryFn } from "./agent/runner.js";
+import { createAuditLog } from "./audit/log.js";
 import { type Brief, briefOutputSchema, briefStatus, calendarFacts, needsCatchUp, runBrief } from "./brief.js";
 import { openDb } from "./db.js";
 import { createGatewayClient } from "./gateway.js";
@@ -61,6 +62,7 @@ async function setup(script: SDKMessage[][], calendar: () => unknown = () => ({ 
   const deps = {
     db,
     store,
+    audit: createAuditLog(db, () => now),
     runtime,
     queryFn,
     gateway: createGatewayClient({ url: gw.url, callerToken: FAKE_TOKEN }),
@@ -92,6 +94,9 @@ describe("morning brief", () => {
     expect(gw.calls[0]).toMatchObject({ session: thread.id, tool: "calendar_events" });
     expect(queryFn.calls[0]!.options.outputFormat).toEqual({ type: "json_schema", schema: briefOutputSchema });
     expect(queryFn.calls[0]!.prompt).toContain('"firstFreeBlock"');
+    expect(db.prepare("SELECT trigger, session_id, outcome FROM agent_runs").all()).toEqual([
+      { trigger: "brief", session_id: thread.id, outcome: "ok" },
+    ]);
   });
 
   it("restart after the brief: no second brief", async () => {

@@ -1,0 +1,25 @@
+# Spec Delta
+
+## Purpose
+
+Adds the requirement that the agent runtime records every run and every refusal it makes itself, so activity on the steward side of the boundary can be audited alongside the gateway's log.
+
+## ADDED Requirements
+
+### Requirement: Runs are observable
+Every `query()` steward makes SHALL go through one recording wrapper. The wrapper opens a run record before the first message and closes it on the result message, on an error, or when the run is aborted. The record's figures SHALL come from the SDK result message: `usage`, `total_cost_usd`, `num_turns` and `permission_denials`.
+
+#### Scenario: Every query recorded
+- **WHEN** a chat turn and a brief attempt each run one query
+- **THEN** two run records exist, one with trigger `chat` and one with trigger `brief`
+
+#### Scenario: Recording failure does not break the turn
+- **WHEN** writing the run record fails
+- **THEN** the turn still completes for the user, and the failure is logged without content
+
+### Requirement: Guard refusals recorded
+The `PreToolUse` guard SHALL record each denial it issues as an agent-side refusal before returning the deny decision.
+
+#### Scenario: Guard denial
+- **WHEN** the guard denies `Bash`
+- **THEN** a refusal event for `Bash` with source `guard` exists for the current run, and the tool does not run

@@ -3,6 +3,7 @@ import { parseConfig } from "@steward/config";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import type { QueryFn } from "./agent/runner.js";
+import { createAuditLog } from "./audit/log.js";
 import { chatRoutes } from "./chat.js";
 import { openDb } from "./db.js";
 import { createStore } from "./store.js";
@@ -31,10 +32,11 @@ function stubQuery(script: SDKMessage[][]): QueryFn & { calls: { prompt: string;
 }
 
 function setup(script: SDKMessage[][]) {
-  const store = createStore(openDb(":memory:"));
+  const db = openDb(":memory:");
+  const store = createStore(db);
   const queryFn = stubQuery(script);
-  const app = new Hono().route("/api", chatRoutes({ store, runtime, queryFn, log: () => {} }));
-  return { app, store, queryFn };
+  const app = new Hono().route("/api", chatRoutes({ store, audit: createAuditLog(db), runtime, queryFn, log: () => {} }));
+  return { app, store, queryFn, db };
 }
 
 async function sse(res: Response): Promise<{ event: string; data: Record<string, unknown> }[]> {
@@ -106,12 +108,13 @@ describe("chat API", () => {
   });
 
   it("treats a thrown SDK error as a failed turn, not a crash", async () => {
-    const store = createStore(openDb(":memory:"));
+    const db = openDb(":memory:");
+    const store = createStore(db);
     const queryFn: QueryFn = () =>
       ({
         [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(new Error("fetch failed")) }),
       }) as unknown as ReturnType<QueryFn>;
-    const app = new Hono().route("/api", chatRoutes({ store, runtime, queryFn, log: () => {} }));
+    const app = new Hono().route("/api", chatRoutes({ store, audit: createAuditLog(db), runtime, queryFn, log: () => {} }));
     const id = await newThread(app);
     const events = await sse(await post(app, `/api/threads/${id}/messages`, { text: "hi" }));
     expect(events.at(-1)).toMatchObject({ event: "error", data: { kind: "model_unreachable" } });
@@ -122,5 +125,41 @@ describe("chat API", () => {
     const id = await newThread(app);
     expect((await post(app, `/api/threads/${id}/messages`, { text: "  " })).status).toBe(400);
     expect((await post(app, "/api/threads/nope/messages", { text: "hi" })).status).toBe(404);
+  });
+
+  it("records one run per turn, with chat and chat_retry triggers and tool uses", async () => {
+    const { app, db } = setup([
+      [failure("API Error: Connection error.")],
+      [
+        ev({ type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t1", name: "mcp__steward__calendar_events", input: {} } }),
+        result("Standup at 09:30."),
+      ],
+    ]);
+    const id = await newThread(app);
+    await sse(await post(app, `/api/threads/${id}/messages`, { text: "what's next?" }));
+    await sse(await post(app, `/api/threads/${id}/retry`));
+    expect(db.prepare("SELECT trigger, session_id, thread_id, outcome, error_kind, tool_calls FROM agent_runs ORDER BY seq").all()).toEqual([
+      { trigger: "chat", session_id: id, thread_id: id, outcome: "error", error_kind: "model_unreachable", tool_calls: 0 },
+      { trigger: "chat_retry", session_id: id, thread_id: id, outcome: "ok", error_kind: null, tool_calls: 1 },
+    ]);
+  });
+
+  it("keeps message and reply text out of the audit tables", async () => {
+    const subject = "Quarterly numbers for ACME";
+    const { app, db } = setup([
+      [
+        ev({ type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t1", name: "mcp__steward__gmail_recent_important", input: {} } }),
+        ev({ type: "content_block_delta", index: 1, delta: { type: "text_delta", text: `Mail: ${subject}` } }),
+        result(`Mail: ${subject}`),
+      ],
+    ]);
+    const id = await newThread(app);
+    await sse(await post(app, `/api/threads/${id}/messages`, { text: "anything about the private offsite?" }));
+    const dump = JSON.stringify(
+      ["agent_runs", "agent_events", "job_runs"].flatMap((t) => db.prepare(`SELECT * FROM ${t}`).all()),
+    );
+    expect(dump).toContain("gmail_recent_important");
+    expect(dump).not.toContain(subject);
+    expect(dump).not.toContain("offsite");
   });
 });

@@ -1,20 +1,16 @@
 import { useEffect, useState } from "react";
 import { api } from "./api.js";
 import { ConflictList } from "./components/ConflictList.js";
+import { Activity } from "./components/activity/Activity.js";
 import { Settings } from "./components/Settings.js";
 import { ThreadView } from "./components/ThreadView.js";
+import { link, navigate } from "./links.js";
 import type { ConflictPair, Thread } from "./types.js";
 
-export function navigate(path: string, replace = false) {
-  if (replace) history.replaceState(null, "", path);
-  else history.pushState(null, "", path);
-  dispatchEvent(new PopStateEvent("popstate"));
-}
-
-function usePath(): string {
-  const [path, setPath] = useState(location.pathname);
+function usePath(): { path: string; search: string } {
+  const [loc, setLoc] = useState({ path: location.pathname, search: location.search });
   useEffect(() => {
-    const on = () => setPath(location.pathname);
+    const on = () => setLoc({ path: location.pathname, search: location.search });
     addEventListener("popstate", on);
     // The service worker asks an open window to navigate when a notification is tapped.
     const onMsg = (e: MessageEvent<{ type?: string; url?: string }>) => {
@@ -26,7 +22,22 @@ function usePath(): string {
       navigator.serviceWorker?.removeEventListener("message", onMsg);
     };
   }, []);
-  return path;
+  return loc;
+}
+
+/** Refusals since Activity was last opened; opening Activity marks them seen. */
+function useUnseenRefusals(path: string): number {
+  const [n, setN] = useState(0);
+  const inActivity = path.startsWith("/activity");
+  useEffect(() => {
+    if (inActivity) {
+      setN(0);
+      void api.auditSeen().catch(() => {});
+    } else {
+      void api.auditUnseen().then((r) => setN(r.refusals)).catch(() => {});
+    }
+  }, [inActivity, path]);
+  return n;
 }
 
 function Home() {
@@ -96,14 +107,9 @@ function Conflicts() {
   );
 }
 
-function link(e: React.MouseEvent<HTMLAnchorElement>) {
-  if (e.metaKey || e.ctrlKey || e.button !== 0) return;
-  e.preventDefault();
-  navigate(e.currentTarget.getAttribute("href")!);
-}
-
 export function App() {
-  const path = usePath();
+  const { path, search } = usePath();
+  const unseen = useUnseenRefusals(path);
   const thread = /^\/t\/([\w-]+)$/.exec(path)?.[1];
   return (
     <div className="app">
@@ -112,6 +118,15 @@ export function App() {
           steward
         </a>
         <nav>
+          <a
+            href="/activity"
+            onClick={link}
+            aria-current={path.startsWith("/activity") ? "page" : undefined}
+            aria-label={unseen > 0 ? `Activity, ${unseen} new refusal${unseen === 1 ? "" : "s"}` : undefined}
+          >
+            Activity
+            {unseen > 0 && <span className="dot" aria-hidden="true" />}
+          </a>
           <a href="/conflicts" onClick={link}>
             Conflicts
           </a>
@@ -127,6 +142,8 @@ export function App() {
           <TodayBrief />
         ) : path === "/conflicts" ? (
           <Conflicts />
+        ) : path === "/activity" || path.startsWith("/activity/") ? (
+          <Activity path={path} search={search} />
         ) : path === "/settings" ? (
           <Settings />
         ) : (

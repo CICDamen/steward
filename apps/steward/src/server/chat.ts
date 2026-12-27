@@ -4,6 +4,8 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { type AgentRuntime, queryOptions } from "./agent/options.js";
 import { type QueryFn, type TurnEvent, runTurn } from "./agent/runner.js";
+import type { AuditLog, RunTrigger } from "./audit/log.js";
+import { recordRun } from "./audit/record.js";
 import { chatSystemPrompt } from "./prompts.js";
 import type { Store } from "./store.js";
 
@@ -21,6 +23,7 @@ const ERROR_TEXT: Record<string, string> = {
 
 export interface ChatDeps {
   store: Store;
+  audit: AuditLog;
   runtime: AgentRuntime;
   queryFn: QueryFn;
   now?: () => number;
@@ -44,17 +47,33 @@ export function chatRoutes(deps: ChatDeps): Hono {
     return c.json({ thread, messages: store.messages(thread.id) });
   });
 
-  const stream = (c: Context, threadId: string, text: string) =>
+  const stream = (c: Context, threadId: string, text: string, trigger: RunTrigger) =>
     streamSSE(c, async (sse) => {
       busy.add(threadId);
       try {
         const thread = store.getThread(threadId)!;
-        const options = queryOptions(deps.runtime, {
+        const meta = {
+          trigger,
+          sessionId: threadId,
           threadId,
-          systemPrompt: chatSystemPrompt(deps.runtime.config, now()),
-          resume: thread.sdkSessionId,
-        });
-        for await (const ev of runTurn(deps.queryFn, text, options) as AsyncGenerator<TurnEvent>) {
+          model: deps.runtime.config.model.id,
+          resumed: thread.sdkSessionId !== null,
+        };
+        const turn = recordRun(
+          deps.audit,
+          meta,
+          (onRefusal) => {
+            const options = queryOptions(deps.runtime, {
+              threadId,
+              systemPrompt: chatSystemPrompt(deps.runtime.config, now()),
+              resume: thread.sdkSessionId,
+              onRefusal,
+            });
+            return runTurn(deps.queryFn, text, options);
+          },
+          log,
+        );
+        for await (const ev of turn as AsyncGenerator<TurnEvent>) {
           if (ev.type === "text") await sse.writeSSE({ event: "text", data: JSON.stringify({ delta: ev.delta }) });
           else if (ev.type === "tool") {
             await sse.writeSSE({
@@ -85,7 +104,7 @@ export function chatRoutes(deps: ChatDeps): Hono {
     if (busy.has(thread.id)) return c.json({ error: "a reply is still being written" }, 409);
     store.addMessage(thread.id, "user", body.data.text);
     store.setTitleIfEmpty(thread.id, body.data.text);
-    return stream(c, thread.id, body.data.text);
+    return stream(c, thread.id, body.data.text, "chat");
   });
 
   /** Re-runs the last user message after a failed turn (the message itself was kept). */
@@ -95,7 +114,7 @@ export function chatRoutes(deps: ChatDeps): Hono {
     if (busy.has(thread.id)) return c.json({ error: "a reply is still being written" }, 409);
     const last = [...store.messages(thread.id)].reverse().find((m) => m.role === "user");
     if (!last) return c.json({ error: "nothing to retry" }, 400);
-    return stream(c, thread.id, last.content);
+    return stream(c, thread.id, last.content, "chat_retry");
   });
 
   return app;

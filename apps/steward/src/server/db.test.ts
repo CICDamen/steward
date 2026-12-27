@@ -3,12 +3,12 @@ import { migrate, openDb } from "./db.js";
 import { createStore } from "./store.js";
 
 describe("app database", () => {
-  it("creates the M1 tables once", () => {
+  it("creates the tables once", () => {
     const db = openDb(":memory:");
     migrate(db);
     const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map((t) => t.name);
-    expect(tables).toEqual(expect.arrayContaining(["threads", "messages", "briefs", "conflict_notifications", "preferences"]));
-    expect(db.prepare("SELECT count(*) n FROM schema_migrations").get()).toEqual({ n: 1 });
+    expect(tables).toEqual(expect.arrayContaining(["threads", "messages", "briefs", "conflict_notifications", "preferences", "agent_runs", "agent_events", "job_runs"]));
+    expect(db.prepare("SELECT count(*) n FROM schema_migrations").get()).toEqual({ n: 2 });
   });
 
   it("allows one brief per local date", () => {
