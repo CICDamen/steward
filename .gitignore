@@ -10,3 +10,6 @@ coverage/
 # Built PWA (vite output)
 apps/steward/public/
 .dev/
+
+# Refresh token written by the auth:google helper
+google-refresh-token
