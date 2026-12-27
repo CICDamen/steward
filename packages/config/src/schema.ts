@@ -82,6 +82,14 @@ export const configSchema = z
           .prefault({}),
       })
       .prefault({}),
+    /** Who steward works for, so the agent recognises my own mail, invites and notifications. */
+    owner: z
+      .object({
+        name: z.string().min(1).optional(),
+        /** Usually supplied by STEWARD_OWNER_EMAILS (a Secret) to keep addresses out of Git. */
+        emails: z.array(z.email()).default([]),
+      })
+      .prefault({}),
     approvals: z
       .object({
         ttlSeconds: z.number().int().min(1).default(600),
