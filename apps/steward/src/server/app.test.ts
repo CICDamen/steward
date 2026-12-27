@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { FAKE_TOKEN, type FakeGateway, startFakeGateway } from "../test/fake-gateway.js";
 import type { QueryFn } from "./agent/runner.js";
 import { createServer } from "./app.js";
+import { createAuditLog } from "./audit/log.js";
 import { openDb } from "./db.js";
 import { createGatewayClient } from "./gateway.js";
 import { createStore } from "./store.js";
@@ -30,6 +31,7 @@ async function setup(missing: string[] = [], uiDir?: string) {
   const app = createServer({
     db,
     store: createStore(db),
+    audit: createAuditLog(db),
     config,
     runtime,
     queryFn: (() => {
@@ -85,7 +87,10 @@ describe("steward server", () => {
     writeFileSync(join(ui, "sw.js"), "self.addEventListener('push', () => {});");
     const { app } = await setup([], ui);
     expect(await (await app.request("/brief/today")).text()).toContain("<title>steward</title>");
+    expect(await (await app.request("/activity/session/x")).text()).toContain("<title>steward</title>");
+    expect(await (await app.request("/activity/timeline?decision=deny")).text()).toContain("<title>steward</title>");
     expect((await app.request("/sw.js")).headers.get("cache-control")).toBe("no-cache");
     expect((await app.request("/api/nope")).status).toBe(404);
+    expect((await app.request("/api/audit/nope")).status).toBe(404);
   });
 });

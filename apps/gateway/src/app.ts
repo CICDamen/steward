@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { auditRoutes } from "./audit-api.js";
 import { bearerMatches } from "./auth.js";
 import type { DB } from "./db.js";
 import type { Executor } from "./executor.js";
@@ -33,6 +34,8 @@ export function createApp(deps: AppDeps): Hono {
   const mcp = mcpHandler(deps);
   app.post("/mcp", (c) => mcp(c));
   app.on(["GET", "DELETE"], "/mcp", (c) => c.json({ error: "method not allowed (stateless server)" }, 405));
+
+  app.route("/audit", auditRoutes(deps));
 
   // Push API for the steward pod only (same caller token as MCP). Bodies are strict: a send
   // names a template and nothing else, so no content can ride along.

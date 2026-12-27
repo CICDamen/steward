@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, send } from "../api.js";
+import { link } from "../links.js";
 import type { Message, Thread } from "../types.js";
 import { MessageView } from "./MessageView.js";
 
@@ -61,7 +62,12 @@ export function ThreadView({ id }: { id: string }) {
   const last = messages.at(-1);
   return (
     <div className="thread">
-      <h2 className="thread-title">{thread?.title || (thread?.kind === "brief" ? "Morning brief" : "New chat")}</h2>
+      <div className="thread-head">
+        <h2 className="thread-title">{thread?.title || (thread?.kind === "brief" ? "Morning brief" : "New chat")}</h2>
+        <a className="thread-activity" href={`/activity/session/${encodeURIComponent(id)}`} onClick={link} title="Activity for this conversation">
+          Activity
+        </a>
+      </div>
       <div className="messages" aria-live="polite">
         {messages.map((m) => (
           <MessageView key={m.id} m={m} onRetry={m === last && m.role === "error" && !pending ? () => void run(null) : undefined} />

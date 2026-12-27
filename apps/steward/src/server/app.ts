@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
+import { auditRoutes } from "./audit/routes.js";
 import { type ChatDeps, chatRoutes } from "./chat.js";
 import { type RouteDeps, appRoutes } from "./routes.js";
 
@@ -26,6 +27,7 @@ export function createServer(deps: ServerDeps): Hono {
   });
   app.route("/api", chatRoutes(deps));
   app.route("/api", appRoutes(deps));
+  app.route("/api/audit", auditRoutes(deps));
   app.all("/api/*", (c) => c.json({ error: "not found" }, 404));
 
   const ui = deps.uiDir;
@@ -36,7 +38,7 @@ export function createServer(deps: ServerDeps): Hono {
       c.header("cache-control", "no-cache");
     });
     app.use("/*", serveStatic({ root: ui }));
-    // Client-side routes (/brief/today, /conflicts, /settings, /t/:id) get the app shell.
+    // Client-side routes (/brief/today, /conflicts, /settings, /t/:id, /activity/*) get the app shell.
     app.get("*", (c) => c.html(index, 200, { "cache-control": "no-cache" }));
   }
   return app;

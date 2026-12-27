@@ -1,5 +1,6 @@
 import type { HookCallback, Options } from "@anthropic-ai/claude-agent-sdk";
 import type { StewardConfig } from "@steward/config";
+import type { OnRefusal } from "../audit/record.js";
 import { credentialEnv } from "./credentials.js";
 
 export const MCP_SERVER_NAME = "steward";
@@ -27,21 +28,28 @@ export interface TurnOptions {
   resume?: string | null;
   outputSchema?: Record<string, unknown>;
   abortController?: AbortController;
+  /** Told about every tool the guard refuses, for the run log. */
+  onRefusal?: OnRefusal;
 }
 
-/** Defence in depth: refuse any tool that isn't one of the gateway's (design D3). */
-export const gatewayOnlyGuard: HookCallback = async (input) => {
-  if (input.hook_event_name === "PreToolUse" && !input.tool_name.startsWith(TOOL_PREFIX)) {
-    return {
-      hookSpecificOutput: {
-        hookEventName: "PreToolUse",
-        permissionDecision: "deny",
-        permissionDecisionReason: "Only steward gateway tools are available.",
-      },
-    };
-  }
-  return {};
-};
+/** Defence in depth: refuse any tool that isn't one of the gateway's (design D3), reporting each refusal. */
+export function gatewayGuard(onRefusal?: OnRefusal): HookCallback {
+  return async (input) => {
+    if (input.hook_event_name === "PreToolUse" && !input.tool_name.startsWith(TOOL_PREFIX)) {
+      onRefusal?.(input.tool_name, "not_gateway_tool");
+      return {
+        hookSpecificOutput: {
+          hookEventName: "PreToolUse",
+          permissionDecision: "deny",
+          permissionDecisionReason: "Only steward gateway tools are available.",
+        },
+      };
+    }
+    return {};
+  };
+}
+
+export const gatewayOnlyGuard: HookCallback = gatewayGuard();
 
 export function agentEnv(rt: AgentRuntime): Record<string, string> {
   const src = rt.env ?? process.env;
@@ -87,7 +95,7 @@ export function queryOptions(rt: AgentRuntime, turn: TurnOptions): Options {
     includePartialMessages: true,
     cwd: rt.workDir,
     env: agentEnv(rt),
-    hooks: { PreToolUse: [{ hooks: [gatewayOnlyGuard] }] },
+    hooks: { PreToolUse: [{ hooks: [gatewayGuard(turn.onRefusal)] }] },
   };
   if (turn.resume) opts.resume = turn.resume;
   if (turn.outputSchema) opts.outputFormat = { type: "json_schema", schema: turn.outputSchema };

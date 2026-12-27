@@ -7,8 +7,10 @@ import { missingCredentials } from "./agent/credentials.js";
 import type { AgentRuntime } from "./agent/options.js";
 import type { QueryFn } from "./agent/runner.js";
 import { createServer } from "./app.js";
-import { needsCatchUp, runBrief } from "./brief.js";
-import { checkConflicts } from "./conflicts.js";
+import { createAuditLog } from "./audit/log.js";
+import { recordJob } from "./audit/record.js";
+import { type BriefOutcome, needsCatchUp, runBrief } from "./brief.js";
+import { CONFLICT_SESSION, checkConflicts } from "./conflicts.js";
 import { openDb } from "./db.js";
 import { createGatewayClient } from "./gateway.js";
 import { runRetention } from "./retention.js";
@@ -35,6 +37,9 @@ function main(): void {
 
   const db = openDb(`${dataDir}/steward.db`);
   const store = createStore(db);
+  const audit = createAuditLog(db);
+  const orphans = audit.closeOrphans();
+  if (orphans.runs + orphans.jobs > 0) console.error(`audit: closed ${orphans.runs} runs and ${orphans.jobs} jobs left open as aborted`);
   const runtime: AgentRuntime = { config, callerToken, claudeConfigDir, workDir };
   const gateway = createGatewayClient({ url: config.gateway.url, callerToken });
   const queryFn = query as QueryFn;
@@ -43,6 +48,7 @@ function main(): void {
   const app = createServer({
     db,
     store,
+    audit,
     config,
     runtime,
     queryFn,
@@ -56,18 +62,30 @@ function main(): void {
   );
   if (missing.length > 0) console.error(`not ready, missing settings: ${missing.join(", ")}`);
 
-  const briefDeps = { db, store, gateway, runtime, queryFn, log };
+  const briefDeps = { db, store, audit, gateway, runtime, queryFn, log };
+  const briefJob = (date: string) =>
+    recordJob(audit, "brief", null, () => runBrief(briefDeps, date), (r: BriefOutcome) => ({
+      outcome: r === "failed" ? "error" : "ok",
+      detail: r,
+    }), log);
   startScheduler(
     config,
     {
-      brief: (date) => runBrief(briefDeps, date),
-      conflicts: () => checkConflicts({ db, gateway, config }),
-      retention: () => log(`retention: ${JSON.stringify(runRetention(db, claudeConfigDir, config.retention.chatDays))}`),
+      brief: briefJob,
+      conflicts: () =>
+        recordJob(audit, "conflict_check", CONFLICT_SESSION, () => checkConflicts({ db, gateway, config }), (r) => ({
+          outcome: r.status === "ok" ? "ok" : "error",
+          detail: r.status === "ok" ? (r.pushed ? "pushed" : null) : r.status,
+        }), log),
+      retention: () =>
+        recordJob(audit, "retention", null, () => runRetention(db, claudeConfigDir, config.retention.chatDays), undefined, log).then((r) =>
+          log(`retention: ${JSON.stringify(r)}`),
+        ),
       startup: async () => {
         const date = needsCatchUp(db, config, Date.now());
         if (date) {
           log(`brief for ${date} missed; catching up`);
-          await runBrief(briefDeps, date);
+          await briefJob(date);
         } else {
           log(`no brief catch-up needed (${localDate(Date.now(), config.timezone)})`);
         }
