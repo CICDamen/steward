@@ -56,6 +56,7 @@ export const api = {
   acceptProposal: (id: number, text?: string) => post(`/api/style/proposals/${id}/accept`, text === undefined ? {} : { text }).then((r) => json<StyleRule>(r)),
   rejectProposal: (id: number) => post(`/api/style/proposals/${id}/reject`).then(ok),
   tasks: (query: string) => fetch(`/api/tasks${query}`).then((r) => json<{ today: string; tasks: Task[] }>(r)),
+  taskSlots: (minutes: number) => fetch(`/api/tasks/slots?minutes=${minutes}`).then((r) => json<{ slots: import("./types.js").Slot[] }>(r)),
   addTask: (task: Partial<Task>) => post("/api/tasks", task).then((r) => json<Task>(r)),
   addTasks: (tasks: TaskDraft[]) => post("/api/tasks/batch", { tasks }).then((r) => json<{ tasks: Task[] }>(r)),
   updateTask: (id: string, change: Partial<Task>) => patch(`/api/tasks/${id}`, change).then((r) => json<Task>(r)),

@@ -53,6 +53,7 @@ export function createServer(deps: ServerDeps): Hono {
     taskRoutes({
       config: deps.config,
       tasks: createTaskStore(deps.db, deps.now),
+      gateway: deps.gateway,
       capture: deps.capture ?? (async () => ({ ok: false, kind: "failed" })),
       ...(deps.now ? { now: deps.now } : {}),
     }),

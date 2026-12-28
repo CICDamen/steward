@@ -78,6 +78,17 @@ describe("steward server", () => {
     expect(await (await app.request("/api/briefs/today")).json()).toEqual({ date: "2026-12-28", status: "pending", threadId: null });
   });
 
+  it("suggests free times for a task from the calendar, without the model", async () => {
+    const { app, gw } = await setup();
+    const res = await app.request("/api/tasks/slots?minutes=60");
+    const { slots } = (await res.json()) as { slots: { start: string; end: string }[] };
+    // The day is 08:00 to 18:00 and starts in 15 minutes; both meetings end at 11:00.
+    expect(slots[0]).toEqual({ start: "2026-12-28T11:00:00+01:00", end: "2026-12-28T12:00:00+01:00" });
+    expect(slots).toHaveLength(4);
+    expect(gw.calls[0]).toMatchObject({ session: "ui:tasks", tool: "calendar_events", args: { start: "2026-12-28", end: "2027-01-10" } });
+    for (const bad of ["", "?minutes=0", "?minutes=x"]) expect((await app.request(`/api/tasks/slots${bad}`)).status).toBe(400);
+  });
+
   it("lists kept briefs newest first, apart from the chats", async () => {
     const { app, db } = await setup();
     const store = createStore(db);
