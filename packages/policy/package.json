@@ -9,7 +9,7 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests",
-    "verify": "lsc check --backend=dafny src/policy.ts && lsc check --backend=dafny src/mail-guard.ts",
+    "verify": "lsc check --backend=dafny src/policy.ts && lsc check --backend=dafny src/mail-guard.ts && lsc check --backend=dafny src/calendar-guard.ts",
     "mutate": "node scripts/mutate.mjs"
   },
   "devDependencies": {

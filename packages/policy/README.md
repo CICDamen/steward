@@ -102,6 +102,7 @@ To stay inside what LemmaScript translates faithfully (lint enforces most of the
 | `src/policy.dfy` | Generated Dafny plus proof additions (induction steps). Must differ from `.dfy.gen` only by additions |
 | `src/mail-guard.ts` | The mail guard: code plus `//@` contracts |
 | `src/mail-guard.dfy.gen`, `src/mail-guard.dfy` | Its generated Dafny, and the same plus proof additions |
+| `src/calendar-guard.ts` and its two `.dfy` files | The calendar guard's contracts. Its gate denies every request |
 | `scripts/mutate.mjs` | Mutation test of both modules' specs |
 
 ## Running the proofs
@@ -110,7 +111,7 @@ Needs [Dafny 4.11.0](https://github.com/dafny-lang/dafny/releases/tag/v4.11.0) o
 Without ICU installed, set `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`.
 
 ```sh
-pnpm --filter @steward/policy verify   # lsc check --backend=dafny on both modules: regenerate and prove
+pnpm --filter @steward/policy verify   # lsc check --backend=dafny on every module: regenerate and prove
 pnpm --filter @steward/policy mutate   # every mutant must be killed
 pnpm --filter @steward/policy test     # scenario and property tests
 ```

@@ -89,12 +89,12 @@ Only route handlers for my requests may create approvals. The function takes the
 
 | # | Invariant |
 | :- | :- |
-| C1 | Only allowlisted method and path shapes are allowed |
+| C1 | Only allowlisted method and path shapes are allowed: listing any calendar's events, reading one event on the primary calendar, and the writes below |
 | C2 | A write is allowed only on `/calendar/v3/calendars/primary/events` |
 | C3 | PATCH and DELETE are allowed only for an event ID in `blockEventIds` |
 | C4 | A write is allowed only with the query `sendUpdates=none` |
 
-Encoded characters are allowed only in the calendar ID of a GET, because real calendar IDs contain `@`. All Calendar traffic, reads included, moves to a guarded transport next to the Gmail one. The two share the fetch wrapper, including its refusal of method-override headers. `guard-paths.test.ts` covers both.
+Encoded characters are allowed only in the calendar ID of a list, because real calendar IDs contain `@`. An encoded dot or slash is refused there too, because URL parsers treat an encoded `..` as a step up. Event IDs are limited to `a`–`v` and digits. All Calendar traffic, reads included, moves to a guarded transport next to the Gmail one. The two share the fetch wrapper, including its refusal of method-override headers. `guard-paths.test.ts` covers both.
 
 The scope is `calendar.events.owned`.
 

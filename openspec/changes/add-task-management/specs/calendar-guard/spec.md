@@ -8,7 +8,8 @@ A proved, pure check on every request the gateway makes to Google Calendar, so t
 
 ### Requirement: Calendar request gate
 The gateway SHALL make only Calendar requests that the gate allows, on `https://www.googleapis.com`. The gate SHALL allow only these, and deny every other request:
-- list a calendar's events, or read one event (GET)
+- list a calendar's events (GET)
+- read one event on my primary calendar (GET)
 - create an event on my primary calendar (POST)
 - change or delete an event on my primary calendar (PATCH, DELETE), only for an event ID in the set of blocks steward created
 
@@ -27,6 +28,10 @@ The gateway SHALL make only Calendar requests that the gate allows, on `https://
 #### Scenario: Path tricks
 - **WHEN** a write uses an encoded separator, a `..` segment, a trailing segment, another calendar ID, or a different host or scheme
 - **THEN** the gate denies it
+
+#### Scenario: One event on another calendar
+- **WHEN** the gate checks a GET of one event on a calendar other than my primary one
+- **THEN** it denies the request
 
 ### Requirement: Nobody is notified
 The gate SHALL allow a write only when its query is exactly `sendUpdates=none`.
