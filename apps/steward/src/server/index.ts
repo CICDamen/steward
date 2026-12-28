@@ -12,16 +12,18 @@ import { recordJob } from "./audit/record.js";
 import { type BriefOutcome, needsCatchUp, runBrief } from "./brief.js";
 import { CONFLICT_SESSION, checkConflicts } from "./conflicts.js";
 import { openDb } from "./db.js";
+import { type DraftTrigger, closeInterruptedRuns, pruneDraftRuns, runDrafts } from "./drafts.js";
 import { createGatewayClient } from "./gateway.js";
 import { runRetention } from "./retention.js";
 import { startScheduler } from "./scheduler.js";
-import { withOwnerEmails } from "./owner.js";
+import { learnFromSent } from "./learn.js";
 import { createStore } from "./store.js";
+import { createStyleStore, pruneStyle } from "./style.js";
 
 function main(): void {
   let config;
   try {
-    config = withOwnerEmails(loadConfig(), process.env);
+    config = loadConfig();
   } catch (e) {
     console.error(e instanceof ConfigError ? e.message : `cannot load config: ${String(e)}`);
     process.exit(1);
@@ -46,6 +48,16 @@ function main(): void {
   const log = (m: string) => console.error(m);
 
   const briefDeps = { db, store, audit, gateway, runtime, queryFn, log };
+  const style = createStyleStore(db);
+  if (closeInterruptedRuns(db) > 0) log("drafts: closed a run left open by a restart");
+  const learn = () =>
+    learnFromSent({ db, style, gateway, audit, runtime, queryFn, log }).then((r) => log(`learn: ${JSON.stringify(r)}`));
+  const draftDeps = { db, audit, gateway, runtime, queryFn, style, learn, log };
+  const draftsJob = (trigger: DraftTrigger) =>
+    recordJob(audit, "drafts", null, () => runDrafts(draftDeps, trigger), (r) => ({
+      outcome: r !== "busy" && r.status === "failed" ? "error" : "ok",
+      detail: r === "busy" ? "busy" : (r.error ?? `${r.items.filter((i) => i.outcome !== "skipped").length} drafts`),
+    }), log);
   const briefJob = (date: string) =>
     recordJob(audit, "brief", null, () => runBrief(briefDeps, date), (r: BriefOutcome) => ({
       outcome: r === "failed" ? "error" : "ok",
@@ -60,6 +72,8 @@ function main(): void {
     queryFn,
     gateway,
     briefJob,
+    style,
+    draftsJob,
     log,
     readinessProblems: () => [...missing],
     uiDir: process.env.STEWARD_UI_DIR ?? new URL("../../public", import.meta.url).pathname,
@@ -73,13 +87,25 @@ function main(): void {
     config,
     {
       brief: briefJob,
+      drafts: () => draftsJob("schedule"),
       conflicts: () =>
         recordJob(audit, "conflict_check", CONFLICT_SESSION, () => checkConflicts({ db, gateway, config }), (r) => ({
           outcome: r.status === "ok" ? "ok" : "error",
           detail: r.status === "ok" ? (r.pushed ? "pushed" : null) : r.status,
         }), log),
       retention: () =>
-        recordJob(audit, "retention", null, () => runRetention(db, claudeConfigDir, config.retention.chatDays), undefined, log).then((r) =>
+        recordJob(
+          audit,
+          "retention",
+          null,
+          () => ({
+            ...runRetention(db, claudeConfigDir, config.retention.chatDays),
+            draftRuns: pruneDraftRuns(db, config.drafts.retentionDays),
+            style: pruneStyle(db, config.drafts.retentionDays),
+          }),
+          undefined,
+          log,
+        ).then((r) =>
           log(`retention: ${JSON.stringify(r)}`),
         ),
       startup: async () => {

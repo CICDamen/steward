@@ -55,3 +55,61 @@ export interface Device {
   createdAt: string;
 }
 export { type ToolIcon, toolMeta } from "@steward/shared/tools";
+
+export interface DraftItem {
+  id: number;
+  threadId: string;
+  sender: string;
+  subject: string;
+  receivedAt: string;
+  outcome: "created" | "replaced" | "skipped";
+  reason: string;
+  link: string | null;
+  body: string | null;
+}
+
+export interface DraftRun {
+  id: string;
+  trigger: "schedule" | "manual";
+  startedAt: number;
+  finishedAt: number | null;
+  status: "running" | "ok" | "failed";
+  error: "mail_unreadable" | "model_auth" | "failed" | null;
+  items: DraftItem[];
+}
+
+export interface DraftsLatest {
+  enabled: boolean;
+  running: boolean;
+  run: DraftRun | null;
+}
+
+export interface StyleRule {
+  id: number;
+  text: string;
+  source: "manual" | "feedback" | "proposal";
+  draftItemId: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface StyleExample {
+  id: number;
+  draftItemId: number | null;
+  draft: string;
+  sent: string;
+  createdAt: number;
+}
+
+export interface StyleProposal {
+  id: number;
+  text: string;
+  status: "pending" | "accepted" | "rejected";
+  createdAt: number;
+}
+
+export interface StyleMemory {
+  rules: StyleRule[];
+  examples: StyleExample[];
+  proposals: StyleProposal[];
+}

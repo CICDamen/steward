@@ -8,10 +8,18 @@ export function dailyPattern(hhmm: string): string {
   return `${m} ${h} * * *`;
 }
 
+/** Cron pattern for "HH:MM" on weekdays (Monday to Friday). */
+export function weekdayPattern(hhmm: string): string {
+  const [h, m] = hhmm.split(":").map(Number) as [number, number];
+  return `${m} ${h} * * 1-5`;
+}
+
 export interface Jobs {
   brief: (date: string) => Promise<unknown>;
   conflicts: () => Promise<unknown>;
   retention: () => unknown;
+  /** A reply drafting run. Scheduled only while `drafts.enabled` is on. */
+  drafts?: () => Promise<unknown>;
   /** Runs once at startup (brief catch-up). */
   startup?: () => Promise<unknown>;
 }
@@ -34,6 +42,13 @@ export function startScheduler(config: StewardConfig, jobs: Jobs, log: (m: strin
     new Cron(config.conflicts.schedule, { timezone: tz, protect: true, name: "conflicts" }, safe("conflicts", jobs.conflicts)),
     new Cron("15 3 * * *", { timezone: tz, protect: true, name: "retention" }, safe("retention", jobs.retention)),
   ];
+  if (config.drafts.enabled && jobs.drafts) {
+    const drafts = jobs.drafts;
+    // No catch-up: croner only fires at future times, so a run missed while the app was down is skipped.
+    for (const t of config.drafts.times) {
+      crons.push(new Cron(weekdayPattern(t), { timezone: tz, protect: true, name: `drafts ${t}` }, safe("drafts", drafts)));
+    }
+  }
   if (jobs.startup) void safe("startup", jobs.startup)();
   return crons;
 }

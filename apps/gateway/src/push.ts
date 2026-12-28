@@ -8,6 +8,7 @@ import { audit, type DB } from "./db.js";
  */
 export const TEMPLATES = {
   brief_ready: { title: "steward", body: "Your morning brief is ready", url: "/brief/today" },
+  drafts_ready: { title: "steward", body: "New reply drafts are ready", url: "/drafts/latest" },
   calendar_conflict: { title: "steward", body: "You have overlapping events today", url: "/conflicts" },
   test: { title: "steward", body: "Notifications are working", url: "/settings" },
 } as const;

@@ -22,7 +22,7 @@ function main(): void {
   }
   const { secrets, missing } = readSecrets();
   const db = openDb(process.env.GATEWAY_DB ?? "/data/gateway.db");
-  const registry = new ToolRegistry(buildTools(config, secrets));
+  const registry = new ToolRegistry(buildTools(config, secrets, db));
   const executor = createExecutor({ db, registry });
 
   const { vapidPublicKey, vapidPrivateKey, vapidSubject } = secrets;

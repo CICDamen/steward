@@ -12,6 +12,9 @@ const MESSAGES: Record<GoogleErrorCategory, string> = {
 /** Maps any Google client error to a safe category. Never includes tokens, headers or response bodies. */
 export function toToolError(e: unknown): ToolError {
   if (e instanceof ToolError) return e;
+  // The HTTP client wraps errors thrown by its fetch (such as the mail guard's) in its own.
+  const cause = (e as { cause?: unknown } | null)?.cause;
+  if (cause instanceof ToolError) return cause;
   const err = e as { status?: number; code?: number | string; response?: { status?: number; data?: unknown }; message?: string };
   const status = err?.response?.status ?? err?.status ?? (typeof err?.code === "number" ? err.code : undefined);
   const text = `${err?.message ?? ""} ${JSON.stringify(err?.response?.data ?? "")}`;

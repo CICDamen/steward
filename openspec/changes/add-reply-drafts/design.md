@@ -75,12 +75,14 @@ Anything under `/upload/`, every `send` path, `batchModify`, `import`, `insert`,
 
 All Gmail calls, reads included, go through a single guarded fetch:
 - it calls `gateGmailRequest` with the final method and URL
-- on `deny` it throws before any network I/O, and the tool layer audits that throw as `mail_guard_denied`
+- on `deny`, or when the request carries a method-override header (`X-HTTP-Method-Override`, `X-HTTP-Method`, `X-Method-Override`), it throws before any network I/O. The gate sees only the method and URL, so a header that changes how Google interprets the method must never be sent, and the tool layer audits that throw as `mail_guard_denied`
 - on `allow` it delegates to the real fetch
 
 The Gmail client is constructed in exactly one place with this transport. The OAuth token refresh to `oauth2.googleapis.com` goes through the auth client's own transport and isn't Gmail traffic, so it isn't gated.
 
-Task 2.1 checks first whether `@googleapis/gmail` (gaxios) can take a custom fetch on the Gmail client without also routing the token refresh through it. If it can't cleanly, the fallback is a thin hand-written Gmail REST client over the guarded fetch, for the few endpoints in D3. That fallback is arguably easier to audit anyway.
+Task 2.1 confirmed this works. `@googleapis/gmail` takes a custom `fetchImplementation` on the Gmail client, and the guarded fetch sees the final method and the full URL, query string included. The OAuth token refresh goes through the auth client's own transport, not the guarded one. So no hand-written REST client is needed. The client is built with `retryConfig: { noResponseRetries: 0 }`: a refused request has no response, and without this the HTTP client would retry it, recording one denial per attempt. Retries of 429 and 5xx responses still happen.
+
+A guard denial is audited as `egress_refused` with reason `mail_guard_denied` and detail `gmail <method> <gate reason>`, never the URL. That way the Activity console shows it as a refusal without changes.
 
 A CI test enforces that the guard is the only path:
 - it fails if `gmail_v1.Gmail`, `new Gmail(` or a raw `gmail.googleapis.com` URL appears outside the guarded-transport module
@@ -161,8 +163,8 @@ No step of this writes an active rule. The inputs are text I wrote and text stew
 ## Migration Plan
 
 1. Merge the guard with its proofs and the guarded transport, with the draft tool registered but drafting disabled in config (`drafts.enabled: false`).
-2. Re-run `auth:google` with the new scope and update the `steward-gateway` Secret.
-3. Enable drafting in the homelab ConfigMap, then watch the first runs in Activity.
+2. Re-run `auth:google` with the new scope and replace the `gateway-google` Secret.
+3. Give the gateway pod the `steward-owner` Secret (my addresses), enable drafting in the homelab ConfigMap, then watch the first runs in Activity and check edit detection against real drafts with `check:drafts`.
 
 Rollback: set `drafts.enabled: false`. Revoking the compose scope means re-consenting with the old scope list. Existing drafts stay in Gmail as ordinary drafts.
 

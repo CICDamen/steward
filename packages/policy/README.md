@@ -1,9 +1,12 @@
 # @steward/policy
 
-The action policy: one pure function, `decide()`, that the gateway calls before every tool call.
-It returns `allow`, `deny` or `needs_approval` and the session's updated taint state.
-Its guarantees are proved with [LemmaScript](https://github.com/midspiral/LemmaScript) and Dafny,
-not just tested.
+Two proved modules the gateway depends on. Their guarantees are proved with
+[LemmaScript](https://github.com/midspiral/LemmaScript) and Dafny, not just tested.
+
+- **The action policy** (`decide()`): the gateway calls it before every tool call. It returns
+  `allow`, `deny` or `needs_approval` and the session's updated taint state.
+- **The mail guard** (`gateGmailRequest()`, `buildReplyEnvelope()`, `decideDraft()`): the gateway's
+  Gmail client depends on it. It's what keeps steward from sending mail. See [Mail guard](#mail-guard).
 
 ## Model
 
@@ -44,6 +47,41 @@ must make the proof fail. All 16 are killed.
 the LemmaScript translation to Dafny, the gateway's argument validation and canonical hashing, and the
 gateway persisting taint and consumption correctly.
 
+## Mail guard
+
+The gateway's Google token holds `gmail.compose`, which can create drafts but can also send. Google has
+no draft-only scope, and `decide()` sees tool names, never the HTTP requests a tool makes. So the guard
+checks every Gmail request itself, in [src/mail-guard.ts](src/mail-guard.ts):
+
+- **`gateGmailRequest(method, url, stewardDraftIds)`** checks the exact method and URL the HTTP layer is
+  about to send. It allows only reads (list and get messages, threads and drafts), draft create, and
+  draft update for a draft steward wrote. IDs in a path must be `[A-Za-z0-9_-]+`. Any other method,
+  host, user, path or query placement is denied.
+- **`buildReplyEnvelope(msg, me)`** builds a reply-all envelope from the thread's newest message: To is
+  its Reply-To (or From), Cc its other To and Cc addresses, minus my own. The agent's draft text is not
+  an input, so it can't change a recipient or a header.
+- **`decideDraft(record, state)`** decides `create`, `replace` or `skip` for a thread, so a draft I've
+  edited is never overwritten.
+
+| # | Invariant | Status |
+| :- | :- | :- |
+| G1 | An allowed request is one allowlisted route on `https://gmail.googleapis.com/gmail/v1/users/me/`, with a well-formed ID | proved |
+| G2 | Only GET, POST and PUT are allowed; no send, import, trash, modify, delete, settings, label, upload or watch endpoint ever is; every allowed write is a draft create or an update of a steward draft | proved |
+| G3 | A PUT is allowed only for a steward draft ID | proved |
+| G4 | Recipients are participants of the newest message, never me, at least one, and every eligible participant is included | proved |
+| G5 | Thread ID, `In-Reply-To`, `References` and subject come from the newest message | proved |
+| G6 | No CR or LF in any header value; each recipient is one bare address | proved |
+| G7 | `replace` only for an unchanged steward draft answering an older message, at its recorded ID; never a second draft beside steward's; a thread with someone else's draft is skipped | proved |
+
+**Spec strength.** `pnpm mutate` includes 16 mail-guard mutants, among them allowing `drafts/send` or
+`messages/send`, accepting `%` in an ID, dropping the steward-draft check, adding a recipient, ignoring
+Reply-To and skipping the edit-hash comparison. All 16 are killed.
+
+**Trusted, with tests in the gateway:** the address parser that turns header values into bare
+addresses, the MIME encoder, the normalisation behind the draft content hash, and the wiring that
+sends every Gmail request through the gate. The gate sees only the method and the URL, so the
+transport also refuses method-override headers.
+
 ## Rules for this package
 
 To stay inside what LemmaScript translates faithfully (lint enforces most of these):
@@ -52,6 +90,8 @@ To stay inside what LemmaScript translates faithfully (lint enforces most of the
 - plain records, string-literal unions and arrays
 - no closures: scans are written as index recursion with `//@ decreases`, because PDD Kit's
   Lean translation refuses closures that capture parameters
+- no `"none"` in a string-literal union: LemmaScript 0.6.24 emits it as `None`, which doesn't
+  match the generated datatype member, so Dafny rejects the file
 
 ## Files
 
@@ -60,7 +100,9 @@ To stay inside what LemmaScript translates faithfully (lint enforces most of the
 | `src/policy.ts` | The source of truth: code plus `//@` contracts |
 | `src/policy.dfy.gen` | Generated Dafny. Always regenerable; never edit |
 | `src/policy.dfy` | Generated Dafny plus proof additions (induction steps). Must differ from `.dfy.gen` only by additions |
-| `scripts/mutate.mjs` | Mutation test of the spec |
+| `src/mail-guard.ts` | The mail guard: code plus `//@` contracts |
+| `src/mail-guard.dfy.gen`, `src/mail-guard.dfy` | Its generated Dafny, and the same plus proof additions |
+| `scripts/mutate.mjs` | Mutation test of both modules' specs |
 
 ## Running the proofs
 
@@ -68,11 +110,11 @@ Needs [Dafny 4.11.0](https://github.com/dafny-lang/dafny/releases/tag/v4.11.0) o
 Without ICU installed, set `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`.
 
 ```sh
-pnpm --filter @steward/policy verify   # lsc check --backend=dafny: regenerate and prove
+pnpm --filter @steward/policy verify   # lsc check --backend=dafny on both modules: regenerate and prove
 pnpm --filter @steward/policy mutate   # every mutant must be killed
 pnpm --filter @steward/policy test     # scenario and property tests
 ```
 
-After changing `src/policy.ts`, run `verify`. If the generated code changed, carry the proof additions
-over into `src/policy.dfy` (LemmaScript's three-way merge does this with `lsc regen --backend=dafny`)
+After changing `src/policy.ts` or `src/mail-guard.ts`, run `verify`. If the generated code changed, carry the proof additions
+over into the matching `.dfy` (LemmaScript's three-way merge does this with `lsc regen --backend=dafny`)
 and commit all three files. CI fails when the committed Dafny is out of date or a proof breaks.

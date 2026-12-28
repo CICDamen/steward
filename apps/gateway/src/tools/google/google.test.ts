@@ -18,10 +18,11 @@ const now = () => fx.NOW;
 const fakeCalendar = (): CalendarApi & { listEvents: ReturnType<typeof vi.fn> } => ({
   listEvents: vi.fn(async () => fx.events),
 });
-const fakeGmail = (): GmailApi => ({
-  searchIds: vi.fn(async () => Object.keys(fx.mail)),
-  getMetadata: vi.fn(async (id: string) => fx.mail[id]!),
-});
+const fakeGmail = (): GmailApi =>
+  ({
+    searchIds: vi.fn(async () => Object.keys(fx.mail)),
+    getMetadata: vi.fn(async (id: string) => fx.mail[id]!),
+  }) as Partial<GmailApi> as GmailApi;
 const fakeChat = (): ChatApi => ({
   listSpaces: vi.fn(async () => fx.spaces),
   listMessagesSince: vi.fn(async (space: string) => fx.chatMessages[space] ?? []),

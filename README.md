@@ -15,7 +15,8 @@ of them the same way.
 - **Conflict alerts:** every 30 minutes from 06:00 to 22:30 it checks today's calendar and sends one push per new
   overlap. This check never involves the model.
 
-Everything is read-only for now: it can't send, delete or pay.
+It can't send, delete or pay. The only thing it writes into my accounts is Gmail reply drafts, and only while
+drafting is on.
 
 ## Capabilities
 
@@ -28,6 +29,12 @@ The agent's only tools are the ones the gateway serves. Every tool call goes thr
 | `calendar_events` | My events in a time window (default: today) | `read` | yes |
 | `gmail_recent_important` | Unread Important inbox mail from the recent window: sender, subject, time, snippet. Never message bodies | `read` | yes |
 | `chat_recent_mentions` | Unread Google Chat DMs and messages that @mention me | `read` | yes |
+| `gmail_reply_candidates` | Recent threads where I'm in To or Cc and someone else wrote last. No bodies | `read` | yes |
+| `gmail_thread` | One recent thread as plain text, quotes stripped | `read` | yes |
+| `gmail_draft_reply` | Puts a reply draft in a thread for me to review and send. Recipients come from the thread, never from the agent | `write_internal` | no |
+| `gmail_sent_reply` | The text of my own reply in a thread steward drafted in | `read` | yes |
+
+The four `gmail_*` reply tools exist only while `drafts.enabled` is on.
 
 Details per tool, including the exact Google API calls: [apps/gateway/README.md](apps/gateway/README.md#tools).
 
@@ -40,6 +47,8 @@ Details per tool, including the exact Google API calls: [apps/gateway/README.md]
 - **No direct network access:** the agent can reach only the gateway. Its model traffic goes through the gateway's
   proxy, which allows only the Anthropic API hosts.
 - **No outbound actions yet:** there's no approval screen, so anything that needs an approval is refused.
+- **No sending mail:** steward can write drafts, but the gateway refuses every Gmail request other than reads and
+  draft writes before it leaves the pod, and may only update drafts it created. I review and send each draft myself.
 
 ### How permissions work
 

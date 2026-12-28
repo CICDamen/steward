@@ -7,6 +7,15 @@ import { OAuth2Client } from "google-auth-library";
 
 export type RawEvent = calendar_v3.Schema$Event;
 export type RawMessageMeta = gmail_v1.Schema$Message;
+export type RawMessagePart = gmail_v1.Schema$MessagePart;
+export type RawThread = gmail_v1.Schema$Thread;
+
+/** A draft as listed: its ID and the thread its message belongs to. */
+export interface DraftRef {
+  id: string;
+  messageId: string;
+  threadId: string;
+}
 export type RawSpace = chat_v1.Schema$Space;
 export type RawChatMessage = chat_v1.Schema$Message;
 
@@ -19,7 +28,22 @@ export interface GmailApi {
   searchIds(q: string, max: number): Promise<string[]>;
   /** Headers + snippet only. Implementations must never request `full` or `raw`. */
   getMetadata(id: string): Promise<RawMessageMeta>;
+  /** Message and thread ids matching a search, newest first. */
+  searchMessageRefs(q: string, max: number): Promise<{ id: string; threadId: string }[]>;
+  /** One thread. `metadata` returns the reply headers only; `full` includes bodies. */
+  getThread(id: string, format: "metadata" | "full"): Promise<RawThread>;
+  /** Every draft in the mailbox (up to 500), with its thread. */
+  listDrafts(): Promise<DraftRef[]>;
+  /** One draft's message, with its body. */
+  getDraftMessage(id: string): Promise<RawMessageMeta>;
+  /** Creates a draft in a thread from a raw (base64url) message. */
+  createDraft(raw: string, threadId: string): Promise<{ id: string; messageId: string }>;
+  /** Replaces a draft's message. */
+  updateDraft(id: string, raw: string, threadId: string): Promise<{ id: string; messageId: string }>;
 }
+
+/** Headers the reply tools read from a thread's messages. */
+export const GMAIL_REPLY_HEADERS = ["From", "Reply-To", "To", "Cc", "Subject", "Date", "Message-ID", "References"];
 
 export interface ChatApi {
   listSpaces(): Promise<RawSpace[]>;
@@ -32,6 +56,9 @@ export const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/calendar.events.readonly",
   "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
   "https://www.googleapis.com/auth/gmail.readonly",
+  // Creates and updates reply drafts. It can also send, so every Gmail request goes through the
+  // mail guard (gmail-transport.ts), which never allows a send.
+  "https://www.googleapis.com/auth/gmail.compose",
   "https://www.googleapis.com/auth/chat.spaces.readonly",
   "https://www.googleapis.com/auth/chat.messages.readonly",
   "https://www.googleapis.com/auth/chat.users.readstate.readonly",
@@ -70,8 +97,8 @@ export function calendarApi(auth: OAuth2Client): CalendarApi {
 
 export const GMAIL_METADATA_HEADERS = ["From", "Subject", "Date"];
 
-export function gmailApi(auth: OAuth2Client | gmail_v1.Gmail): GmailApi {
-  const gmail = auth instanceof OAuth2Client ? new gmail_v1.Gmail({ auth }) : auth;
+/** Gmail reads over a client from `gmailClient` (gmail-transport.ts), which routes every request through the mail guard. */
+export function gmailApi(gmail: gmail_v1.Gmail): GmailApi {
   return {
     async searchIds(q, max) {
       const res = await gmail.users.messages.list({ userId: "me", q, maxResults: max });
@@ -85,6 +112,40 @@ export function gmailApi(auth: OAuth2Client | gmail_v1.Gmail): GmailApi {
         metadataHeaders: GMAIL_METADATA_HEADERS,
       });
       return res.data;
+    },
+    async searchMessageRefs(q, max) {
+      const res = await gmail.users.messages.list({ userId: "me", q, maxResults: max });
+      return (res.data.messages ?? []).flatMap((m) => (m.id && m.threadId ? [{ id: m.id, threadId: m.threadId }] : []));
+    },
+    async getThread(id, format) {
+      const res = await gmail.users.threads.get(
+        format === "metadata" ? { userId: "me", id, format, metadataHeaders: GMAIL_REPLY_HEADERS } : { userId: "me", id, format },
+      );
+      return res.data;
+    },
+    async listDrafts() {
+      const out: DraftRef[] = [];
+      let pageToken: string | undefined;
+      do {
+        const res = await gmail.users.drafts.list({ userId: "me", maxResults: 100, ...(pageToken ? { pageToken } : {}) });
+        for (const d of res.data.drafts ?? []) {
+          if (d.id && d.message?.id && d.message.threadId) out.push({ id: d.id, messageId: d.message.id, threadId: d.message.threadId });
+        }
+        pageToken = res.data.nextPageToken ?? undefined;
+      } while (pageToken && out.length < 500);
+      return out;
+    },
+    async getDraftMessage(id) {
+      const res = await gmail.users.drafts.get({ userId: "me", id, format: "full" });
+      return res.data.message ?? {};
+    },
+    async createDraft(raw, threadId) {
+      const res = await gmail.users.drafts.create({ userId: "me", requestBody: { message: { raw, threadId } } });
+      return { id: res.data.id ?? "", messageId: res.data.message?.id ?? "" };
+    },
+    async updateDraft(id, raw, threadId) {
+      const res = await gmail.users.drafts.update({ userId: "me", id, requestBody: { id, message: { raw, threadId } } });
+      return { id: res.data.id ?? id, messageId: res.data.message?.id ?? "" };
     },
   };
 }

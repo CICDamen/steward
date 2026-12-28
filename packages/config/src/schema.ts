@@ -90,6 +90,25 @@ export const configSchema = z
         emails: z.array(z.email()).default([]),
       })
       .prefault({}),
+    /** Scheduled reply drafting (add-reply-drafts). Drafts only: steward never sends. */
+    drafts: z
+      .object({
+        enabled: z.boolean().default(false),
+        /** Local times on weekdays (Mon–Fri) in `timezone`. */
+        times: z.array(hhmm).min(1).default(["08:30", "12:30", "16:30"]),
+        /** Candidate threads: newest message within this window. */
+        windowHours: z.number().int().min(1).max(168).default(24),
+        maxPerRun: z.number().int().min(1).max(20).default(5),
+        /** Example pairs (steward's draft, what I sent) given to the drafting run. */
+        examplesInPrompt: z.number().int().min(0).max(20).default(5),
+        /** The thread read tool refuses threads whose newest message is older than this. */
+        threadMaxAgeDays: z.number().int().min(1).max(60).default(14),
+        /** Plain-text body length per message returned by the thread read tool. */
+        bodyMaxChars: z.number().int().min(200).max(20000).default(4000),
+        /** Retention of run summaries, draft bodies, example pairs and rejected proposals. */
+        retentionDays: z.number().int().min(1).default(90),
+      })
+      .prefault({}),
     approvals: z
       .object({
         ttlSeconds: z.number().int().min(1).default(600),
@@ -103,6 +122,13 @@ export const configSchema = z
     }),
   })
   .superRefine((cfg, ctx) => {
+    if (cfg.drafts.enabled && cfg.owner.emails.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["owner", "emails"],
+        message: "reply drafting needs my addresses (owner.emails or STEWARD_OWNER_EMAILS) to tell my mail from others'",
+      });
+    }
     if ((cfg.model.auth === "bedrock" || cfg.model.auth === "vertex") && cfg.model.providerHosts.length === 0) {
       ctx.addIssue({
         code: "custom",

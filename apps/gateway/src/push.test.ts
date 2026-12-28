@@ -90,6 +90,21 @@ describe("push API", () => {
     expect(JSON.parse(sent[0]!)).toEqual({ template: "calendar_conflict", ...TEMPLATES.calendar_conflict });
   });
 
+  it("sends drafts_ready with its fixed text, and refuses a subject or sender alongside it", async () => {
+    const sent: string[] = [];
+    const { call } = setup(async (_s, payload) => sent.push(payload));
+    await call("POST", "/push/subscriptions", sub(FCM));
+    expect((await call("POST", "/push/send", { template: "drafts_ready", body: "Re: Q1 plan from Ana" })).status).toBe(400);
+    expect(sent).toEqual([]);
+    expect((await call("POST", "/push/send", { template: "drafts_ready" })).status).toBe(200);
+    expect(JSON.parse(sent[0]!)).toEqual({
+      template: "drafts_ready",
+      title: "steward",
+      body: "New reply drafts are ready",
+      url: "/drafts/latest",
+    });
+  });
+
   it("removes subscriptions the push service reports gone (404/410) and keeps the rest", async () => {
     const { call, db } = setup(async (s) => {
       if (s.endpoint === APPLE) throw Object.assign(new Error("gone"), { statusCode: 410 });

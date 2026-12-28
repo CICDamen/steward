@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { parse } from "yaml";
+import { z } from "zod";
 import { configSchema, type StewardConfig } from "./schema.js";
 
 export class ConfigError extends Error {
@@ -25,8 +26,24 @@ export function parseConfigYaml(text: string): StewardConfig {
   return parseConfig(parse(text));
 }
 
-/** Load config from STEWARD_CONFIG (default /etc/steward/steward.yaml). */
-export function loadConfig(path = process.env.STEWARD_CONFIG ?? "/etc/steward/steward.yaml"): StewardConfig {
-  return parseConfigYaml(readFileSync(path, "utf8"));
+/**
+ * Applies STEWARD_OWNER_EMAILS (comma-separated) over `owner.emails` in a raw config. The addresses
+ * come from a Secret so they stay out of the public config repo.
+ */
+export function withOwnerEmails(raw: unknown, env: Record<string, string | undefined>): unknown {
+  const list = env.STEWARD_OWNER_EMAILS?.trim();
+  if (!list) return raw;
+  const parsed = z.array(z.email()).safeParse(list.split(",").map((e) => e.trim()).filter(Boolean));
+  if (!parsed.success) throw new ConfigError(["STEWARD_OWNER_EMAILS: must be a comma-separated list of email addresses"]);
+  const obj = (raw ?? {}) as Record<string, unknown>;
+  return { ...obj, owner: { ...((obj.owner as object | undefined) ?? {}), emails: parsed.data } };
+}
+
+/** Load config from STEWARD_CONFIG (default /etc/steward/steward.yaml), with STEWARD_OWNER_EMAILS applied. */
+export function loadConfig(
+  path = process.env.STEWARD_CONFIG ?? "/etc/steward/steward.yaml",
+  env: Record<string, string | undefined> = process.env,
+): StewardConfig {
+  return parseConfig(withOwnerEmails(parse(readFileSync(path, "utf8")), env));
 }
 

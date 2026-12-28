@@ -122,6 +122,135 @@ export const MIGRATIONS: readonly string[] = [
   -- Tools used by an assistant turn: JSON [{"name": string, "ok": boolean}], in call order; NULL when none.
   ALTER TABLE messages ADD COLUMN tools TEXT;
   `,
+  `
+  -- Reply drafting: one row per run, and one item per candidate thread it looked at.
+  CREATE TABLE draft_runs (
+    id            TEXT    PRIMARY KEY,
+    trigger       TEXT    NOT NULL CHECK (trigger IN ('schedule', 'manual')),
+    started_at    INTEGER NOT NULL,
+    finished_at   INTEGER,
+    status        TEXT    NOT NULL CHECK (status IN ('running', 'ok', 'failed')),
+    error         TEXT    CHECK (error IN ('mail_unreadable', 'model_auth', 'failed'))
+  );
+  CREATE INDEX draft_runs_started ON draft_runs (started_at DESC);
+
+  CREATE TABLE draft_items (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id        TEXT    NOT NULL REFERENCES draft_runs (id) ON DELETE CASCADE,
+    thread_id     TEXT    NOT NULL,
+    message_id    TEXT    NOT NULL,           -- the message the run answered
+    sender        TEXT    NOT NULL,
+    subject       TEXT    NOT NULL,
+    received_at   TEXT    NOT NULL,
+    outcome       TEXT    NOT NULL CHECK (outcome IN ('created', 'replaced', 'skipped')),
+    reason        TEXT    NOT NULL DEFAULT '',
+    link          TEXT,
+    body          TEXT,                       -- steward's draft text, for learning
+    -- What became of the draft: sent as written, sent after my edits, overtaken by a newer draft,
+    -- or no reply seen within the thread age limit. NULL while unknown.
+    sent_state    TEXT    CHECK (sent_state IN ('accepted', 'edited', 'superseded', 'expired')),
+    created_at    INTEGER NOT NULL
+  );
+  CREATE INDEX draft_items_run ON draft_items (run_id, id);
+  CREATE INDEX draft_items_open ON draft_items (thread_id) WHERE outcome <> 'skipped' AND sent_state IS NULL;
+
+  -- Allow the drafting run and the style learning call in the audit tables (rebuilt: CHECKs can't be altered).
+  CREATE TABLE agent_runs_next (
+    seq           INTEGER PRIMARY KEY AUTOINCREMENT,
+    id            TEXT    NOT NULL UNIQUE,
+    trigger       TEXT    NOT NULL CHECK (trigger IN ('chat', 'chat_retry', 'brief', 'drafts', 'style')),
+    session_id    TEXT    NOT NULL,
+    thread_id     TEXT,
+    model         TEXT    NOT NULL,
+    resumed       INTEGER NOT NULL DEFAULT 0,
+    started_at    TEXT    NOT NULL,
+    ended_at      TEXT,
+    outcome       TEXT    CHECK (outcome IN ('ok', 'error', 'aborted')),
+    error_kind    TEXT,
+    tokens_in     INTEGER,
+    tokens_out    INTEGER,
+    cache_read    INTEGER,
+    cache_write   INTEGER,
+    cost_usd      REAL,
+    cost_reported_usd REAL,
+    turns         INTEGER,
+    tool_calls    INTEGER
+  );
+  INSERT INTO agent_runs_next SELECT * FROM agent_runs;
+  DROP TABLE agent_runs;
+  ALTER TABLE agent_runs_next RENAME TO agent_runs;
+  CREATE INDEX agent_runs_started ON agent_runs (started_at);
+  CREATE INDEX agent_runs_session ON agent_runs (session_id);
+  CREATE INDEX agent_runs_ended ON agent_runs (ended_at);
+  CREATE TRIGGER agent_runs_no_delete BEFORE DELETE ON agent_runs
+    BEGIN SELECT RAISE(ABORT, 'agent_runs is append-only'); END;
+  CREATE TRIGGER agent_runs_close_once BEFORE UPDATE ON agent_runs
+    WHEN OLD.ended_at IS NOT NULL OR NEW.ended_at IS NULL OR NEW.outcome IS NULL
+      OR NEW.seq IS NOT OLD.seq OR NEW.id IS NOT OLD.id OR NEW.trigger IS NOT OLD.trigger
+      OR NEW.session_id IS NOT OLD.session_id OR NEW.thread_id IS NOT OLD.thread_id
+      OR NEW.model IS NOT OLD.model OR NEW.resumed IS NOT OLD.resumed OR NEW.started_at IS NOT OLD.started_at
+    BEGIN SELECT RAISE(ABORT, 'agent_runs is append-only'); END;
+
+  CREATE TABLE job_runs_next (
+    seq           INTEGER PRIMARY KEY AUTOINCREMENT,
+    id            TEXT    NOT NULL UNIQUE,
+    job           TEXT    NOT NULL CHECK (job IN ('brief', 'conflict_check', 'retention', 'drafts')),
+    session_id    TEXT,
+    started_at    TEXT    NOT NULL,
+    ended_at      TEXT,
+    outcome       TEXT    CHECK (outcome IN ('ok', 'error', 'aborted')),
+    detail        TEXT
+  );
+  INSERT INTO job_runs_next SELECT * FROM job_runs;
+  DROP TABLE job_runs;
+  ALTER TABLE job_runs_next RENAME TO job_runs;
+  CREATE INDEX job_runs_started ON job_runs (started_at);
+  CREATE INDEX job_runs_ended ON job_runs (ended_at);
+  CREATE TRIGGER job_runs_no_delete BEFORE DELETE ON job_runs
+    BEGIN SELECT RAISE(ABORT, 'job_runs is append-only'); END;
+  CREATE TRIGGER job_runs_close_once BEFORE UPDATE ON job_runs
+    WHEN OLD.ended_at IS NOT NULL OR NEW.ended_at IS NULL OR NEW.outcome IS NULL
+      OR NEW.seq IS NOT OLD.seq OR NEW.id IS NOT OLD.id OR NEW.job IS NOT OLD.job
+      OR NEW.session_id IS NOT OLD.session_id OR NEW.started_at IS NOT OLD.started_at
+    BEGIN SELECT RAISE(ABORT, 'job_runs is append-only'); END;
+  `,
+  `
+  -- Writing-style memory. Rules are used for drafting; proposals wait for my decision.
+  CREATE TABLE style_rules (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    text          TEXT    NOT NULL,
+    source        TEXT    NOT NULL CHECK (source IN ('manual', 'feedback', 'proposal')),
+    draft_item_id INTEGER,                    -- the draft feedback or a proposal came from; no FK, drafts expire
+    created_at    INTEGER NOT NULL,
+    updated_at    INTEGER NOT NULL
+  );
+
+  -- Pairs of steward's draft and the text I sent, when they differ.
+  CREATE TABLE style_examples (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    draft_item_id INTEGER,
+    draft         TEXT    NOT NULL,
+    sent          TEXT    NOT NULL,
+    created_at    INTEGER NOT NULL
+  );
+  CREATE INDEX style_examples_created ON style_examples (created_at DESC);
+
+  CREATE TABLE style_proposals (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    text          TEXT    NOT NULL,
+    example_id    INTEGER REFERENCES style_examples (id) ON DELETE SET NULL,
+    draft_item_id INTEGER,
+    status        TEXT    NOT NULL CHECK (status IN ('pending', 'accepted', 'rejected')),
+    created_at    INTEGER NOT NULL,
+    decided_at    INTEGER
+  );
+
+  -- Normalised text of every rejected proposal, kept after the proposal itself expires so it isn't proposed again.
+  CREATE TABLE style_rejected (
+    text_key      TEXT    PRIMARY KEY,
+    rejected_at   INTEGER NOT NULL
+  );
+  `,
 ];
 
 export function migrate(db: DB): void {

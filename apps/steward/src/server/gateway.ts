@@ -2,7 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
 export type ToolResult = { ok: true; data: unknown } | { ok: false; message: string };
-export type PushTemplate = "brief_ready" | "calendar_conflict" | "test";
+export type PushTemplate = "brief_ready" | "drafts_ready" | "calendar_conflict" | "test";
 
 export interface GatewayClient {
   /** Calls one gateway tool directly (no model), under the given session id. Never throws. */

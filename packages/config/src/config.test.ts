@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigError, parseConfig, parseConfigYaml } from "./index.js";
+import { ConfigError, parseConfig, parseConfigYaml, withOwnerEmails } from "./index.js";
 
 const gateway = { url: "http://gateway:8080", proxyUrl: "http://gateway:3128" };
 
@@ -74,5 +74,50 @@ gateway:
 
   it("rejects a malformed brief time", () => {
     expect(issuesOf(() => parseConfig({ gateway, brief: { time: "7am" } }))[0]).toMatch(/^brief\.time:/);
+  });
+
+  it("applies reply-drafting defaults, off by default", () => {
+    expect(parseConfig({ gateway }).drafts).toEqual({
+      enabled: false,
+      times: ["08:30", "12:30", "16:30"],
+      windowHours: 24,
+      maxPerRun: 5,
+      examplesInPrompt: 5,
+      threadMaxAgeDays: 14,
+      bodyMaxChars: 4000,
+      retentionDays: 90,
+    });
+  });
+
+  it("rejects an invalid drafting time", () => {
+    expect(issuesOf(() => parseConfig({ gateway, drafts: { times: ["8:30"] } }))[0]).toMatch(/^drafts\.times\.0:/);
+    expect(issuesOf(() => parseConfig({ gateway, drafts: { times: [] } }))[0]).toMatch(/^drafts\.times:/);
+  });
+
+  it("needs my addresses when drafting is enabled", () => {
+    expect(issuesOf(() => parseConfig({ gateway, drafts: { enabled: true } }))[0]).toMatch(/^owner\.emails:/);
+    expect(parseConfig({ gateway, drafts: { enabled: true }, owner: { emails: ["me@example.com"] } }).drafts.enabled).toBe(true);
+  });
+});
+
+describe("STEWARD_OWNER_EMAILS", () => {
+  const raw = { gateway, owner: { name: "Ada Lovelace" } };
+
+  it("leaves the config alone when the variable is unset", () => {
+    expect(withOwnerEmails(raw, {})).toBe(raw);
+  });
+
+  it("reads a comma-separated list and keeps the name", () => {
+    const cfg = parseConfig(withOwnerEmails(raw, { STEWARD_OWNER_EMAILS: " ada@work.example, ada@home.example ," }));
+    expect(cfg.owner).toEqual({ name: "Ada Lovelace", emails: ["ada@work.example", "ada@home.example"] });
+  });
+
+  it("rejects something that is not an address", () => {
+    expect(() => withOwnerEmails(raw, { STEWARD_OWNER_EMAILS: "ada@work.example,nope" })).toThrow(ConfigError);
+  });
+
+  it("satisfies the drafting requirement", () => {
+    const cfg = parseConfig(withOwnerEmails({ ...raw, drafts: { enabled: true } }, { STEWARD_OWNER_EMAILS: "ada@work.example" }));
+    expect(cfg.drafts.enabled).toBe(true);
   });
 });
