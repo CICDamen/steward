@@ -133,7 +133,7 @@ describe("morning brief", () => {
     const { status, threadId } = briefStatus(db, DATE)!;
     expect(status).toBe("failed");
     expect(store.messages(threadId!)).toMatchObject([{ role: "error", content: "Morning brief could not be generated (07:00)." }]);
-    expect(store.listThreads()).toHaveLength(1); // failed attempts leave no empty threads
+    expect(store.listThreads("brief")).toHaveLength(1); // failed attempts leave no empty threads
     expect(gw.pushes).toEqual([]);
   });
 

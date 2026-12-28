@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Hamburger navigation
-The header SHALL show only a menu button, the steward brand, a settings button with a gear icon and a new-chat button, with no text links. The menu button SHALL open a drawer that holds New chat, Today's brief, Tasks, Conflicts, Activity, Settings and the recent conversations. The drawer SHALL close when I pick an entry, tap outside it, or press Escape.
+The header SHALL show only a menu button, the steward brand, a settings button with a gear icon and a new-chat button, with no text links. The menu button SHALL open a drawer that holds the steward brand, New chat, Today's brief, Tasks, Reply drafts, the recent chats, Activity and Settings. The drawer SHALL close when I pick an entry, tap outside it, or press Escape.
 
 #### Scenario: Open a recent conversation
 - **WHEN** I tap the menu button and then a recent conversation

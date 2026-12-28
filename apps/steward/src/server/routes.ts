@@ -1,7 +1,7 @@
 import type { StewardConfig } from "@steward/config";
 import { findConflicts, localDate, zonedParts } from "@steward/shared";
 import { Hono } from "hono";
-import { briefStatus, clearFailedBrief } from "./brief.js";
+import { briefStatus, clearFailedBrief, listBriefs } from "./brief.js";
 import { todaysEvents } from "./conflicts.js";
 import type { DB } from "./db.js";
 import type { GatewayClient } from "./gateway.js";
@@ -37,6 +37,7 @@ export function appRoutes(deps: RouteDeps): Hono {
     return { date, ...(briefStatus(deps.db, date) ?? { status: "pending" as const, threadId: null }) };
   };
 
+  app.get("/briefs", (c) => c.json({ briefs: listBriefs(deps.db) }));
   app.get("/briefs/today", (c) => c.json(todaysBrief()));
 
   /** Context for the scripted intro chat: no model call, no workspace reads. */

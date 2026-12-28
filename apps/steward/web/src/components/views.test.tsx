@@ -61,6 +61,9 @@ describe("BriefView", () => {
     expect(s.indexOf("Dentist")).toBeLessThan(s.indexOf("Free until 12:00"));
     expect(s.indexOf("Free until 12:00")).toBeLessThan(s.indexOf("Lunch talk"));
     expect(out.match(/data-state="conflict"/g)).toHaveLength(2);
+    // The conflicts page shows today only, so badges link there on the brief's own day.
+    expect(html(<BriefView brief={BRIEF} now={Date.parse(t("08:00"))} />)).toContain('<a class="badge" href="/conflicts"');
+    expect(html(<BriefView brief={BRIEF} now={Date.parse(t("08:00")) + 86_400_000} />)).not.toContain('href="/conflicts"');
     expect(s).toContain("30 min");
     expect(s).toContain("2 h · your first free block");
     expect(s).toContain("declined");

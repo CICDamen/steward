@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { CalendarIcon, ChatIcon, MailIcon, SunIcon } from "../icons.js";
+import { link } from "../links.js";
 import type { Brief, BriefEvent } from "../types.js";
 
 /** "2026-12-28T09:30:00+01:00" → "09:30" (times are already in steward's zone). */
@@ -50,7 +51,7 @@ export function agendaRows(brief: Brief, now: number): Row[] {
   return rows;
 }
 
-function EventRow({ e, date, past }: { e: BriefEvent; date: string; past: boolean }) {
+function EventRow({ e, date, past, today }: { e: BriefEvent; date: string; past: boolean; today: boolean }) {
   const startsEarlier = e.start.slice(0, 10) < date;
   const endsLater = e.end.slice(0, 10) > date;
   const state = e.declined ? "declined" : past ? "past" : e.conflict ? "conflict" : e.free ? "free" : undefined;
@@ -70,7 +71,15 @@ function EventRow({ e, date, past }: { e: BriefEvent; date: string; past: boolea
         <span className="agenda-title">{e.title}</span>
         <span className="agenda-meta">
           {meta}
-          {e.conflict && <span className="badge">conflict</span>}
+          {/* The conflicts page always shows today, so an older brief has nothing to link to. */}
+          {e.conflict &&
+            (today ? (
+              <a className="badge" href="/conflicts" onClick={link} title="See today's conflicts">
+                conflict
+              </a>
+            ) : (
+              <span className="badge">conflict</span>
+            ))}
           {e.declined && <span className="badge soft">declined</span>}
           {e.free && !e.declined && <span className="badge soft">free</span>}
         </span>
@@ -157,7 +166,7 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
               <ol className="agenda">
                 {rows.map((r) =>
                   r.kind === "event" ? (
-                    <EventRow key={r.e.id} e={r.e} date={brief.date} past={today && Date.parse(r.e.end) <= now} />
+                    <EventRow key={r.e.id} e={r.e} date={brief.date} past={today && Date.parse(r.e.end) <= now} today={today} />
                   ) : r.kind === "free" ? (
                     <li key="free" className="agenda-item" data-state="open">
                       <div className="agenda-time">

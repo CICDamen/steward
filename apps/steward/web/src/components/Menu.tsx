@@ -1,23 +1,27 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ActivityIcon, BriefIcon, ChevronIcon, CloseIcon, ConflictIcon, MailIcon, PlusIcon, SettingsIcon, SidebarIcon, TasksIcon, WrenchIcon } from "../icons.js";
-import { navigate } from "../links.js";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
+import { ActivityIcon, BriefIcon, ChevronIcon, CloseIcon, MailIcon, PlusIcon, SettingsIcon, SidebarIcon, TasksIcon } from "../icons.js";
+import { followInApp, navigate } from "../links.js";
 import { refreshThreads, useThreads } from "../threads-store.js";
 import type { Thread } from "../types.js";
 import { togglePref, usePref } from "../ui-prefs.js";
+import { proposedRules } from "./DraftsTabs.js";
 
 const SLIDE_MS = 240;
 
 export const threadTitle = (t: Thread) => t.title || (t.kind === "brief" ? "Morning brief" : "New chat");
 
-/** Keys shown as keycaps, for the sidebar's shortcut entry. */
-export function KeyHint({ keys }: { keys: string[] }) {
-  return (
-    <span className="key-hint" aria-hidden="true">
-      {keys.map((k) => (
-        <kbd key={k}>{k.toUpperCase()}</kbd>
-      ))}
-    </span>
-  );
+/** Conversations listed before "Show all". */
+export const RECENT_SHOWN = 7;
+
+/** The latest chats, plus the open one when it is older, so the current view is always marked. */
+export function recentRows(threads: Thread[], path: string, openThread: Thread | null, all: boolean): Thread[] {
+  const rows = all ? [...threads] : threads.slice(0, RECENT_SHOWN);
+  const isOpen = (t: Thread) => path === `/t/${t.id}`;
+  if (!rows.some(isOpen)) {
+    const open = threads.find(isOpen) ?? (openThread?.kind === "chat" && isOpen(openThread) ? openThread : null);
+    if (open) rows.push(open);
+  }
+  return rows;
 }
 
 /** Recent conversations under a heading that folds them away. */
@@ -27,13 +31,17 @@ export function RecentThreads({
   go,
   folded,
   onToggle,
+  openThread = null,
 }: {
   threads: Thread[] | null;
   path: string;
+  openThread?: Thread | null;
   go: (href: string) => void;
   folded: boolean;
   onToggle: () => void;
 }) {
+  const [all, setAll] = useState(false);
+  const rows = recentRows(threads ?? [], path, openThread, all);
   return (
     <>
       <h3>
@@ -44,18 +52,25 @@ export function RecentThreads({
       </h3>
       {folded ? null : threads === null ? (
         <p className="muted drawer-item">Loading…</p>
-      ) : threads.length === 0 ? (
+      ) : rows.length === 0 ? (
         <p className="muted drawer-item">No conversations yet.</p>
       ) : (
         <ul className="drawer-threads">
-          {threads.map((t) => (
+          {rows.map((t) => (
             <li key={t.id}>
-              <a className="drawer-item" href={`/t/${t.id}`} aria-current={path === `/t/${t.id}` ? "page" : undefined} onClick={(e) => (e.preventDefault(), go(`/t/${t.id}`))}>
+              <a className="drawer-item" href={`/t/${t.id}`} aria-current={path === `/t/${t.id}` ? "page" : undefined} onClick={(e) => followInApp(e, () => go(`/t/${t.id}`))}>
                 <span className="name">{threadTitle(t)}</span>
                 <span className="when">{new Date(t.updatedAt).toLocaleDateString()}</span>
               </a>
             </li>
           ))}
+          {threads.length > RECENT_SHOWN && (
+            <li>
+              <button type="button" className="drawer-item show-all" onClick={() => setAll(!all)}>
+                {all ? "Show fewer" : "Show all"}
+              </button>
+            </li>
+          )}
         </ul>
       )}
     </>
@@ -72,6 +87,8 @@ export function MenuPanel({
   go,
   onClose,
   unseen = 0,
+  pendingRules = 0,
+  openThread = null,
   variant = "drawer",
   onHelp,
   onHide,
@@ -81,64 +98,89 @@ export function MenuPanel({
   go: (href: string) => void;
   onClose?: () => void;
   unseen?: number;
+  /** Proposed style rules waiting for a decision. */
+  pendingRules?: number;
+  openThread?: Thread | null;
   variant?: "drawer" | "sidebar";
   onHelp?: () => void;
   onHide?: () => void;
 }) {
   const recentFolded = usePref("recent-folded");
   const sidebar = variant === "sidebar";
-  const item = (href: string, icon: ReactNode, label: string, extra?: { current?: boolean; badge?: ReactNode; aria?: string | undefined }) => (
-    <a
-      className="drawer-item"
-      href={href}
-      aria-current={(extra?.current ?? path === href) ? "page" : undefined}
-      aria-label={extra?.aria}
-      onClick={(e) => (e.preventDefault(), go(href))}
-    >
-      {icon}
-      {label}
-      {extra?.badge}
-    </a>
-  );
+  const to = (href: string) => ({ href, onClick: (e: MouseEvent<HTMLAnchorElement>) => followInApp(e, () => go(href)) });
+  const current = (on: boolean) => (on ? "page" : undefined);
+  // Briefs aren't in the recent list, so an open one marks the brief entry, as do the pages it links to.
+  const inBrief = ["/brief/today", "/briefs", "/conflicts"].includes(path) || (openThread?.kind === "brief" && path === `/t/${openThread.id}`);
   return (
     <div className="drawer-inner">
       <div className="drawer-head">
-        <strong>steward</strong>
-        {sidebar ? (
-          <button type="button" className="icon-btn sidebar-hide" aria-label="Hide sidebar" title="Hide sidebar (B)" onClick={onHide}>
-            <SidebarIcon />
-          </button>
-        ) : (
-          <button type="button" className="icon-btn" aria-label="Close menu" onClick={onClose}>
-            <CloseIcon />
-          </button>
-        )}
+        <a {...to("/")} className="brand" aria-label="steward, home">
+          steward
+        </a>
+        <div className="drawer-head-actions">
+          <a {...to("/")} className="icon-btn" aria-label="New chat" title={sidebar ? "New chat (N)" : "New chat"}>
+            <PlusIcon />
+          </a>
+          {sidebar ? (
+            <button type="button" className="icon-btn sidebar-hide" aria-label="Hide sidebar" title="Hide sidebar (B)" onClick={onHide}>
+              <SidebarIcon />
+            </button>
+          ) : (
+            <button type="button" className="icon-btn" aria-label="Close menu" onClick={onClose}>
+              <CloseIcon />
+            </button>
+          )}
+        </div>
       </div>
       <nav className="drawer-nav" aria-label="Main">
-        {item("/", <PlusIcon />, "New chat")}
-        {item("/brief/today", <BriefIcon />, "Today's brief")}
-        {item("/tasks", <TasksIcon />, "Tasks")}
-        {item("/drafts/latest", <MailIcon />, "Reply drafts", { current: path.startsWith("/drafts") })}
-        {item("/style", <WrenchIcon />, "Writing style")}
-        {item("/conflicts", <ConflictIcon />, "Conflicts")}
-        {item("/activity", <ActivityIcon />, "Activity", {
-          current: path === "/activity" || path.startsWith("/activity/"),
-          badge: unseen > 0 && (
+        <a {...to("/brief/today")} className="drawer-item" aria-current={current(inBrief)}>
+          <BriefIcon />
+          Today's brief
+        </a>
+        <a {...to("/tasks")} className="drawer-item" aria-current={current(path === "/tasks")}>
+          <TasksIcon />
+          Tasks
+        </a>
+        <a
+          {...to("/drafts/latest")}
+          className="drawer-item"
+          aria-current={current(path.startsWith("/drafts") || path === "/style")}
+          aria-label={pendingRules > 0 ? `Reply drafts, ${proposedRules(pendingRules)}` : undefined}
+        >
+          <MailIcon />
+          Reply drafts
+          {pendingRules > 0 && (
+            <span className="drawer-badge soft" aria-hidden="true">
+              {pendingRules}
+            </span>
+          )}
+        </a>
+      </nav>
+      <RecentThreads threads={threads} path={path} go={go} openThread={openThread} folded={recentFolded} onToggle={() => togglePref("recent-folded")} />
+      <nav className="drawer-foot" aria-label="More">
+        <a
+          {...to("/activity")}
+          className="icon-btn"
+          aria-current={current(path === "/activity" || path.startsWith("/activity/"))}
+          aria-label={unseen > 0 ? `Activity, ${unseen} new refusal${unseen === 1 ? "" : "s"}` : "Activity"}
+          title="Activity"
+        >
+          <ActivityIcon />
+          {unseen > 0 && (
             <span className="drawer-badge" aria-hidden="true">
               {unseen}
             </span>
-          ),
-          aria: unseen > 0 ? `Activity, ${unseen} new refusal${unseen === 1 ? "" : "s"}` : undefined,
-        })}
-        {item("/settings", <SettingsIcon />, "Settings")}
+          )}
+        </a>
+        <a {...to("/settings")} className="icon-btn" aria-current={current(path === "/settings")} aria-label="Settings" title="Settings">
+          <SettingsIcon />
+        </a>
+        {sidebar && (
+          <button type="button" className="icon-btn shortcuts-entry" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={onHelp}>
+            <span aria-hidden="true">?</span>
+          </button>
+        )}
       </nav>
-      <RecentThreads threads={threads} path={path} go={go} folded={recentFolded} onToggle={() => togglePref("recent-folded")} />
-      {sidebar && (
-        <button type="button" className="drawer-item shortcuts-entry" onClick={onHelp}>
-          Keyboard shortcuts
-          <KeyHint keys={["?"]} />
-        </button>
-      )}
     </div>
   );
 }
@@ -151,12 +193,16 @@ export function Menu({
   open,
   path,
   unseen = 0,
+  pendingRules = 0,
+  openThread = null,
   onClose,
   returnFocus,
 }: {
   open: boolean;
   path: string;
   unseen?: number;
+  pendingRules?: number;
+  openThread?: Thread | null;
   onClose: () => void;
   returnFocus: () => void;
 }) {
@@ -202,7 +248,7 @@ export function Menu({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <MenuPanel threads={threads} path={path} go={go} onClose={onClose} unseen={unseen} />
+      <MenuPanel threads={threads} path={path} go={go} onClose={onClose} unseen={unseen} pendingRules={pendingRules} openThread={openThread} />
     </dialog>
   );
 }

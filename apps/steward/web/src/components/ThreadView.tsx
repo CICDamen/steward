@@ -19,7 +19,7 @@ export function takeAutoSend(): string | null {
   return text;
 }
 
-export function ThreadView({ id }: { id: string }) {
+export function ThreadView({ id, onOpen }: { id: string; onOpen?: (thread: Thread) => void }) {
   const [thread, setThread] = useState<Thread | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [pending, setPending] = useState<{ text: string; steps: Step[] } | null>(null);
@@ -64,6 +64,7 @@ export function ThreadView({ id }: { id: string }) {
       .then((r) => {
         if (!live) return;
         setThread(r.thread);
+        onOpen?.(r.thread);
         setMessages(r.messages);
         const auto = takeAutoSend();
         if (auto !== null) void run(auto);
@@ -72,7 +73,7 @@ export function ThreadView({ id }: { id: string }) {
     return () => {
       live = false;
     };
-  }, [id, run]);
+  }, [id, run, onOpen]);
   // A brief's failure note is retried by rerunning the brief job, which only exists for today's brief.
   useEffect(() => {
     if (thread?.kind !== "brief") return;
@@ -108,6 +109,11 @@ export function ThreadView({ id }: { id: string }) {
   return (
     <div className="thread">
       <div className="thread-head">
+        {thread?.kind === "brief" && (
+          <a className="all-briefs" href="/briefs" onClick={link}>
+            Previous briefs
+          </a>
+        )}
         <h2 className={thread?.kind === "brief" ? "sr-only" : "thread-title"}>{thread ? threadTitle(thread) : ""}</h2>
         <a className="icon-btn thread-activity" href={`/activity/session/${encodeURIComponent(id)}`} onClick={link} aria-label="Activity for this conversation" title="Activity for this conversation">
           <ActivityIcon />

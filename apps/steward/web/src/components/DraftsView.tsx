@@ -3,6 +3,7 @@ import { api } from "../api.js";
 import { AlertIcon, MailIcon } from "../icons.js";
 import { link } from "../links.js";
 import type { DraftItem, DraftRun, DraftsLatest } from "../types.js";
+import { LiveDraftsTabs } from "./DraftsTabs.js";
 
 /** What a failed run's summary says, by its error code. */
 export const RUN_FAILURES: Record<NonNullable<DraftRun["error"]>, string> = {
@@ -208,6 +209,7 @@ export function DraftsPage({ runId }: { runId?: string | undefined }) {
 
   return (
     <div className="page">
+      <LiveDraftsTabs current="drafts" />
       <DraftsToolbar latest={latest} starting={starting} onRunNow={() => void runNow()} />
       {err && (
         <p className="notice" role="alert">

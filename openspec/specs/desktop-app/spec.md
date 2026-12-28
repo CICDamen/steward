@@ -33,21 +33,33 @@ In the sidebar layout, a button in the sidebar and the `b` key SHALL hide it, gi
 - **THEN** the sidebar hides and then shows again, and the open view and any typed message are kept
 
 ### Requirement: Fold recent conversations
-The "Recent" heading, in the sidebar and in the drawer, SHALL fold and unfold the list of recent conversations. The choice SHALL be shared by both and remembered on the device. Conversations in the list SHALL be set smaller than the destinations above it.
+The "Recent" heading, in the sidebar and in the drawer, SHALL fold and unfold the list of recent conversations. The choice SHALL be shared by both and remembered on the device. The list SHALL hold chats only, the latest seven until I press "Show all", plus the open chat when it is older. Conversations in the list SHALL be set smaller than the destinations above it.
 
 #### Scenario: Fold
 - **WHEN** I press "Recent" and reload the app
 - **THEN** the conversations are hidden and the heading stays, ready to unfold them
 
+#### Scenario: Many conversations
+- **WHEN** I have twelve chats
+- **THEN** the latest seven are listed, and "Show all" lists the rest
+
 ### Requirement: Sidebar contents
-The sidebar SHALL hold the same destinations as the menu drawer: New chat, Today's brief, Reply drafts, Writing style, Conflicts, Activity and Settings, followed by recent conversations newest first. The Activity entry SHALL carry the unseen-refusals badge and accessible name under the same rule as the drawer.
+The sidebar SHALL hold the same entries as the menu drawer. The top SHALL hold the steward brand, which opens the home page, and a new-chat button. The destinations SHALL be Today's brief and Reply drafts, followed by recent chats and then a row of labelled icons for Activity and Settings. Writing style SHALL be a tab of Reply drafts, and Conflicts SHALL open from the conflict badges on today's brief. Reply drafts SHALL show how many proposed style rules wait for my decision. The Activity icon SHALL carry the unseen-refusals badge and accessible name under the same rule as the drawer.
 
 #### Scenario: Unseen refusal
 - **WHEN** something was refused since I last opened Activity
 - **THEN** the sidebar's Activity entry shows the count, and its accessible name says how many refusals are new
 
+#### Scenario: Back to the home page
+- **WHEN** I press "steward" at the top of the sidebar
+- **THEN** the home page opens
+
+#### Scenario: Proposed rules waiting
+- **WHEN** two proposed style rules wait for my decision
+- **THEN** the Reply drafts entry and its Writing style tab show "2", and their accessible names say what is counted
+
 ### Requirement: Current view marked in sidebar
-The sidebar SHALL mark the entry for the current view: the open conversation, or the section I am in, including its sub-pages.
+The sidebar SHALL mark the entry for the current view: the open conversation, or the section I am in, including its sub-pages. Today's brief SHALL be marked for any open brief, the list of briefs and Conflicts, and Reply drafts for Writing style.
 
 #### Scenario: Open conversation
 - **WHEN** I open a conversation from the sidebar
@@ -106,10 +118,10 @@ Pressing `Esc` in the message box SHALL move focus out of it without clearing th
 - **THEN** Settings opens
 
 ### Requirement: Shortcuts are discoverable
-Shortcuts SHALL be findable without knowing any of them, without cluttering the navigation. In the sidebar layout the sidebar SHALL end with a quiet "Keyboard shortcuts" entry showing `?`, and Settings SHALL have a "Keyboard shortcuts" button. Both SHALL open the shortcut list. Sidebar destinations SHALL show no key hints.
+Shortcuts SHALL be findable without knowing any of them, without cluttering the navigation. In the sidebar layout the bottom row SHALL have a `?` button labelled "Keyboard shortcuts", and Settings SHALL have a "Keyboard shortcuts" button. Both SHALL open the shortcut list. Sidebar destinations SHALL show no key hints.
 
 #### Scenario: Found in the sidebar
-- **WHEN** I press "Keyboard shortcuts" at the bottom of the sidebar
+- **WHEN** I press `?` at the bottom of the sidebar
 - **THEN** the shortcut list opens
 
 #### Scenario: Found from Settings

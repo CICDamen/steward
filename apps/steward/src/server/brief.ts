@@ -118,6 +118,13 @@ export function briefStatus(db: DB, date: string): { status: "ready" | "failed";
   return r ? { status: r.status, threadId: r.thread_id } : null;
 }
 
+/** Briefs (and failure notes) whose conversation is still kept, newest date first. */
+export function listBriefs(db: DB): { date: string; status: "ready" | "failed"; threadId: string }[] {
+  return db
+    .prepare("SELECT local_date AS date, status, thread_id AS threadId FROM briefs WHERE thread_id IS NOT NULL ORDER BY local_date DESC")
+    .all() as { date: string; status: "ready" | "failed"; threadId: string }[];
+}
+
 /** One brief attempt: the brief, `model_auth` when the model credential is the problem, or null for any other failure. */
 async function attempt(
   deps: BriefDeps,

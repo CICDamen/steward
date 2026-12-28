@@ -3,11 +3,19 @@
 ## MODIFIED Requirements
 
 ### Requirement: Sidebar contents
-The sidebar SHALL hold the same destinations as the menu drawer: New chat, Today's brief, Tasks, Reply drafts, Writing style, Conflicts, Activity and Settings, followed by recent conversations newest first. The Activity entry SHALL carry the unseen-refusals badge and accessible name under the same rule as the drawer.
+The sidebar SHALL hold the same entries as the menu drawer. The top SHALL hold the steward brand, which opens the home page, and a new-chat button. The destinations SHALL be Today's brief, Tasks and Reply drafts, followed by recent chats and then a row of labelled icons for Activity and Settings. Writing style SHALL be a tab of Reply drafts, and Conflicts SHALL open from the conflict badges on today's brief. Reply drafts SHALL show how many proposed style rules wait for my decision. The Activity icon SHALL carry the unseen-refusals badge and accessible name under the same rule as the drawer.
 
 #### Scenario: Unseen refusal
 - **WHEN** something was refused since I last opened Activity
 - **THEN** the sidebar's Activity entry shows the count, and its accessible name says how many refusals are new
+
+#### Scenario: Back to the home page
+- **WHEN** I press "steward" at the top of the sidebar
+- **THEN** the home page opens
+
+#### Scenario: Proposed rules waiting
+- **WHEN** two proposed style rules wait for my decision
+- **THEN** the Reply drafts entry and its Writing style tab show "2", and their accessible names say what is counted
 
 #### Scenario: Open tasks from the sidebar
 - **WHEN** I press "Tasks" in the sidebar

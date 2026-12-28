@@ -55,6 +55,13 @@ The brief SHALL appear in the app as a dedicated brief message. After it is stor
 - **WHEN** today's brief has been stored
 - **THEN** a push "Your morning brief is ready" is sent, and tapping it opens the brief in the app
 
+### Requirement: Previous briefs
+The app SHALL list every kept brief, newest first, on a page linked from each brief. Briefs SHALL NOT appear among the recent chats.
+
+#### Scenario: Find an earlier brief
+- **WHEN** I press "Previous briefs" on today's brief
+- **THEN** the app lists the briefs by date, and picking one opens it with its follow-up conversation
+
 ### Requirement: Brief follow-up
 I SHALL be able to reply to a brief and continue the conversation with the brief as context.
 

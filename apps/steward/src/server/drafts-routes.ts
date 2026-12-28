@@ -65,6 +65,8 @@ export function draftRoutes(deps: DraftRouteDeps): Hono {
   });
 
   app.get("/style", (c) => c.json({ rules: style.rules(), examples: style.examples(), proposals: style.proposals("pending") }));
+  /** How many proposals wait for a decision, for the navigation. */
+  app.get("/style/pending", (c) => c.json({ count: style.proposals("pending").length }));
   app.post("/style/rules", async (c) => {
     const b = await body(c, RuleText);
     if (!b) return c.json({ error: "invalid" }, 400);

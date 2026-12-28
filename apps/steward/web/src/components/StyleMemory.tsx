@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.js";
+import { setPendingRules } from "../style-pending.js";
 import type { StyleExample, StyleMemory, StyleProposal, StyleRule } from "../types.js";
+import { LiveDraftsTabs } from "./DraftsTabs.js";
 
 const SOURCE: Record<StyleRule["source"], string> = {
   manual: "added by you",
@@ -173,7 +175,7 @@ export function StylePage() {
   const load = useCallback(() => {
     api
       .style()
-      .then((m) => (setMemory(m), setErr(null)))
+      .then((m) => (setMemory(m), setPendingRules(m.proposals.length), setErr(null)))
       .catch(() => setErr("Writing style could not be loaded."));
   }, []);
   useEffect(load, [load]);
@@ -195,6 +197,7 @@ export function StylePage() {
   };
   return (
     <div className="page">
+      <LiveDraftsTabs current="style" />
       {err && (
         <p className="notice" role="alert">
           {err}

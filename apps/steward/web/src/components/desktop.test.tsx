@@ -5,7 +5,7 @@ import { AppShell, Header, Sidebar, sectionLabel } from "../App.js";
 import { SHORTCUTS } from "../shortcuts.js";
 import { titleFor } from "../title.js";
 import type { Thread } from "../types.js";
-import { MenuPanel, RecentThreads } from "./Menu.js";
+import { MenuPanel, RecentThreads, recentRows } from "./Menu.js";
 import { ShortcutsSection } from "./Settings.js";
 import { ShortcutTable } from "./ShortcutHelp.js";
 
@@ -15,21 +15,39 @@ const text = (s: string) => s.replace(/<[^>]+>/g, " ").replaceAll("&#x27;", "'")
 
 const threads: Thread[] = [
   { id: "t1", kind: "chat", title: "Am I free at 3?", updatedAt: 0 },
-  { id: "b1", kind: "brief", title: "", updatedAt: 0 },
+  { id: "t2", kind: "chat", title: "", updatedAt: 0 },
 ];
 
 describe("sidebar", () => {
   const sidebar = (path: string, unseen = 0) => html(<MenuPanel variant="sidebar" threads={threads} path={path} go={noop} unseen={unseen} onHelp={noop} />);
 
-  it("keeps destinations plain and ends with a quiet shortcut list entry", () => {
+  it("holds three destinations, with home and new chat above and the rest in an icon row below", () => {
     const h = sidebar("/");
-    expect(h).toMatch(/New chat<\/a>/);
-    expect(h.match(/key-hint/g)).toHaveLength(1);
-    expect(h).toMatch(/<button type="button" class="drawer-item shortcuts-entry">Keyboard shortcuts<span class="key-hint" aria-hidden="true"><kbd>\?<\/kbd><\/span><\/button><\/div>$/);
+    expect(h.match(/<a href="[^"]*" class="drawer-item"/g)).toEqual(["/brief/today", "/tasks", "/drafts/latest"].map((p) => `<a href="${p}" class="drawer-item"`));
+    expect(h).toContain('<a href="/" class="brand" aria-label="steward, home">steward</a>');
+    expect(h).toMatch(/<a href="\/" class="icon-btn" aria-label="New chat"/);
+    const foot = h.slice(h.indexOf('class="drawer-foot"'));
+    for (const label of ["Activity", "Settings", "Keyboard shortcuts"]) expect(foot).toContain(`aria-label="${label}"`);
+  });
+
+  it("marks Reply drafts on Writing style too, and counts proposed rules", () => {
+    const h = html(<MenuPanel variant="sidebar" threads={threads} path="/style" go={noop} pendingRules={2} />);
+    expect(h).toMatch(/href="\/drafts\/latest" class="drawer-item" aria-current="page" aria-label="Reply drafts, 2 proposed rules"/);
+    expect(h).toContain('<span class="drawer-badge soft" aria-hidden="true">2</span>');
+    expect(sidebar("/style")).not.toContain("drawer-badge");
+  });
+
+  it("marks Today's brief for an open brief and the pages it links to", () => {
+    const brief: Thread = { id: "b1", kind: "brief", title: "", updatedAt: 0 };
+    const marked = /href="\/brief\/today" class="drawer-item" aria-current="page"/;
+    expect(html(<MenuPanel threads={threads} path="/t/b1" go={noop} openThread={brief} />)).toMatch(marked);
+    for (const p of ["/brief/today", "/briefs", "/conflicts"]) expect(sidebar(p)).toMatch(marked);
+    // The last opened brief doesn't stay marked once I'm elsewhere.
+    expect(html(<MenuPanel threads={threads} path="/t/t1" go={noop} openThread={brief} />)).not.toMatch(marked);
   });
 
   it("has a Tasks entry with its own icon, in the drawer too", () => {
-    const entry = /<a class="drawer-item" href="\/tasks" aria-current="page"><svg class="icon".*?<\/svg>Tasks<\/a>/;
+    const entry = /<a href="\/tasks" class="drawer-item" aria-current="page"><svg class="icon".*?<\/svg>Tasks<\/a>/;
     expect(sidebar("/tasks")).toMatch(entry);
     expect(html(<MenuPanel threads={threads} path="/tasks" go={noop} onClose={noop} />)).toMatch(entry);
   });
@@ -42,13 +60,12 @@ describe("sidebar", () => {
     expect(sidebar("/t/t1")).toMatch(/href="\/t\/t1" aria-current="page"/);
     expect(sidebar("/t/t1").match(/aria-current="page"/g)).toHaveLength(1);
     const h = sidebar("/activity/timeline", 3);
-    expect(h).toMatch(/href="\/activity" aria-current="page" aria-label="Activity, 3 new refusals"/);
+    expect(h).toMatch(/href="\/activity" class="icon-btn" aria-current="page" aria-label="Activity, 3 new refusals"/);
     expect(h).toContain('<span class="drawer-badge" aria-hidden="true">3</span></a>');
   });
 
   it("leaves the drawer without the shortcut entry", () => {
     const h = html(<MenuPanel threads={threads} path="/" go={noop} onClose={noop} />);
-    expect(h).not.toContain("key-hint");
     expect(h).not.toContain("shortcuts-entry");
     expect(h).toContain('aria-label="Close menu"');
   });
@@ -62,6 +79,26 @@ describe("recent conversations", () => {
     expect(recent(false)).toContain("Am I free at 3?");
     expect(recent(true)).toMatch(/aria-expanded="false">Recent/);
     expect(recent(true)).not.toContain("Am I free at 3?");
+  });
+});
+
+describe("recent rows", () => {
+  const many: Thread[] = Array.from({ length: 10 }, (_, i) => ({ id: `c${i}`, kind: "chat", title: `Chat ${i}`, updatedAt: 0 }));
+  const ids = (path: string, open: Thread | null = null, all = false) => recentRows(many, path, open, all).map((t) => t.id);
+
+  it("lists the latest seven until I ask for all", () => {
+    expect(ids("/")).toEqual(["c0", "c1", "c2", "c3", "c4", "c5", "c6"]);
+    expect(ids("/", null, true)).toHaveLength(10);
+    const h = (n: number) => html(<RecentThreads threads={many.slice(0, n)} path="/" go={noop} folded={false} onToggle={noop} />);
+    expect(h(10)).toContain("Show all");
+    expect(h(7)).not.toContain("Show all");
+  });
+
+  it("adds the open conversation when it is older, but not an open brief", () => {
+    expect(ids("/t/c9").at(-1)).toBe("c9");
+    expect(ids("/t/c2")).toHaveLength(7);
+    expect(ids("/t/old", { id: "old", kind: "chat", title: "Old", updatedAt: 0 }).at(-1)).toBe("old");
+    expect(ids("/t/b", { id: "b", kind: "brief", title: "", updatedAt: 0 })).toHaveLength(7);
   });
 });
 
@@ -114,6 +151,7 @@ describe("window titles", () => {
     expect(sectionLabel("/activity/timeline")).toBe("Activity");
     expect(sectionLabel("/drafts/latest")).toBe("Reply drafts");
     expect(sectionLabel("/drafts/abc")).toBe("Reply drafts");
+    expect(sectionLabel("/briefs")).toBe("Morning briefs");
     expect(sectionLabel("/tasks")).toBe("Tasks");
     expect(sectionLabel("/style")).toBe("Writing style");
     expect(sectionLabel("/conflicts")).toBe("Conflicts");
