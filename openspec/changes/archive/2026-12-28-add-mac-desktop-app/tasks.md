@@ -21,9 +21,14 @@
 
 ## 4. Install on a Mac and docs
 
-- [ ] 4.1 Install steward on macOS through Safari File › Add to Dock and through Chrome install, over the tailnet; verify it opens standalone with icon and name, in-app links stay in the window, and the JSONL export downloads; adjust the manifest only if the window looks wrong
-- [ ] 4.2 Add an "Install on a Mac" note (Tailscale running, Safari 17+ Add to Dock or Chrome install) and the shortcut list to the root `README.md` and `apps/steward/README.md`; verify the documented steps match what 4.1 did
+- [ ] 4.1 Install steward on macOS through Safari File › Add to Dock and through Chrome install, over the tailnet; verify it opens standalone with icon and name, in-app links stay in the window, and the JSONL export downloads; adjust the manifest only if the window looks wrong. Safari Add to Dock confirmed working on 2026-12-28; the Chrome install and the JSONL export are not confirmed
+- [x] 4.2 Add an "Install on a Mac" note (Tailscale running, Safari 17+ Add to Dock or Chrome install) and the shortcut list to the root `README.md` and `apps/steward/README.md`; verify the documented steps match what 4.1 did
 - [x] 4.3 Run `pnpm lint && pnpm typecheck && pnpm test`; verify all pass
+
+## 5. Hide the sidebar, fold recent conversations
+
+- [x] 5.1 Add `ui-prefs.ts`, the hide and show buttons and the `b` shortcut; verify tests for persistence, blocked storage, the shell's markup and the shortcut
+- [x] 5.2 Make "Recent" fold its list, and set conversations smaller; verify static-markup tests for both states, and both features in a real browser at 1280px and 390px
 
 ## Workflow follow-up
 

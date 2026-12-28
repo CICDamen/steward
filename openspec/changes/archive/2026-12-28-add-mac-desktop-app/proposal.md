@@ -7,8 +7,9 @@ steward already installs on my Mac: it's a PWA, and Safari's "Add to Dock" or Ch
 ## What Changes
 
 - **Desktop layout for wide windows:** at 900px and wider the menu drawer's contents (New chat, Today's brief, Reply drafts, Writing style, Conflicts, Activity, Settings and recent conversations) become a persistent sidebar, in place of the top bar. The current view fills the rest of the window. Conversations keep a readable line length, and Activity uses the full width. Narrower windows and phones keep today's top bar and drawer.
+- **Room when I want it:** the sidebar can be hidden, and the recent conversations fold under their heading. Both choices stick per device.
 - **Sidebar stays current:** a new conversation or a freshly titled one shows up in the sidebar without reloading, and the current view is highlighted.
-- **Keyboard shortcuts that are easy to find:** single keys that work whenever I'm not typing, so they never clash with the browser's own ⌘ shortcuts in Safari or Chrome web apps: `n` new chat, `/` focus the message box, `Esc` leave it, `g` then `b`/`d`/`w`/`c`/`a`/`s` for each section, `?` for the list. They're found quietly: `?` opens the list, the sidebar ends with a small "Keyboard shortcuts ?" entry, and Settings has a button for it.
+- **Keyboard shortcuts that are easy to find:** single keys that work whenever I'm not typing, so they never clash with the browser's own ⌘ shortcuts in Safari or Chrome web apps: `n` new chat, `/` focus the message box, `Esc` leave it, `b` hide or show the sidebar, `g` then `b`/`d`/`w`/`c`/`a`/`s` for each section, `?` for the list. They're found quietly: `?` opens the list, the sidebar ends with a small "Keyboard shortcuts ?" entry, and Settings has a button for it.
 - **Window titles:** each view sets the document title (for example "steward · Activity"), so the Mac's Window menu and app switcher show where I am.
 - **Install on macOS documented and specified:** "Add to Dock" in Safari (macOS 14 or later) and "Install" in Chrome open steward in its own standalone window. The README says how, and that the Mac needs Tailscale running, like the phone.
 
