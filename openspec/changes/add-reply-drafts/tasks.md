@@ -3,7 +3,7 @@
 ## 1. Proved mail guard (contract-first)
 
 - [x] 1.1 Write the types and signatures for `gateGmailRequest`, `buildReplyEnvelope` and `decideDraft` in `packages/policy/src/mail-guard.ts`. Add `//@ ensures` contracts for G1–G7 from design D2 and D3, each quantifying over the inputs directly, with stub bodies. Verify that `lsc gen` translates the file without unsupported constructs, and that I approve the contracts as matching the `mail-guard` spec.
-- [ ] 1.2 Implement the three functions and their proof additions until `lsc check --backend=dafny` proves G1–G7. Extend the package's `verify` script to cover `mail-guard.ts`. Verify `pnpm --filter @steward/policy verify` passes, and record any invariant that stays unproved, with its reason, in `packages/policy/README.md`.
+- [x] 1.2 Implement the three functions and their proof additions until `lsc check --backend=dafny` proves G1–G7. Extend the package's `verify` script to cover `mail-guard.ts`. Verify `pnpm --filter @steward/policy verify` passes, and record any invariant that stays unproved, with its reason, in `packages/policy/README.md`.
 - [ ] 1.3 Extend `scripts/mutate.mjs` with mail-guard mutants, at least:
   - allow `drafts/send`
   - allow `messages/send`

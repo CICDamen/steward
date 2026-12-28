@@ -52,6 +52,8 @@ To stay inside what LemmaScript translates faithfully (lint enforces most of the
 - plain records, string-literal unions and arrays
 - no closures: scans are written as index recursion with `//@ decreases`, because PDD Kit's
   Lean translation refuses closures that capture parameters
+- no `"none"` in a string-literal union: LemmaScript 0.6.24 emits it as `None`, which doesn't
+  match the generated datatype member, so Dafny rejects the file
 
 ## Files
 
