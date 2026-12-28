@@ -28,6 +28,7 @@ afterEach(async () => {
 async function setup(missing: string[] = [], uiDir?: string) {
   gw = await startFakeGateway({ calendar_events: () => ({ events: [e("a", "09:00", "10:00"), e("b", "09:30", "11:00")] }) });
   const db = openDb(":memory:");
+  const briefRuns: string[] = [];
   const app = createServer({
     db,
     store: createStore(db),
@@ -38,12 +39,13 @@ async function setup(missing: string[] = [], uiDir?: string) {
       throw new Error("model not used");
     }) as QueryFn,
     gateway: createGatewayClient({ url: gw.url, callerToken: FAKE_TOKEN }),
+    briefJob: async (date) => void briefRuns.push(date),
     now: () => NOW,
     log: () => {},
     readinessProblems: () => [...missing],
     uiDir,
   });
-  return { app, db, gw };
+  return { app, db, gw, briefRuns };
 }
 
 describe("steward server", () => {
@@ -73,6 +75,27 @@ describe("steward server", () => {
   it("reports today's brief as pending until it exists", async () => {
     const { app } = await setup();
     expect(await (await app.request("/api/briefs/today")).json()).toEqual({ date: "2026-12-28", status: "pending", threadId: null });
+  });
+
+  it("reruns today's brief only after it failed", async () => {
+    const { app, db, briefRuns } = await setup();
+    const store = createStore(db);
+    const retry = () => app.request("/api/briefs/today/retry", { method: "POST" });
+    expect((await retry()).status).toBe(409);
+
+    const note = store.createThread("brief", "Morning brief 2026-12-28");
+    store.addMessage(note.id, "error", "Morning brief could not be generated (07:04).");
+    db.prepare("INSERT INTO briefs (local_date, thread_id, status, created_at) VALUES ('2026-12-28', ?, 'failed', ?)").run(note.id, NOW);
+    const res = await retry();
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ date: "2026-12-28", status: "pending", threadId: null });
+    expect(briefRuns).toEqual(["2026-12-28"]);
+    expect(store.getThread(note.id)).toBeFalsy();
+    expect(await (await app.request("/api/briefs/today")).json()).toMatchObject({ status: "pending" });
+
+    db.prepare("INSERT INTO briefs (local_date, thread_id, status, created_at) VALUES ('2026-12-28', NULL, 'ready', ?)").run(NOW);
+    expect((await retry()).status).toBe(409);
+    expect(briefRuns).toHaveLength(1);
   });
 
   it("relays the test push as a template id", async () => {

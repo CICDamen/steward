@@ -45,6 +45,12 @@ function main(): void {
   const queryFn = query as QueryFn;
   const log = (m: string) => console.error(m);
 
+  const briefDeps = { db, store, audit, gateway, runtime, queryFn, log };
+  const briefJob = (date: string) =>
+    recordJob(audit, "brief", null, () => runBrief(briefDeps, date), (r: BriefOutcome) => ({
+      outcome: r === "failed" ? "error" : "ok",
+      detail: r,
+    }), log);
   const app = createServer({
     db,
     store,
@@ -53,6 +59,7 @@ function main(): void {
     runtime,
     queryFn,
     gateway,
+    briefJob,
     log,
     readinessProblems: () => [...missing],
     uiDir: process.env.STEWARD_UI_DIR ?? new URL("../../public", import.meta.url).pathname,
@@ -62,12 +69,6 @@ function main(): void {
   );
   if (missing.length > 0) console.error(`not ready, missing settings: ${missing.join(", ")}`);
 
-  const briefDeps = { db, store, audit, gateway, runtime, queryFn, log };
-  const briefJob = (date: string) =>
-    recordJob(audit, "brief", null, () => runBrief(briefDeps, date), (r: BriefOutcome) => ({
-      outcome: r === "failed" ? "error" : "ok",
-      detail: r,
-    }), log);
   startScheduler(
     config,
     {

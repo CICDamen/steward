@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, send } from "../api.js";
-import { link } from "../links.js";
+import { link, navigate } from "../links.js";
 import type { Message, Thread } from "../types.js";
 import { MessageView } from "./MessageView.js";
 
@@ -10,6 +10,7 @@ export function ThreadView({ id }: { id: string }) {
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<{ text: string; tool: string | null } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [todayFailed, setTodayFailed] = useState(false);
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -26,6 +27,18 @@ export function ThreadView({ id }: { id: string }) {
       live = false;
     };
   }, [id]);
+  // A brief's failure note is retried by rerunning the brief job, which only exists for today's brief.
+  useEffect(() => {
+    if (thread?.kind !== "brief") return;
+    let live = true;
+    api
+      .briefToday()
+      .then((b) => live && setTodayFailed(b.status === "failed" && b.threadId === id))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [thread?.kind, id]);
   // Block body: Chromium's scrollIntoView returns a Promise, which React would call as the effect cleanup.
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
@@ -59,7 +72,19 @@ export function ThreadView({ id }: { id: string }) {
     void run(text);
   };
 
+  const retryBrief = async () => {
+    setProblem(null);
+    try {
+      await api.retryBrief();
+      navigate("/brief/today", true);
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+  };
+
   const last = messages.at(-1);
+  const canRetry = last?.role === "error" && !pending && (thread?.kind !== "brief" || todayFailed);
+  const onRetry = thread?.kind === "brief" ? () => void retryBrief() : () => void run(null);
   return (
     <div className="thread">
       <div className="thread-head">
@@ -70,7 +95,7 @@ export function ThreadView({ id }: { id: string }) {
       </div>
       <div className="messages" aria-live="polite">
         {messages.map((m) => (
-          <MessageView key={m.id} m={m} onRetry={m === last && m.role === "error" && !pending ? () => void run(null) : undefined} />
+          <MessageView key={m.id} m={m} onRetry={m === last && canRetry ? onRetry : undefined} />
         ))}
         {pending && (
           <div className="msg assistant pending">

@@ -174,6 +174,19 @@ ${cal.ok ? JSON.stringify(facts) : "The calendar could not be read."}`;
   return null;
 }
 
+/** Removes a failed brief for `date` (its record and failure note) so the job can run again. False when there is none. */
+export function clearFailedBrief(db: DB, date: string): boolean {
+  return db.transaction(() => {
+    const r = db.prepare("SELECT thread_id FROM briefs WHERE local_date = ? AND status = 'failed'").get(date) as
+      | { thread_id: string | null }
+      | undefined;
+    if (!r) return false;
+    db.prepare("DELETE FROM briefs WHERE local_date = ?").run(date);
+    if (r.thread_id) db.prepare("DELETE FROM threads WHERE id = ?").run(r.thread_id);
+    return true;
+  })();
+}
+
 const inFlight = new WeakMap<DB, Set<string>>();
 
 /**

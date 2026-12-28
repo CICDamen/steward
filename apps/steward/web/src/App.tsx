@@ -79,13 +79,27 @@ function Home() {
   );
 }
 
+/** Opens today's brief, checking again every few seconds while it is being written. */
 function TodayBrief() {
   const [state, setState] = useState<string>("Loading…");
   useEffect(() => {
-    api
-      .briefToday()
-      .then((b) => (b.threadId ? navigate(`/t/${b.threadId}`, true) : setState("Today's brief isn't ready yet.")))
-      .catch((e: Error) => setState(e.message));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let live = true;
+    const check = () =>
+      api
+        .briefToday()
+        .then((b) => {
+          if (!live) return;
+          if (b.threadId) return navigate(`/t/${b.threadId}`, true);
+          setState("Today's brief isn't ready yet. It opens here when it is.");
+          timer = setTimeout(check, 5000);
+        })
+        .catch((e: Error) => live && setState(e.message));
+    void check();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
   }, []);
   return <p className="page muted">{state}</p>;
 }
