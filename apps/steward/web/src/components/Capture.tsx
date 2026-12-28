@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { captureTasks } from "../api.js";
+import type { Dropped } from "../drop.js";
 import { CloseIcon } from "../icons.js";
 import { isTypingTarget } from "../shortcuts.js";
 import { CAPTURE, type CaptureImage, acceptFiles, base64Of, prepareImage, taskErrorText } from "../tasks.js";
@@ -53,7 +54,7 @@ export function CaptureInputView({
           ))}
         </ul>
       )}
-      <DropZone title={images.length > 0 ? "Drag more images here" : "Drag images here"} disabled={busy} onFiles={onFiles} />
+      <DropZone title={images.length > 0 ? "Drag more images or text here" : "Drag images or text here"} disabled={busy} onFiles={onFiles} />
       <p className="muted small">Up to {CAPTURE.images} images. You can also paste them. Nothing is kept until you save the tasks.</p>
       {error && (
         <div className="notice" role="alert">
@@ -71,6 +72,8 @@ export function CaptureInputView({
     </form>
   );
 }
+
+const TEXT_CUT = "The text was cut at 20,000 characters, the limit.";
 
 export type ReviewDraft = TaskDraft & { key: string };
 
@@ -158,7 +161,7 @@ export function CaptureDialog({
   const [text, setText] = useState(initial.text.slice(0, CAPTURE.textChars));
   const [images, setImages] = useState<CaptureImage[]>([]);
   const [drafts, setDrafts] = useState<ReviewDraft[] | null>(null);
-  const [error, setError] = useState<string | null>(initial.text.length > CAPTURE.textChars ? "The text was cut at 20,000 characters, the limit." : null);
+  const [error, setError] = useState<string | null>(initial.text.length > CAPTURE.textChars ? TEXT_CUT : null);
   const [busy, setBusy] = useState(false);
   const run = useRef<AbortController | null>(null);
   const count = useRef(0);
@@ -187,6 +190,15 @@ export function CaptureDialog({
     return () => run.current?.abort();
   }, [addFiles, initial.files]);
 
+  const addText = (more: string) => {
+    const next = text ? `${text}\n${more}` : more;
+    setText(next.slice(0, CAPTURE.textChars));
+    if (next.length > CAPTURE.textChars) setError(TEXT_CUT);
+  };
+  const addDropped = (d: Dropped) => {
+    if (d.files.length > 0) void addFiles(d.files);
+    else addText(d.text);
+  };
   const submit = () => {
     const abort = new AbortController();
     run.current = abort;
@@ -215,7 +227,7 @@ export function CaptureDialog({
   };
 
   return (
-    <Modal title={drafts ? "Check the tasks" : "Make tasks from text or images"} onClose={close} onFiles={(files) => !drafts && !busy && void addFiles(files)}>
+    <Modal title={drafts ? "Check the tasks" : "Make tasks from text or images"} onClose={close} onDropped={drafts || busy ? undefined : addDropped}>
       {drafts ? (
         <CaptureReview drafts={drafts} projects={projects} labels={labels} error={error} busy={busy} onChange={setDrafts} onSave={save} onBack={() => (setDrafts(null), setError(null))} />
       ) : (
@@ -228,7 +240,7 @@ export function CaptureDialog({
               void addFiles(files);
             } else if (!isTypingTarget(document.activeElement, false)) {
               const pasted = e.clipboardData.getData("text/plain");
-              setText((t) => (t ? `${t}\n${pasted}` : pasted).slice(0, CAPTURE.textChars));
+              addText(pasted);
             }
           }}
         >

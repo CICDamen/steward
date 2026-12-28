@@ -1,4 +1,5 @@
-import { type DragEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
+import { type Dropped, DropHint, useDrop } from "../drop.js";
 import { CloseIcon } from "../icons.js";
 
 /**
@@ -9,13 +10,13 @@ import { CloseIcon } from "../icons.js";
 export function Modal({
   title,
   onClose,
-  onFiles,
+  onDropped,
   children,
 }: {
   title: string;
   onClose: () => void;
-  /** Files dropped anywhere on the dialog. */
-  onFiles?: ((files: File[]) => void) | undefined;
+  /** Takes images or text dropped anywhere while the dialog is open. */
+  onDropped?: ((d: Dropped) => void) | undefined;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -26,22 +27,14 @@ export function Modal({
     if (d && !d.open) d.showModal();
     return () => d?.close();
   }, []);
-  const [dragging, setDragging] = useState(false);
-  const drag = (e: DragEvent) => {
-    if (!e.dataTransfer.types.includes("Files")) return;
-    e.preventDefault();
-    setDragging(e.type === "dragover");
-    if (e.type === "drop" && e.dataTransfer.files.length > 0) onFiles?.([...e.dataTransfer.files]);
-  };
+  const { dragging, onDrag } = useDrop(onDropped);
   return (
     <dialog
       ref={ref}
       className="modal"
       aria-labelledby={id}
-      onDragOver={drag}
-      onDrop={drag}
-      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDragging(false)}
-      data-dragging={dragging || undefined}
+      onDragOver={onDrag}
+      onDrop={onDrag}
       onCancel={(e) => {
         // A file picker inside the dialog also fires `cancel`; only the dialog's own means Escape.
         if (e.target !== e.currentTarget) return;
@@ -49,6 +42,7 @@ export function Modal({
         onClose();
       }}
     >
+      {dragging && <DropHint>Drop to make tasks</DropHint>}
       <div className="modal-inner">
         <div className="modal-head">
           <h2 id={id}>{title}</h2>

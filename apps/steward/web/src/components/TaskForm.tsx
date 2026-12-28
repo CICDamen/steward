@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { PRIORITY_LABEL, STATUS_LABEL, choosableProjects, emptyDraft, minutesText, taskErrorText } from "../tasks.js";
 import type { Label, Project, Task, TaskDraft } from "../types.js";
+import type { Dropped } from "../drop.js";
 import { DropZone } from "./DropZone.js";
 import { Modal } from "./Modal.js";
 
@@ -147,7 +148,7 @@ export function TaskForm({
   projects,
   labels,
   canBlock = false,
-  onImages,
+  onCapture,
   onSave,
   onDelete,
   onClose,
@@ -158,8 +159,8 @@ export function TaskForm({
   projects: Project[];
   labels: Label[];
   canBlock?: boolean;
-  /** Images dropped on a new task, with what I typed so far. */
-  onImages?: (files: File[], typed: string) => void;
+  /** Takes images or text dropped on a new task, together with what I typed so far. */
+  onCapture?: (d: Dropped) => void;
   onSave: (value: TaskDraft & Pick<Task, "status">) => Promise<void>;
   onDelete: () => Promise<void>;
   onClose: () => void;
@@ -175,12 +176,13 @@ export function TaskForm({
       setBusy(false);
     });
   };
-  const toCapture = onImages && ((files: File[]) => !busy && onImages(files, [value.title, value.notes].filter((s) => s.trim()).join("\n")));
+  const toCapture =
+    onCapture && !busy ? (d: Dropped) => onCapture({ files: d.files, text: [value.title, value.notes, d.text].filter((t) => t.trim()).join("\n") }) : undefined;
   return (
     <Modal
       title={task ? "Edit task" : "New task"}
       onClose={onClose}
-      onFiles={toCapture}
+      onDropped={toCapture}
     >
       <form
         onSubmit={(e) => {
@@ -189,7 +191,7 @@ export function TaskForm({
           run(() => onSave(value));
         }}
       >
-        {toCapture && <DropZone title="Drag an image here to create tasks from it" disabled={busy} onFiles={toCapture} />}
+        {onCapture && <DropZone title="Drag an image or text here to create tasks from it" disabled={busy} onFiles={(files) => toCapture?.({ files, text: "" })} />}
         <TaskFields value={value} onChange={setValue} projects={projects} labels={labels} canBlock={canBlock} />
         {task && (
           <label className="field" style={{ marginTop: "var(--space-3)" }}>

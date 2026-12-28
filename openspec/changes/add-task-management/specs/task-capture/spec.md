@@ -7,7 +7,7 @@ Lets me paste raw text or images and get clean tasks out of them, with nothing s
 ## ADDED Requirements
 
 ### Requirement: Capture input
-The Tasks page SHALL accept pasted, dropped or picked images and pasted or typed text, together or separately. It SHALL accept JPEG, PNG, GIF and WebP, at most 5 images and 20,000 characters per capture. Input over a limit SHALL be refused with the limit named, before the model is called.
+The Tasks page SHALL accept pasted, dropped or picked images and pasted, dropped or typed text, together or separately. The New task form SHALL accept dropped images and text and picked images, and pass them on to the capture box. It SHALL accept JPEG, PNG, GIF and WebP, at most 5 images and 20,000 characters per capture. Input over a limit SHALL be refused with the limit named, before the model is called.
 
 #### Scenario: Paste a screenshot
 - **WHEN** I paste a screenshot on the Tasks page
@@ -15,7 +15,19 @@ The Tasks page SHALL accept pasted, dropped or picked images and pasted or typed
 
 #### Scenario: Seeing where to drop
 - **WHEN** I open the New task form or the capture box
-- **THEN** a marked area says I can drag an image there, stands out while I drag one over the dialog, and opens the file picker when I press it
+- **THEN** a marked area says I can drag an image or text there, and opens the file picker when I press it
+
+#### Scenario: Dragging over steward
+- **WHEN** I drag an image file or selected text from elsewhere over the Tasks page, the New task form or the capture box
+- **THEN** a frame over the whole window says that dropping makes tasks, and it goes away when I drag out again
+
+#### Scenario: Drop text on the page
+- **WHEN** I drop text selected in another app on the Tasks page
+- **THEN** the capture box opens with that text
+
+#### Scenario: Moving text inside a field
+- **WHEN** I drag a selected word to another place in a task's notes
+- **THEN** the word moves, and no capture starts
 
 #### Scenario: Drop on a new task
 - **WHEN** I typed a title in the New task form and drop an image file on it
