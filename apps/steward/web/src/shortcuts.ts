@@ -16,6 +16,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { keys: ["n"], label: "New chat", action: "new-chat" },
   { keys: ["/"], label: "Focus the message box", action: "focus-composer" },
   { keys: ["g", "b"], label: "Today's brief", action: "go:/brief/today" },
+  { keys: ["g", "t"], label: "Tasks", action: "go:/tasks" },
   { keys: ["g", "d"], label: "Reply drafts", action: "go:/drafts/latest" },
   { keys: ["g", "w"], label: "Writing style", action: "go:/style" },
   { keys: ["g", "c"], label: "Conflicts", action: "go:/conflicts" },

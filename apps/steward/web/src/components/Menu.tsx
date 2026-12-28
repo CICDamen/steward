@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ActivityIcon, BriefIcon, CloseIcon, ConflictIcon, MailIcon, PlusIcon, SettingsIcon, WrenchIcon } from "../icons.js";
+import { ActivityIcon, BriefIcon, CloseIcon, ConflictIcon, MailIcon, PlusIcon, SettingsIcon, TasksIcon, WrenchIcon } from "../icons.js";
 import { navigate } from "../links.js";
 import { refreshThreads, useThreads } from "../threads-store.js";
 import type { Thread } from "../types.js";
@@ -67,6 +67,7 @@ export function MenuPanel({
       <nav className="drawer-nav" aria-label="Main">
         {item("/", <PlusIcon />, "New chat")}
         {item("/brief/today", <BriefIcon />, "Today's brief")}
+        {item("/tasks", <TasksIcon />, "Tasks")}
         {item("/drafts/latest", <MailIcon />, "Reply drafts", { current: path.startsWith("/drafts") })}
         {item("/style", <WrenchIcon />, "Writing style")}
         {item("/conflicts", <ConflictIcon />, "Conflicts")}

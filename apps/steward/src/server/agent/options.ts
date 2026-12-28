@@ -36,6 +36,8 @@ export interface TurnOptions {
   onToolResult?: OnToolResult;
   /** A model call with no tools at all: the gateway isn't connected. */
   noTools?: boolean;
+  /** Keep no session transcript of the run; it can't be resumed. */
+  ephemeral?: boolean;
 }
 
 /** A gateway tool's name (prefix removed), the arguments it was called with, and what it returned. */
@@ -125,6 +127,7 @@ export function queryOptions(rt: AgentRuntime, turn: TurnOptions): Options {
     delete opts.mcpServers;
     opts.allowedTools = [];
   }
+  if (turn.ephemeral) opts.persistSession = false;
   if (turn.onToolResult) opts.hooks!.PostToolUse = [{ hooks: [toolResultHook(turn.onToolResult)] }];
   if (turn.resume) opts.resume = turn.resume;
   if (turn.outputSchema) opts.outputFormat = { type: "json_schema", schema: turn.outputSchema };

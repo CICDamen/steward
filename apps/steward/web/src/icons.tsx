@@ -58,6 +58,11 @@ export const CheckIcon = () => (
     <path d="M5 12.5l4.5 4.5L19 7.5" />
   </Svg>
 );
+export const TasksIcon = () => (
+  <Svg>
+    <path d="M3.5 6.5l1.5 1.5 3-3M3.5 16.5l1.5 1.5 3-3M12 7h8.5M12 17h8.5" />
+  </Svg>
+);
 export const AlertIcon = () => (
   <Svg>
     <circle cx="12" cy="12" r="9" />

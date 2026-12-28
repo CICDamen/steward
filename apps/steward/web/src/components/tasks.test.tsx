@@ -1,0 +1,194 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { acceptFiles, base64Of, dueText, emptyDraft, filterQuery, fitWithin, groupTasks, minutesText, parseFilters, pasteForCapture } from "../tasks.js";
+import type { Label, Project, Task } from "../types.js";
+import { CaptureDialog, CaptureInputView, CaptureReview } from "./Capture.js";
+import { TaskForm } from "./TaskForm.js";
+import { TaskManage } from "./TaskManage.js";
+import { TaskFilterBar, TaskGroups } from "./Tasks.js";
+
+const noop = () => {};
+const later = async () => {};
+const html = (el: React.ReactElement) => renderToStaticMarkup(el);
+const text = (s: string) => s.replace(/<[^>]+>/g, " ").replaceAll("&#x27;", "'").replaceAll("&quot;", '"').replace(/\s+/g, " ").trim();
+
+const TODAY = "2027-01-04";
+const projects: Project[] = [
+  { id: 1, name: "Garden", archived: false },
+  { id: 2, name: "House", archived: false },
+  { id: 3, name: "Old", archived: true },
+];
+const labels: Label[] = [
+  { id: 1, name: "waiting", color: "orange" },
+  { id: 2, name: "phone", color: "blue" },
+];
+const task = (id: string, extra: Partial<Task> = {}): Task => ({ ...emptyDraft(), id, title: `Task ${id}`, status: "todo", createdAt: 0, updatedAt: 0, doneAt: null, ...extra });
+const groups = (tasks: Task[], filtered = false) => html(<TaskGroups tasks={tasks} today={TODAY} projects={projects} labels={labels} filtered={filtered} onToggle={noop} onOpen={noop} />);
+
+describe("task list", () => {
+  it("groups by project with No project last, and keeps the server's order inside a group", () => {
+    const tasks = [task("a", { projectId: 2 }), task("b"), task("c", { projectId: 1 }), task("d", { projectId: 2 })];
+    expect(groupTasks(tasks, projects).map((g) => [g.project?.name ?? null, g.tasks.map((t) => t.id)])).toEqual([
+      ["Garden", ["c"]],
+      ["House", ["a", "d"]],
+      [null, ["b"]],
+    ]);
+    expect(text(groups(tasks))).toMatch(/Garden 1 Task c House 2 Task a Task d No project 1 Task b/);
+  });
+
+  it("says overdue in words as well as colour, counting from the server's today", () => {
+    expect(dueText("2027-01-03", TODAY)).toEqual({ text: "Overdue, Sun 3 Jan", overdue: true });
+    expect(dueText("2026-12-31", TODAY).text).toMatch(/^Overdue, Thu,? 31 Dec 2026$/);
+    expect(dueText(TODAY, TODAY)).toEqual({ text: "Today", overdue: false });
+    expect(dueText("2027-01-05", TODAY).text).toBe("Tomorrow");
+    expect(dueText("2027-01-08", TODAY).text).toMatch(/^Fri,? 8 Jan$/);
+    expect(groups([task("a", { dueDate: "2027-01-03" })])).toMatch(/<span class="overdue">Overdue, Sun,? 3 Jan<\/span>/);
+    expect(groups([task("a", { dueDate: "2027-01-03", status: "done" })])).not.toMatch(/overdue/i);
+  });
+
+  it("shows priority, estimate and labels, and names each button after its task", () => {
+    const h = groups([task("a", { priority: "high", estimateMinutes: 90, labelIds: [2], status: "in_progress" })]);
+    expect(text(h)).toContain("In progress High 1 h 30 min phone");
+    expect(h).toContain('aria-label="Finish Task a"');
+    expect(groups([task("a", { status: "done" })])).toContain('aria-label="Reopen Task a"');
+    expect(minutesText(45)).toBe("45 min");
+    expect(minutesText(120)).toBe("2 h");
+  });
+
+  it("explains an empty list", () => {
+    expect(text(groups([]))).toContain("No open tasks.");
+    expect(text(groups([], true))).toBe("No tasks match these filters.");
+  });
+});
+
+describe("task filters", () => {
+  it("survive a reload through the address, and drop values that make no sense", () => {
+    const f = { project: "2", label: "1", status: "done" };
+    expect(filterQuery(f)).toBe("?project=2&label=1&status=done");
+    expect(parseFilters(filterQuery(f))).toEqual(f);
+    expect(parseFilters("?project=none")).toEqual({ project: "none", label: "", status: "" });
+    expect(parseFilters("?project=x&label=-1&status=later")).toEqual({ project: "", label: "", status: "" });
+    expect(filterQuery(parseFilters(""))).toBe("");
+  });
+
+  it("show the chosen values, and an archived project only when it is chosen", () => {
+    const bar = (search: string) => html(<TaskFilterBar filters={parseFilters(search)} projects={projects} labels={labels} onChange={noop} />);
+    expect(bar("?project=2")).toMatch(/<option value="2" selected="">House/);
+    expect(bar("")).not.toContain("Old");
+    expect(bar("?project=3")).toContain("Old");
+  });
+});
+
+describe("task form", () => {
+  const form = (t: Task | null, projectId: number | null = null) =>
+    html(<TaskForm task={t} projectId={projectId} projects={projects} labels={labels} onSave={later} onDelete={later} onClose={noop} />);
+
+  it("has every field, and Delete only for an existing task", () => {
+    const h = form(task("a", { notes: "side door", projectId: 2, dueDate: "2027-01-08", priority: "urgent", labelIds: [1], estimateMinutes: 30 }));
+    expect(h).toContain('value="Task a"');
+    expect(h).toContain("side door");
+    expect(h).toMatch(/<option value="2" selected="">House/);
+    expect(h).toContain('value="2027-01-08"');
+    expect(h).toMatch(/<option value="urgent" selected="">Urgent/);
+    expect(h).toMatch(/aria-pressed="true"><span class="label-dot" data-color="orange"><\/span>waiting/);
+    expect(h).toMatch(/aria-pressed="false"><span class="label-dot" data-color="blue"><\/span>phone/);
+    expect(h).toContain('value="30"');
+    expect(text(h)).toContain("Status");
+    expect(text(h)).toContain("Delete");
+    expect(text(form(null))).not.toContain("Delete");
+  });
+
+  it("starts a new task in the project the list is filtered on", () => {
+    expect(form(null, 1)).toMatch(/<option value="1" selected="">Garden/);
+  });
+
+  it("is a dialog, so single-key shortcuts are off while it is open", () => {
+    expect(form(null)).toMatch(/^<dialog class="modal"/);
+  });
+});
+
+describe("project and label management", () => {
+  it("offers rename and archive or restore, and edit and delete", () => {
+    const actions = { addProject: later, updateProject: later, addLabel: later, updateLabel: later, deleteLabel: later };
+    const h = html(<TaskManage projects={projects} labels={labels} actions={actions} onClose={noop} />);
+    for (const name of ["Rename House", "Archive House", "Restore Old", "Edit waiting", "Delete waiting"]) expect(h).toContain(`aria-label="${name}"`);
+  });
+});
+
+describe("pasting on the page", () => {
+  const el = (tagName: string) => ({ tagName }) as unknown as Element;
+  const data = (t: string, files: File[] = []) => ({ files: files as unknown as FileList, getData: () => t });
+  const png = new File(["x"], "shot.png", { type: "image/png" });
+
+  it("opens the capture box with the text or the image", () => {
+    expect(pasteForCapture(el("BODY"), false, data("buy paint"))).toEqual({ text: "buy paint", files: [] });
+    expect(pasteForCapture(null, false, data("shot.png", [png]))).toEqual({ text: "", files: [png] });
+  });
+
+  it("leaves a paste into a field, an open dialog and an empty clipboard alone", () => {
+    expect(pasteForCapture(el("TEXTAREA"), false, data("notes"))).toBeNull();
+    expect(pasteForCapture(el("BODY"), true, data("notes"))).toBeNull();
+    expect(pasteForCapture(el("BODY"), false, data("  "))).toBeNull();
+    expect(pasteForCapture(el("BODY"), false, null)).toBeNull();
+  });
+});
+
+describe("capture", () => {
+  const image = { id: "i1", name: "shot.png", dataUrl: "data:image/png;base64,AAAA" };
+  const input = (extra: object = {}) =>
+    html(<CaptureInputView text="" images={[]} error={null} busy={false} onText={noop} onFiles={noop} onRemoveImage={noop} onSubmit={noop} onManual={noop} {...extra} />);
+
+  it("keeps the text and images next to the reason when a run fails, and offers adding by hand", () => {
+    const h = input({ text: "call the notary", images: [image], error: "Steward could not reach the model." });
+    expect(h).toContain("call the notary</textarea>");
+    expect(h).toContain('alt="shot.png"');
+    expect(text(h)).toContain("Steward could not reach the model. Add a task by hand");
+    expect(h).toMatch(/<button type="submit">Make tasks/);
+  });
+
+  it("can't be sent empty or twice", () => {
+    expect(input()).toMatch(/<button type="submit" disabled="">Make tasks/);
+    expect(input({ text: "x", busy: true })).toMatch(/<button type="submit" disabled="">Reading…/);
+  });
+
+  it("is a dialog that opens with the pasted text", () => {
+    const h = html(<CaptureDialog initial={{ text: "buy paint", files: [] }} projects={projects} labels={labels} onSave={later} onManual={noop} onClose={noop} />);
+    expect(h).toMatch(/^<dialog class="modal"/);
+    expect(h).toContain("buy paint</textarea>");
+  });
+
+  it("refuses other file types and a sixth image, and says why", () => {
+    const f = (type: string) => ({ type });
+    expect(acceptFiles([f("application/pdf")], 0)).toEqual({ accepted: [], error: "Only JPEG, PNG, GIF and WebP images work here." });
+    expect(acceptFiles([f("image/png"), f("image/png")], 4)).toEqual({ accepted: [f("image/png")], error: "The limit is 5 images." });
+    expect(acceptFiles([f("image/webp")], 0)).toEqual({ accepted: [f("image/webp")], error: null });
+  });
+
+  it("scales large images down and leaves small ones", () => {
+    expect(fitWithin(5152, 2000)).toEqual({ width: 2576, height: 1000 });
+    expect(fitWithin(800, 600)).toEqual({ width: 800, height: 600 });
+    expect(fitWithin(10_000, 1)).toEqual({ width: 2576, height: 1 });
+    expect(base64Of(image.dataUrl)).toBe("AAAA");
+  });
+
+  it("shows every draft for review with its estimate as a suggestion", () => {
+    const review = (n: number) =>
+      html(
+        <CaptureReview
+          drafts={Array.from({ length: n }, (_, i) => ({ ...emptyDraft(), key: `k${i}`, title: `Draft ${i}`, estimateMinutes: i === 0 ? 20 : null }))}
+          projects={projects}
+          labels={labels}
+          error={null}
+          busy={false}
+          onChange={noop}
+          onSave={noop}
+          onBack={noop}
+        />,
+      );
+    expect(text(review(3))).toContain("Save 3 tasks");
+    expect(review(3).match(/Minutes \(suggested\)/g)).toHaveLength(1);
+    expect(review(3)).toContain('aria-label="Remove Draft 2"');
+    expect(text(review(1))).toContain("Save task");
+    expect(text(review(0))).toBe("No tasks were found. Back");
+  });
+});

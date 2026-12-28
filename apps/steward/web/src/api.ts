@@ -1,5 +1,6 @@
+import { taskErrorText } from "./tasks.js";
 import type { AuditPage, AuditSummary, SessionTrace, Verification, WindowName } from "./audit.js";
-import type { DraftRun, DraftsLatest, HomeContext, Message, StyleMemory, StyleRule, Thread } from "./types.js";
+import type { DraftRun, DraftsLatest, HomeContext, Label, Message, Project, StyleMemory, StyleRule, Task, TaskDraft, Thread } from "./types.js";
 
 async function ok(res: Response): Promise<void> {
   if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${res.status}`);
@@ -15,6 +16,8 @@ const post = (path: string, body?: unknown) =>
     headers: body === undefined ? {} : { "content-type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
+
+const patch = (path: string, body: unknown) => fetch(path, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 export const api = {
   home: () => fetch("/api/home").then((r) => json<HomeContext>(r)),
@@ -50,7 +53,34 @@ export const api = {
   deleteExample: (id: number) => fetch(`/api/style/examples/${id}`, { method: "DELETE" }).then(ok),
   acceptProposal: (id: number, text?: string) => post(`/api/style/proposals/${id}/accept`, text === undefined ? {} : { text }).then((r) => json<StyleRule>(r)),
   rejectProposal: (id: number) => post(`/api/style/proposals/${id}/reject`).then(ok),
+  tasks: (query: string) => fetch(`/api/tasks${query}`).then((r) => json<{ today: string; tasks: Task[] }>(r)),
+  addTask: (task: Partial<Task>) => post("/api/tasks", task).then((r) => json<Task>(r)),
+  addTasks: (tasks: TaskDraft[]) => post("/api/tasks/batch", { tasks }).then((r) => json<{ tasks: Task[] }>(r)),
+  updateTask: (id: string, change: Partial<Task>) => patch(`/api/tasks/${id}`, change).then((r) => json<Task>(r)),
+  deleteTask: (id: string) => fetch(`/api/tasks/${id}`, { method: "DELETE" }).then(ok),
+  projects: () => fetch("/api/projects").then((r) => json<{ projects: Project[] }>(r)),
+  addProject: (name: string) => post("/api/projects", { name }).then((r) => json<Project>(r)),
+  updateProject: (id: number, change: Partial<Project>) => patch(`/api/projects/${id}`, change).then((r) => json<Project>(r)),
+  labels: () => fetch("/api/labels").then((r) => json<{ labels: Label[] }>(r)),
+  addLabel: (name: string, color: string) => post("/api/labels", { name, color }).then((r) => json<Label>(r)),
+  updateLabel: (id: number, change: Partial<Label>) => patch(`/api/labels/${id}`, change).then((r) => json<Label>(r)),
+  deleteLabel: (id: number) => fetch(`/api/labels/${id}`, { method: "DELETE" }).then(ok),
 };
+
+/** Turns pasted material into draft tasks. Throws with a message to show: the limit that was hit, or why the run failed. */
+export async function captureTasks(text: string, images: string[], signal: AbortSignal): Promise<TaskDraft[]> {
+  const res = await fetch("/api/tasks/capture", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text, images }),
+    signal,
+  }).catch(() => {
+    throw new Error("Steward can't be reached.");
+  });
+  const body = (await res.json().catch(() => ({}))) as { drafts?: TaskDraft[]; error?: string; message?: string };
+  if (res.ok && body.drafts) return body.drafts;
+  throw new Error(body.message ?? taskErrorText(body.error ?? "", "Steward could not turn this into tasks."));
+}
 
 export type StreamEvent =
   | { event: "text"; data: { delta: string } }

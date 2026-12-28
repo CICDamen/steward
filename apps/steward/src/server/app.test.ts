@@ -110,6 +110,7 @@ describe("steward server", () => {
     writeFileSync(join(ui, "sw.js"), "self.addEventListener('push', () => {});");
     const { app } = await setup([], ui);
     expect(await (await app.request("/brief/today")).text()).toContain("<title>steward</title>");
+    expect(await (await app.request("/tasks?project=2")).text()).toContain("<title>steward</title>");
     expect(await (await app.request("/activity/session/x")).text()).toContain("<title>steward</title>");
     expect(await (await app.request("/activity/timeline?decision=deny")).text()).toContain("<title>steward</title>");
     expect((await app.request("/sw.js")).headers.get("cache-control")).toBe("no-cache");

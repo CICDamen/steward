@@ -17,6 +17,10 @@ The Tasks page SHALL accept pasted, dropped or picked images and pasted or typed
 - **WHEN** I paste text while editing a task's notes
 - **THEN** the text goes into the notes, and no capture starts
 
+#### Scenario: Typing with the focus lost
+- **WHEN** the capture box is open and I press `g` and then `t` while no field has the focus
+- **THEN** no shortcut runs, and my input is still in the box
+
 #### Scenario: Unsupported file
 - **WHEN** I drop a PDF on the capture box
 - **THEN** it is refused, and the app names the supported image types
