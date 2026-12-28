@@ -17,6 +17,7 @@ describe("nextShortcut", () => {
   it("maps single keys", () => {
     expect(press(key("n"))).toEqual(["new-chat"]);
     expect(press(key("/"))).toEqual(["focus-composer"]);
+    expect(press(key("b"))).toEqual(["toggle-sidebar"]);
     expect(press(key("?"))).toEqual(["help"]);
     expect(press(key("x"))).toEqual([null]);
   });

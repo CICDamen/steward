@@ -9,12 +9,13 @@ import { Menu, MenuPanel } from "./components/Menu.js";
 import { Settings } from "./components/Settings.js";
 import { ShortcutHelp } from "./components/ShortcutHelp.js";
 import { ThreadView } from "./components/ThreadView.js";
-import { MenuIcon, PlusIcon, SettingsIcon } from "./icons.js";
+import { MenuIcon, PlusIcon, SettingsIcon, SidebarIcon } from "./icons.js";
 import { link, navigate } from "./links.js";
 import { SHORTCUT_HELP_EVENT, type ShortcutAction, focusComposer, initialShortcutState, isTypingTarget, nextShortcut, openShortcutHelp } from "./shortcuts.js";
 import { refreshThreads, useThreads } from "./threads-store.js";
 import { useDocumentTitle } from "./title.js";
 import type { ConflictPair } from "./types.js";
+import { setPref, togglePref, usePref } from "./ui-prefs.js";
 
 function usePath(): { path: string; search: string } {
   const [loc, setLoc] = useState({ path: location.pathname, search: location.search });
@@ -74,11 +75,20 @@ export function sectionLabel(path: string): string | null {
   return null;
 }
 
+/** Hides or shows the sidebar and moves focus to the button that undoes it. */
+function setSidebarHidden(hidden: boolean) {
+  setPref("sidebar-hidden", hidden);
+  requestAnimationFrame(() => document.querySelector<HTMLElement>(hidden ? ".sidebar-show" : ".sidebar-hide")?.focus());
+}
+
 /** Runs a shortcut action. */
 function runShortcut(action: ShortcutAction) {
   if (action === "help") openShortcutHelp();
   else if (action === "focus-composer") focusComposer();
-  else if (action === "new-chat") {
+  else if (action === "toggle-sidebar") {
+    // Narrow windows have no sidebar, so the key would change something I can't see.
+    if (matchMedia("(min-width: 900px)").matches) togglePref("sidebar-hidden");
+  } else if (action === "new-chat") {
     if (location.pathname !== "/") navigate("/");
     requestAnimationFrame(() => focusComposer());
   } else navigate(action.slice("go:".length));
@@ -117,7 +127,7 @@ function useShortcutHelp(): [boolean, () => void] {
 export function Sidebar({ threads, path, unseen }: { threads: ReturnType<typeof useThreads>; path: string; unseen: number }) {
   return (
     <aside className="sidebar" aria-label="Sidebar">
-      <MenuPanel variant="sidebar" threads={threads} path={path} go={(href) => navigate(href)} unseen={unseen} onHelp={openShortcutHelp} />
+      <MenuPanel variant="sidebar" threads={threads} path={path} go={(href) => navigate(href)} unseen={unseen} onHelp={openShortcutHelp} onHide={() => setSidebarHidden(true)} />
     </aside>
   );
 }
@@ -221,6 +231,7 @@ export function App() {
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const focusMenuButton = useCallback(() => menuButton.current?.focus(), []);
   const threads = useThreads();
+  const sidebarHidden = usePref("sidebar-hidden");
   const [helpOpen, closeHelp] = useShortcutHelp();
   useThreadsRefresh();
   useShortcuts();
@@ -230,6 +241,9 @@ export function App() {
     <AppShell
       header={<Header menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} menuButton={menuButton} unseen={unseen} />}
       sidebar={<Sidebar threads={threads} path={path} unseen={unseen} />}
+      sidebarHidden={sidebarHidden}
+      onShowSidebar={() => setSidebarHidden(false)}
+      unseen={unseen}
     >
       <Menu open={menuOpen} path={path} unseen={unseen} onClose={closeMenu} returnFocus={focusMenuButton} />
       <ShortcutHelp open={helpOpen} onClose={closeHelp} />
@@ -258,13 +272,40 @@ export function App() {
 
 /**
  * Both layouts at once: the top bar for narrow screens, the sidebar for wide windows. CSS picks
- * one, so the routed view keeps its place in the tree and a resize never remounts it.
+ * one, so the routed view keeps its place in the tree and a resize never remounts it. A hidden
+ * sidebar leaves a button to bring it back, dotted while refusals are unseen.
  */
-export function AppShell({ header, sidebar, children }: { header: React.ReactNode; sidebar: React.ReactNode; children: React.ReactNode }) {
+export function AppShell({
+  header,
+  sidebar,
+  sidebarHidden = false,
+  onShowSidebar,
+  unseen = 0,
+  children,
+}: {
+  header: React.ReactNode;
+  sidebar: React.ReactNode;
+  sidebarHidden?: boolean;
+  onShowSidebar?: () => void;
+  unseen?: number;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="app">
+    <div className={sidebarHidden ? "app sidebar-hidden" : "app"}>
       {header}
       {sidebar}
+      {sidebarHidden && (
+        <button
+          type="button"
+          className="icon-btn sidebar-show"
+          aria-label={unseen > 0 ? `Show sidebar, ${unseen} new refusal${unseen === 1 ? "" : "s"} in Activity` : "Show sidebar"}
+          title="Show sidebar (B)"
+          onClick={onShowSidebar}
+        >
+          <SidebarIcon />
+          {unseen > 0 && <span className="dot" aria-hidden="true" />}
+        </button>
+      )}
       {children}
     </div>
   );

@@ -16,6 +16,17 @@ export const MenuIcon = () => (
     <path d="M4 7h16M4 12h16M4 17h16" />
   </Svg>
 );
+export const SidebarIcon = () => (
+  <Svg>
+    <rect x="3" y="4.5" width="18" height="15" rx="2.5" />
+    <path d="M9 4.5v15" />
+  </Svg>
+);
+export const ChevronIcon = () => (
+  <Svg>
+    <path d="M9 6l6 6-6 6" />
+  </Svg>
+);
 export const PlusIcon = () => (
   <Svg>
     <path d="M12 5v14M5 12h14" />

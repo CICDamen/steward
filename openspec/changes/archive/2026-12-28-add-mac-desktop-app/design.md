@@ -59,6 +59,9 @@ The composer `<input>` gets `data-composer`. `focusComposer()` focuses `document
 ### D8. Readable column
 In the wide layout `.messages`, `.composer` and `.page` get `max-width: 760px; width: 100%; margin-inline: auto`. `.page.activity` has no cap. These rules live only inside the media query.
 
+### D9. Hidden sidebar and folded list as device preferences
+`web/src/ui-prefs.ts` keeps two booleans, `sidebar-hidden` and `recent-folded`, in `localStorage`, read through `useSyncExternalStore` so the drawer and the sidebar agree. When storage is blocked they last until the page closes. Hiding only sets a class on `.app`, so the view never remounts. The key is a plain `b`: `[` needs Alt on many European layouts, and chords are ignored.
+
 ## Risks / Trade-offs
 
 - [Safari web apps open out-of-scope links in the default browser] → Internal links use `navigate` without `target`. Manual testing checks that the JSONL export downloads.

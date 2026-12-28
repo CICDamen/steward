@@ -119,9 +119,15 @@ dialog.drawer::backdrop { background: var(--backdrop); }
 .drawer-item:hover, .drawer-item[aria-current="page"] { background: var(--surface-2); }
 .drawer-item .icon { color: var(--text-muted); }
 .drawer-threads { list-style: none; padding: 0; margin: 0; overflow-y: auto; flex: 1; }
-.drawer-threads .drawer-item { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.drawer-threads .when { display: block; font-size: var(--text-xs); color: var(--text-muted); }
-.drawer h3, .sidebar h3 { padding: 0 var(--space-3); }
+.drawer-threads .drawer-item { font-size: var(--text-s); }
+.drawer-threads .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawer-threads .when { flex: none; font-size: 0.6875rem; color: var(--text-muted); }
+.drawer h3, .sidebar h3 { margin: var(--space-3) 0 0; }
+.recent-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 0 var(--space-3); background: transparent; color: inherit;
+  font: inherit; letter-spacing: inherit; text-transform: inherit; }
+.recent-toggle:hover { background: var(--surface-2); }
+.recent-toggle .icon { width: 14px; height: 14px; transition: transform 0.15s; }
+.recent-toggle[aria-expanded="true"] .icon { transform: rotate(90deg); }
 
 /* Lists */
 .threads, .conflicts, .devices { list-style: none; padding: 0; }
@@ -386,6 +392,7 @@ dialog.shortcut-help::backdrop { background: var(--backdrop); }
 
 /* Sidebar: wide windows only. Below 900px the top bar and drawer stand in for it. */
 .sidebar { display: none; }
+.sidebar-show { display: none; }
 @media (min-width: 900px) {
   .app, .app:has(.activity) { display: grid; grid-template-columns: 280px minmax(0, 1fr); max-width: none; height: 100dvh; min-height: 0; margin: 0; padding: 0; }
   .topbar { display: none; }
@@ -394,6 +401,15 @@ dialog.shortcut-help::backdrop { background: var(--backdrop); }
   /* A readable column in the main view; Activity's tables get the full width. */
   .messages, .composer, .page, .thread-head { width: 100%; max-width: 760px; margin-inline: auto; }
   .page.activity { max-width: none; }
+  /* Mouse-sized rows, so more conversations fit. */
+  .sidebar .drawer-threads .drawer-item { min-height: 32px; padding-block: var(--space-1); border-radius: var(--radius-s); font-size: 0.8125rem; }
+  .sidebar .recent-toggle { min-height: 32px; border-radius: var(--radius-s); }
+  /* Hidden sidebar: the view takes the window, clear of the button that brings the sidebar back. */
+  .app.sidebar-hidden, .app.sidebar-hidden:has(.activity) { grid-template-columns: minmax(0, 1fr); }
+  .sidebar-hidden .sidebar { display: none; }
+  .sidebar-hidden main { grid-area: 1 / 1; }
+  .icon-btn.sidebar-show { display: inline-grid; position: fixed; top: var(--space-2); left: var(--space-2); z-index: 10; }
+  .sidebar-hidden .page.activity { padding-left: calc(var(--tap) + var(--space-5)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

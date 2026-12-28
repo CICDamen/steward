@@ -5,7 +5,7 @@ import { AppShell, Header, Sidebar, sectionLabel } from "../App.js";
 import { SHORTCUTS } from "../shortcuts.js";
 import { titleFor } from "../title.js";
 import type { Thread } from "../types.js";
-import { MenuPanel } from "./Menu.js";
+import { MenuPanel, RecentThreads } from "./Menu.js";
 import { ShortcutsSection } from "./Settings.js";
 import { ShortcutTable } from "./ShortcutHelp.js";
 
@@ -48,7 +48,32 @@ describe("sidebar", () => {
   });
 });
 
+describe("recent conversations", () => {
+  const recent = (folded: boolean) => html(<RecentThreads threads={threads} path="/" go={noop} folded={folded} onToggle={noop} />);
+
+  it("folds away under its heading", () => {
+    expect(recent(false)).toMatch(/aria-expanded="true">Recent/);
+    expect(recent(false)).toContain("Am I free at 3?");
+    expect(recent(true)).toMatch(/aria-expanded="false">Recent/);
+    expect(recent(true)).not.toContain("Am I free at 3?");
+  });
+});
+
 describe("app shell", () => {
+  it("offers a way back while the sidebar is hidden", () => {
+    const shell = (hidden: boolean, unseen = 0) =>
+      html(
+        <AppShell header={null} sidebar={<Sidebar threads={threads} path="/" unseen={0} />} sidebarHidden={hidden} unseen={unseen}>
+          <main>view</main>
+        </AppShell>,
+      );
+    expect(shell(false)).toContain('aria-label="Hide sidebar"');
+    expect(shell(false)).not.toContain("sidebar-show");
+    expect(shell(true)).toMatch(/^<div class="app sidebar-hidden">/);
+    expect(shell(true)).toContain('aria-label="Show sidebar"');
+    expect(shell(true, 2)).toContain('aria-label="Show sidebar, 2 new refusals in Activity"');
+  });
+
   it("renders the top bar, the sidebar and the routed view side by side", () => {
     const h = html(
       <AppShell header={<Header menuOpen={false} onMenu={noop} />} sidebar={<Sidebar threads={threads} path="/" unseen={0} />}>
@@ -98,6 +123,12 @@ describe("wide-window styles", () => {
     expect(css).toMatch(/^\.sidebar \{ display: none; \}$/m);
     expect(wide).toMatch(/\.topbar \{ display: none; \}/);
     expect(wide).toMatch(/\.sidebar \{ display: block;/);
+  });
+
+  it("gives the view the whole window while the sidebar is hidden", () => {
+    expect(css).toMatch(/^\.sidebar-show \{ display: none; \}$/m);
+    expect(wide).toMatch(/\.sidebar-hidden \.sidebar \{ display: none; \}/);
+    expect(wide).toMatch(/\.icon-btn\.sidebar-show \{ display: inline-grid;/);
   });
 
   it("keeps a 760px reading column except on Activity", () => {

@@ -1,8 +1,9 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ActivityIcon, BriefIcon, CloseIcon, ConflictIcon, MailIcon, PlusIcon, SettingsIcon, WrenchIcon } from "../icons.js";
+import { ActivityIcon, BriefIcon, ChevronIcon, CloseIcon, ConflictIcon, MailIcon, PlusIcon, SettingsIcon, SidebarIcon, WrenchIcon } from "../icons.js";
 import { navigate } from "../links.js";
 import { refreshThreads, useThreads } from "../threads-store.js";
 import type { Thread } from "../types.js";
+import { togglePref, usePref } from "../ui-prefs.js";
 
 const SLIDE_MS = 240;
 
@@ -19,6 +20,48 @@ export function KeyHint({ keys }: { keys: string[] }) {
   );
 }
 
+/** Recent conversations under a heading that folds them away. */
+export function RecentThreads({
+  threads,
+  path,
+  go,
+  folded,
+  onToggle,
+}: {
+  threads: Thread[] | null;
+  path: string;
+  go: (href: string) => void;
+  folded: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <>
+      <h3>
+        <button type="button" className="recent-toggle" aria-expanded={!folded} onClick={onToggle}>
+          Recent
+          <ChevronIcon />
+        </button>
+      </h3>
+      {folded ? null : threads === null ? (
+        <p className="muted drawer-item">Loading…</p>
+      ) : threads.length === 0 ? (
+        <p className="muted drawer-item">No conversations yet.</p>
+      ) : (
+        <ul className="drawer-threads">
+          {threads.map((t) => (
+            <li key={t.id}>
+              <a className="drawer-item" href={`/t/${t.id}`} aria-current={path === `/t/${t.id}` ? "page" : undefined} onClick={(e) => (e.preventDefault(), go(`/t/${t.id}`))}>
+                <span className="name">{threadTitle(t)}</span>
+                <span className="when">{new Date(t.updatedAt).toLocaleDateString()}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 /**
  * Navigation and recent conversations: the drawer's contents on narrow screens, the sidebar in
  * wide windows. Separate from the dialog so it renders without DOM APIs in tests.
@@ -31,6 +74,7 @@ export function MenuPanel({
   unseen = 0,
   variant = "drawer",
   onHelp,
+  onHide,
 }: {
   threads: Thread[] | null;
   path: string;
@@ -39,7 +83,9 @@ export function MenuPanel({
   unseen?: number;
   variant?: "drawer" | "sidebar";
   onHelp?: () => void;
+  onHide?: () => void;
 }) {
+  const recentFolded = usePref("recent-folded");
   const sidebar = variant === "sidebar";
   const item = (href: string, icon: ReactNode, label: string, extra?: { current?: boolean; badge?: ReactNode; aria?: string | undefined }) => (
     <a
@@ -58,7 +104,11 @@ export function MenuPanel({
     <div className="drawer-inner">
       <div className="drawer-head">
         <strong>steward</strong>
-        {!sidebar && (
+        {sidebar ? (
+          <button type="button" className="icon-btn sidebar-hide" aria-label="Hide sidebar" title="Hide sidebar (B)" onClick={onHide}>
+            <SidebarIcon />
+          </button>
+        ) : (
           <button type="button" className="icon-btn" aria-label="Close menu" onClick={onClose}>
             <CloseIcon />
           </button>
@@ -81,23 +131,7 @@ export function MenuPanel({
         })}
         {item("/settings", <SettingsIcon />, "Settings")}
       </nav>
-      <h3>Recent</h3>
-      {threads === null ? (
-        <p className="muted drawer-item">Loading…</p>
-      ) : threads.length === 0 ? (
-        <p className="muted drawer-item">No conversations yet.</p>
-      ) : (
-        <ul className="drawer-threads">
-          {threads.map((t) => (
-            <li key={t.id}>
-              <a className="drawer-item" href={`/t/${t.id}`} aria-current={path === `/t/${t.id}` ? "page" : undefined} onClick={(e) => (e.preventDefault(), go(`/t/${t.id}`))}>
-                {threadTitle(t)}
-                <span className="when">{new Date(t.updatedAt).toLocaleDateString()}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
+      <RecentThreads threads={threads} path={path} go={go} folded={recentFolded} onToggle={() => togglePref("recent-folded")} />
       {sidebar && (
         <button type="button" className="drawer-item shortcuts-entry" onClick={onHelp}>
           Keyboard shortcuts

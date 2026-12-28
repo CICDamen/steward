@@ -3,7 +3,7 @@
  * windows, and differently in each, so steward uses plain keys and ignores any chord.
  */
 
-export type ShortcutAction = "new-chat" | "focus-composer" | "help" | `go:${string}`;
+export type ShortcutAction = "new-chat" | "focus-composer" | "toggle-sidebar" | "help" | `go:${string}`;
 
 export interface Shortcut {
   /** Keys as pressed, in order: ["n"] or ["g", "a"]. */
@@ -15,6 +15,7 @@ export interface Shortcut {
 export const SHORTCUTS: readonly Shortcut[] = [
   { keys: ["n"], label: "New chat", action: "new-chat" },
   { keys: ["/"], label: "Focus the message box", action: "focus-composer" },
+  { keys: ["b"], label: "Hide or show the sidebar", action: "toggle-sidebar" },
   { keys: ["g", "b"], label: "Today's brief", action: "go:/brief/today" },
   { keys: ["g", "d"], label: "Reply drafts", action: "go:/drafts/latest" },
   { keys: ["g", "w"], label: "Writing style", action: "go:/style" },
