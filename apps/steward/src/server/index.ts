@@ -9,6 +9,7 @@ import type { QueryFn } from "./agent/runner.js";
 import { createServer } from "./app.js";
 import { createAuditLog } from "./audit/log.js";
 import { recordJob } from "./audit/record.js";
+import { runCapture, sweepCaptureDir } from "./capture.js";
 import { type BriefOutcome, needsCatchUp, runBrief } from "./brief.js";
 import { CONFLICT_SESSION, checkConflicts } from "./conflicts.js";
 import { openDb } from "./db.js";
@@ -18,6 +19,7 @@ import { runRetention } from "./retention.js";
 import { startScheduler } from "./scheduler.js";
 import { learnFromSent } from "./learn.js";
 import { createStore } from "./store.js";
+import { createTaskStore } from "./tasks.js";
 import { createStyleStore, pruneStyle } from "./style.js";
 
 function main(): void {
@@ -63,6 +65,9 @@ function main(): void {
       outcome: r === "failed" ? "error" : "ok",
       detail: r,
     }), log);
+  const captureDir = `${dataDir}/capture`;
+  sweepCaptureDir(captureDir);
+  const captureDeps = { tasks: createTaskStore(db), audit, runtime, queryFn, captureDir, log };
   const app = createServer({
     db,
     store,
@@ -74,6 +79,7 @@ function main(): void {
     briefJob,
     style,
     draftsJob,
+    capture: (input, abort) => runCapture(captureDeps, input, abort),
     log,
     readinessProblems: () => [...missing],
     uiDir: process.env.STEWARD_UI_DIR ?? new URL("../../public", import.meta.url).pathname,

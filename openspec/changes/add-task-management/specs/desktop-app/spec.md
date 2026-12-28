@@ -14,7 +14,7 @@ The sidebar SHALL hold the same destinations as the menu drawer: New chat, Today
 - **THEN** the Tasks page opens, and its sidebar entry is marked as current
 
 ### Requirement: Keyboard shortcuts
-The app SHALL respond to these keys when focus is not in a text field, no dialog is open and no modifier key (⌘, Ctrl, Alt) is held: `n` opens a new chat, `/` focuses the message box when one is shown, `?` opens the shortcut list, and `g` followed within 1.5 seconds by `b`, `t`, `d`, `w`, `c`, `a` or `s` opens Today's brief, Tasks, Reply drafts, Writing style, Conflicts, Activity or Settings.
+The app SHALL respond to these keys when focus is not in a text field, no dialog is open and no modifier key (⌘, Ctrl, Alt) is held: `n` opens a new chat, `/` focuses the message box when one is shown, `b` hides or shows the sidebar in a wide window, `?` opens the shortcut list, and `g` followed within 1.5 seconds by `b`, `t`, `d`, `w`, `c`, `a` or `s` opens Today's brief, Tasks, Reply drafts, Writing style, Conflicts, Activity or Settings.
 
 #### Scenario: New chat from keyboard
 - **WHEN** I press `n` while reading a conversation

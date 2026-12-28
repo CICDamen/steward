@@ -113,3 +113,35 @@ export interface StyleMemory {
   examples: StyleExample[];
   proposals: StyleProposal[];
 }
+
+export interface Project {
+  id: number;
+  name: string;
+  archived: boolean;
+}
+
+export interface Label {
+  id: number;
+  name: string;
+  color: string;
+}
+
+/** The fields I can edit on a task; also what a capture suggests. */
+export interface TaskDraft {
+  title: string;
+  notes: string;
+  projectId: number | null;
+  labelIds: number[];
+  /** YYYY-MM-DD */
+  dueDate: string | null;
+  priority: "low" | "medium" | "high" | "urgent" | null;
+  estimateMinutes: number | null;
+}
+
+export interface Task extends TaskDraft {
+  id: string;
+  status: "todo" | "in_progress" | "done";
+  createdAt: number;
+  updatedAt: number;
+  doneAt: number | null;
+}

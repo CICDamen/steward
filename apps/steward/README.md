@@ -27,6 +27,12 @@ It holds no Google or push credentials. Those live in the gateway (`apps/gateway
 | `GET /api/style` | `{rules, examples, proposals}` (pending proposals only) |
 | `POST /api/style/rules`, `PUT`/`DELETE /api/style/rules/:id`, `DELETE /api/style/examples/:id` | Add, edit and delete rules; delete examples |
 | `POST /api/style/proposals/:id/accept` (optional `{text}`), `POST /api/style/proposals/:id/reject` | Decide a proposal. Accepting with `text` saves my wording |
+| `GET /api/tasks` | `{today, tasks}`: open tasks by due date, priority and age. Filters: `project` (an ID or `none`), `label`, `status` (`open`, `todo`, `in_progress`, `done`). Tasks of an archived project show only when it is asked for |
+| `POST /api/tasks`, `PATCH`/`DELETE /api/tasks/:id` | Add, edit (only the given fields change) and delete a task |
+| `POST /api/tasks/capture` | `{text, images}` (base64) to `{drafts}`. Stores nothing. 400 names the limit that was hit; 502 has the kind and a message when the model run fails |
+| `POST /api/tasks/batch` | Saves up to 20 reviewed drafts, or none if one is invalid |
+| `GET`/`POST /api/projects`, `PATCH /api/projects/:id` | List, add, rename, archive and restore projects |
+| `GET`/`POST /api/labels`, `PATCH`/`DELETE /api/labels/:id` | List, add, edit and delete labels. Deleting one leaves its tasks |
 | `GET /api/push/vapid-public-key`, `GET/POST /api/push/devices`, `DELETE /api/push/devices/:id`, `POST /api/push/test` | Pass-through to the gateway's push API |
 | `GET /api/audit/events` | The merged audit trail (gateway records plus this app's runs, tool uses, refusals and jobs), newest first. Filters: `since`, `until`, `type`, `decision`, `tool` (comma lists), `session`, `refusal=1`. Paging: `limit` (1–200) and the opaque `cursor` from `next`. When the gateway can't be reached, returns this app's records with `partial: true` |
 | `GET /api/audit/summary?window=today\|7d\|30d` | Counts for the window in the configured time zone: runs, jobs, tool calls by decision, refusals by source and reason, errors, tokens, cost, tainted sessions, and hourly (today) or daily buckets |
@@ -35,7 +41,7 @@ It holds no Google or push credentials. Those live in the gateway (`apps/gateway
 | `GET /api/audit/unseen`, `POST /api/audit/seen` | Refusals since Activity was last opened, and marking it opened |
 | `GET /api/audit/stream` | SSE feed of new and updated audit events (`audit`), plus a `ping` every 20 s |
 | `GET /api/audit/export` | The filtered trail as a JSONL download (same filters as `events`, at most 50,000 lines) |
-| anything else | The PWA (client routes: `/t/:id`, `/brief/today`, `/conflicts`, `/settings`, `/activity`, `/activity/timeline`, `/activity/refusals`, `/activity/session/:id`) |
+| anything else | The PWA (client routes: `/t/:id`, `/brief/today`, `/tasks`, `/conflicts`, `/settings`, `/activity`, `/activity/timeline`, `/activity/refusals`, `/activity/session/:id`) |
 
 ### Chat stream events
 
@@ -51,12 +57,13 @@ Tool events carry the tool's identity and outcome only, never its arguments or r
 
 ## UI
 
-- **Header:** menu button, brand, settings (gear) and new-chat buttons, icons only. The menu button shows a dot while refusals are unseen. The menu is a native modal `<dialog>` drawer with New chat, Today's brief, Reply drafts, Writing style, Conflicts, Activity (with the unseen count), Settings and the recent threads. Escape, a backdrop tap or picking an entry closes it and returns focus to the menu button.
+- **Header:** menu button, brand, settings (gear) and new-chat buttons, icons only. The menu button shows a dot while refusals are unseen. The menu is a native modal `<dialog>` drawer with New chat, Today's brief, Tasks, Reply drafts, Writing style, Conflicts, Activity (with the unseen count), Settings and the recent threads. Escape, a backdrop tap or picking an entry closes it and returns focus to the menu button.
 - **Sidebar (windows 900px and wider):** the menu's contents shown all the time, in place of the header, with a "Keyboard shortcuts ?" entry at the bottom. A button in its corner, or `b`, hides it; the view then takes the whole window, with a button top left to bring it back. The open conversation or section is marked. CSS switches between the two layouts, so a resize never remounts the view or loses a typed message. In this layout conversations and pages keep a 760px column, and Activity uses the full width.
 - **Recent threads:** one shared list (`web/src/threads-store.ts`) for the drawer and the sidebar. It refreshes on start, on every navigation, when the window becomes visible, when the drawer opens and after each reply. The "Recent" heading folds the list. That choice and the hidden sidebar are kept per device in `localStorage` (`web/src/ui-prefs.ts`).
-- **Keyboard shortcuts (`web/src/shortcuts.ts`):** single keys, ignored while typing in a field, while a dialog is open and with ⌘, Ctrl or Alt held, so browser shortcuts keep working. `n` new chat, `/` focus the message box, `b` hide or show the sidebar, `Esc` leave it, `g` then `b`, `d`, `w`, `c`, `a` or `s` for Today's brief, Reply drafts, Writing style, Conflicts, Activity or Settings, and `?` for the list. The list also opens from the sidebar and from Settings.
+- **Keyboard shortcuts (`web/src/shortcuts.ts`):** single keys, ignored while typing in a field, while a dialog is open and with ⌘, Ctrl or Alt held, so browser shortcuts keep working. `n` new chat, `/` focus the message box, `Esc` leave it, `b` hide or show the sidebar, `g` then `b`, `t`, `d`, `w`, `c`, `a` or `s` for Today's brief, Tasks, Reply drafts, Writing style, Conflicts, Activity or Settings, and `?` for the list. The list also opens from the sidebar and from Settings.
 - **Window title:** `steward · <view>`, so the Mac's Window menu and app switcher show the open conversation or section.
 - **Home (`/`):** an intro chat. A scripted greeting from `/api/home`, suggestion chips (What's next?, Today's brief, Any conflicts today?, Anything urgent in mail or chat?) and a composer. A chip or typed message creates a thread and opens `/t/:id` with the prompt in `history.state.autoSend`; the thread view sends it once and clears it, so a reload does not resend. The brief chip opens today's brief thread, and is disabled until it exists.
+- **Tasks (`/tasks`):** open tasks grouped by project, with finish and Undo, a form for every field, filters kept in the address, and project and label management. Pasting text or an image anywhere on the page, outside a field, opens the capture box. The form, the capture box and the review are native dialogs, so single-key shortcuts are off while one is open.
 - **Reply drafts (`/drafts/latest`, `/drafts/:runId`):** the latest run's summary. Drafts list sender, subject, what the reply does, an "Open draft in Gmail" link and a feedback box. Skipped threads list their reason. A failed run says why. "Run now" starts a run, and the page checks every few seconds until its summary is stored. The `drafts_ready` notification opens this page.
 - **Writing style (`/style`):** proposals waiting for a decision (accept, edit then accept, reject), rules (add, edit, delete, with where each came from) and example pairs (delete).
 - **Tool steps:** while a reply streams, each tool call shows as an icon, a label and a running, done or failed state. A finished reply keeps a compact row of the tool icons it used, with failures in red.
@@ -70,7 +77,7 @@ There is no login: the app is reachable only over the tailnet (Traefik `tailscal
 Besides the gateway's audit log, this app records what only it can see, in append-only tables (`agent_runs`,
 `agent_events`, `job_runs`; triggers refuse deletes, and a run or job can be closed once):
 
-- every agent run (chat turn, retry, brief attempt, drafting run, style learning call): trigger, session, model, start and end, outcome, error kind,
+- every agent run (chat turn, retry, brief attempt, drafting run, style learning call, task capture): trigger, session, model, start and end, outcome, error kind,
   tokens, cost and tool calls, as reported by the SDK's result message
 - each tool use the agent starts, by name
 - refusals: tools the `PreToolUse` guard blocks (`guard`) and the result's `permission_denials` (`sdk_permission`)
@@ -79,6 +86,26 @@ Besides the gateway's audit log, this app records what only it can see, in appen
 None of it holds prompts, messages, replies, tool arguments or results. Retention never deletes it. Runs left open
 by a crash are closed as `aborted` at startup. A resumed chat session reports a running cost total, so each run
 stores what it added to it.
+
+## Tasks
+
+Tasks live in this app's database: `tasks`, `projects`, `labels` and `task_labels`. Project and label names are unique,
+ignoring case. The agent has no tool that reads or changes them. Retention never deletes them; they stay until I do.
+
+**There is no backup.** Losing the `STEWARD_DATA` volume loses every task.
+
+### Capture
+
+Capture turns pasted text and images into draft tasks that I review before saving.
+
+- **Limits:** 20,000 characters and 5 images of at most 5 MB, as JPEG, PNG, GIF or WebP. The server checks the type from
+  the file's first bytes. The browser scales images to 2,576 px on the longest edge.
+- **The run:** one model call without tools. The prompt holds today's date and my project and label names. The pasted
+  material goes in as data, so an instruction inside it can at most become a draft.
+- **Checks in code:** at most 20 drafts, only projects and labels I already have, and only dates that exist.
+- **Nothing is kept:** the text and images go to the model provider for that one call. The run stores no session, and the
+  CLI's own files go to a directory under `capture/` that is deleted when the run ends and swept at startup. The audit
+  trail records only that a capture ran and its figures.
 
 ## Reply drafts
 
@@ -151,7 +178,7 @@ Environment:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `STEWARD_DATA` | `/data` | `steward.db`, `claude/` (`CLAUDE_CONFIG_DIR`) and `work/` (empty CLI working directory) |
+| `STEWARD_DATA` | `/data` | `steward.db`, `claude/` (`CLAUDE_CONFIG_DIR`), `capture/` (one config directory per running capture) and `work/` (empty CLI working directory) |
 | `STEWARD_CALLER_TOKEN` | required | Shared secret for the gateway's MCP and push API |
 | `STEWARD_OWNER_EMAILS` | unset | My email addresses, comma-separated (overrides `owner.emails`). Comes from a Secret so the addresses stay out of the public config repo. The gateway reads it too |
 | `PORT` | `3000` | HTTP port |

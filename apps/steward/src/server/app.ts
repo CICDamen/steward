@@ -7,6 +7,8 @@ import { type ChatDeps, chatRoutes } from "./chat.js";
 import { draftRoutes } from "./drafts-routes.js";
 import type { DraftTrigger } from "./drafts.js";
 import { type RouteDeps, appRoutes } from "./routes.js";
+import { type TaskRouteDeps, taskRoutes } from "./tasks-routes.js";
+import { createTaskStore } from "./tasks.js";
 import { type StyleStore, createStyleStore } from "./style.js";
 
 export interface ServerDeps extends ChatDeps, RouteDeps {
@@ -16,6 +18,8 @@ export interface ServerDeps extends ChatDeps, RouteDeps {
   style?: StyleStore;
   /** Starts a reply drafting run, as the scheduler does. */
   draftsJob?: (trigger: DraftTrigger) => Promise<unknown>;
+  /** Turns a capture into draft tasks; absent in tests that don't capture. */
+  capture?: TaskRouteDeps["capture"];
   /** Built UI (vite output); omitted in API-only tests. */
   uiDir?: string | undefined;
 }
@@ -44,6 +48,15 @@ export function createServer(deps: ServerDeps): Hono {
       draftsJob: deps.draftsJob ?? (async () => {}),
     }),
   );
+  app.route(
+    "/api",
+    taskRoutes({
+      config: deps.config,
+      tasks: createTaskStore(deps.db, deps.now),
+      capture: deps.capture ?? (async () => ({ ok: false, kind: "failed" })),
+      ...(deps.now ? { now: deps.now } : {}),
+    }),
+  );
   app.all("/api/*", (c) => c.json({ error: "not found" }, 404));
 
   const ui = deps.uiDir;
@@ -54,7 +67,7 @@ export function createServer(deps: ServerDeps): Hono {
       c.header("cache-control", "no-cache");
     });
     app.use("/*", serveStatic({ root: ui }));
-    // Client-side routes (/brief/today, /drafts/*, /style, /conflicts, /settings, /t/:id, /activity/*) get the app shell.
+    // Client-side routes (/brief/today, /tasks, /drafts/*, /style, /conflicts, /settings, /t/:id, /activity/*) get the app shell.
     app.get("*", (c) => c.html(index, 200, { "cache-control": "no-cache" }));
   }
   return app;

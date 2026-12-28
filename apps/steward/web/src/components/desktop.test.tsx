@@ -28,6 +28,12 @@ describe("sidebar", () => {
     expect(h).toMatch(/<button type="button" class="drawer-item shortcuts-entry">Keyboard shortcuts<span class="key-hint" aria-hidden="true"><kbd>\?<\/kbd><\/span><\/button><\/div>$/);
   });
 
+  it("has a Tasks entry with its own icon, in the drawer too", () => {
+    const entry = /<a class="drawer-item" href="\/tasks" aria-current="page"><svg class="icon".*?<\/svg>Tasks<\/a>/;
+    expect(sidebar("/tasks")).toMatch(entry);
+    expect(html(<MenuPanel threads={threads} path="/tasks" go={noop} onClose={noop} />)).toMatch(entry);
+  });
+
   it("has no close button", () => {
     expect(sidebar("/")).not.toContain("Close menu");
   });
@@ -108,6 +114,7 @@ describe("window titles", () => {
     expect(sectionLabel("/activity/timeline")).toBe("Activity");
     expect(sectionLabel("/drafts/latest")).toBe("Reply drafts");
     expect(sectionLabel("/drafts/abc")).toBe("Reply drafts");
+    expect(sectionLabel("/tasks")).toBe("Tasks");
     expect(sectionLabel("/style")).toBe("Writing style");
     expect(sectionLabel("/conflicts")).toBe("Conflicts");
     expect(sectionLabel("/settings")).toBe("Settings");

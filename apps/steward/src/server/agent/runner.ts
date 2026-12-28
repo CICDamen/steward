@@ -1,8 +1,11 @@
-import type { Options, Query, SDKMessage, SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { Options, Query, SDKMessage, SDKResultMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { RunFigures } from "../audit/log.js";
 import { TOOL_PREFIX } from "./options.js";
 
-export type QueryFn = (args: { prompt: string; options: Options }) => Query | AsyncIterable<SDKMessage>;
+/** Plain text, or a stream of user messages when the turn carries images. */
+export type Prompt = string | AsyncIterable<SDKUserMessage>;
+
+export type QueryFn = (args: { prompt: Prompt; options: Options }) => Query | AsyncIterable<SDKMessage>;
 
 export type ErrorKind = "model_auth" | "model_unreachable" | "gateway_unreachable" | "failed";
 
@@ -62,7 +65,7 @@ function* toolResults(content: unknown): Generator<TurnEvent> {
 }
 
 /** Runs one agent turn and yields UI-level events. Never throws. */
-export async function* runTurn(queryFn: QueryFn, prompt: string, options: Options): AsyncGenerator<TurnEvent> {
+export async function* runTurn(queryFn: QueryFn, prompt: Prompt, options: Options): AsyncGenerator<TurnEvent> {
   let sessionId: string | undefined;
   let streamed = "";
   try {
