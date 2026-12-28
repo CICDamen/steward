@@ -113,4 +113,21 @@ describe("query options factory", () => {
     await hook(input as never, "u", { signal: new AbortController().signal });
     expect(refusals).toEqual(["WebSearch"]);
   });
+
+  it("lets StructuredOutput through only on runs with an output schema", async () => {
+    const input = { session_id: "s", transcript_path: "", cwd: "", hook_event_name: "PreToolUse", tool_input: {}, tool_use_id: "u", tool_name: "StructuredOutput" };
+    const signal = new AbortController().signal;
+    const refusals: string[] = [];
+    const onRefusal = (tool: string) => refusals.push(tool);
+    const brief = queryOptions(rt("oauth"), { threadId: "t", systemPrompt: "s", outputSchema: { type: "object" }, onRefusal });
+    expect(await brief.hooks!.PreToolUse![0]!.hooks[0]!(input as never, "u", { signal })).toEqual({});
+    const chat = queryOptions(rt("oauth"), { threadId: "t", systemPrompt: "s", onRefusal });
+    expect(await chat.hooks!.PreToolUse![0]!.hooks[0]!(input as never, "u", { signal })).toMatchObject({
+      hookSpecificOutput: { permissionDecision: "deny" },
+    });
+    expect(await brief.hooks!.PreToolUse![0]!.hooks[0]!({ ...input, tool_name: "Bash" } as never, "u", { signal })).toMatchObject({
+      hookSpecificOutput: { permissionDecision: "deny" },
+    });
+    expect(refusals).toEqual(["StructuredOutput", "Bash"]);
+  });
 });
