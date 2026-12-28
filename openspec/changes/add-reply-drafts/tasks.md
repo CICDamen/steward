@@ -4,7 +4,7 @@
 
 - [x] 1.1 Write the types and signatures for `gateGmailRequest`, `buildReplyEnvelope` and `decideDraft` in `packages/policy/src/mail-guard.ts`. Add `//@ ensures` contracts for G1–G7 from design D2 and D3, each quantifying over the inputs directly, with stub bodies. Verify that `lsc gen` translates the file without unsupported constructs, and that I approve the contracts as matching the `mail-guard` spec.
 - [x] 1.2 Implement the three functions and their proof additions until `lsc check --backend=dafny` proves G1–G7. Extend the package's `verify` script to cover `mail-guard.ts`. Verify `pnpm --filter @steward/policy verify` passes, and record any invariant that stays unproved, with its reason, in `packages/policy/README.md`.
-- [ ] 1.3 Extend `scripts/mutate.mjs` with mail-guard mutants, at least:
+- [x] 1.3 Extend `scripts/mutate.mjs` with mail-guard mutants, at least:
   - allow `drafts/send`
   - allow `messages/send`
   - accept `%` in the path
@@ -17,8 +17,8 @@
   - replace at a draft ID other than the recorded one
 
   Verify `pnpm --filter @steward/policy mutate` kills every mutant.
-- [ ] 1.4 Write scenario tests for every `mail-guard` scenario (allowed create, the send variants, the other writes, a foreign draft ID, the path tricks, reply-all, Reply-To, no recipients left, crafted subject, edited, foreign, deleted and untouched drafts), plus fast-check property tests mirroring G1–G7. Verify `pnpm --filter @steward/policy test` passes.
-- [ ] 1.5 Document the mail guard in `packages/policy/README.md`: its model, an invariant table with proof status, the trusted components (address parser, MIME encoder, transport wiring) and how to run it. Verify the documented commands run as written, and that CI's `verify-policy` check runs the new proofs.
+- [x] 1.4 Write scenario tests for every `mail-guard` scenario (allowed create, the send variants, the other writes, a foreign draft ID, the path tricks, reply-all, Reply-To, no recipients left, crafted subject, edited, foreign, deleted and untouched drafts), plus fast-check property tests mirroring G1–G7. Verify `pnpm --filter @steward/policy test` passes.
+- [x] 1.5 Document the mail guard in `packages/policy/README.md`: its model, an invariant table with proof status, the trusted components (address parser, MIME encoder, transport wiring) and how to run it. Verify the documented commands run as written, and that CI's `verify-policy` check runs the new proofs.
 
 ## 2. Guarded Gmail transport
 
