@@ -16,6 +16,7 @@ The milestone 1 UI works, but it feels like a prototype. The home page is one ov
   - Each tool call during a turn shows as a step with an icon (calendar, mail, chat, or a generic tool icon) and a label.
   - Each step has a visible state: running (animated), done, or failed. Failed covers denied by policy or an error.
   - Finished replies keep a compact row of the tool icons used, so I can still see after a reload what the answer was based on.
+- **Morning brief layout**: the brief opens on a readable date ("Monday 28 December") with "Pick up first" as a callout. Today's events form an agenda with all-day pills, start and end times stacked in a fixed column, durations, and the first free block slotted in at its time. On the brief's own day, a "now" line marks the current time and finished events are dimmed. Mail and chat items show the sender with an initial avatar. The brief's presentation changes, not its content.
 - Server support for the above:
   - The chat stream gains a tool-result event, and tool events carry a call id.
   - Assistant messages store the tools they used.

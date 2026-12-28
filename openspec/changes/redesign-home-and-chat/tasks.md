@@ -34,6 +34,10 @@
 - [x] 6.1 Run `pnpm -r typecheck`, `pnpm -r test` and `pnpm -r build`, then walk the flow on a phone-sized viewport in light and dark mode: open the menu, tap a chip, watch the tool steps go running → done, reload and see the tool row, and check the network panel for third-party requests; verify every spec scenario in `specs/assistant-chat/spec.md` was observed or covered by a test
 - [x] 6.2 Update `apps/steward/README.md` with the UI structure (header and drawer, intro chat, tool steps), the `/api/home` endpoint and the SSE `tool`/`tool_result` event shapes; verify they match the implemented routes and events
 
+## 7. Morning brief layout
+
+- [x] 7.1 Restyle `BriefView` as a dated header, a "Pick up first" callout, an agenda (all-day pills, stacked start/end times, duration and location, conflict/declined/free states, the first free block in its time slot, a now marker and dimmed past events on the brief's own day, "earlier"/"tomorrow" for events crossing midnight) and sender rows for mail and chat; keep the brief thread at its header until a follow-up arrives; verify render tests for ordering, the free-block slot, the now marker, past dimming and empty or failed sources, and check the layout in the browser in light and dark mode
+
 ## Workflow follow-up
 
 - Archive `add-whats-next-and-morning-brief` before archiving this change, so `openspec/specs/assistant-chat/spec.md` exists for the MODIFIED requirement.

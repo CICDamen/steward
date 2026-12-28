@@ -65,14 +65,16 @@ export function ThreadView({ id }: { id: string }) {
     };
   }, [id, run]);
   // Block body: Chromium's scrollIntoView returns a Promise, which React would call as the effect cleanup.
+  // A brief reads top-down, so stay at its header until a follow-up arrives.
   useEffect(() => {
+    if (!pending && messages.at(-1)?.role === "brief") return;
     end.current?.scrollIntoView({ block: "end" });
   }, [messages, pending]);
 
   const last = messages.at(-1);
   return (
     <div className="thread">
-      <h2 className="thread-title">{thread ? threadTitle(thread) : ""}</h2>
+      <h2 className={thread?.kind === "brief" ? "sr-only" : "thread-title"}>{thread ? threadTitle(thread) : ""}</h2>
       <div className="messages" aria-live="polite">
         {messages.map((m) => (
           <MessageView key={m.id} m={m} onRetry={m === last && m.role === "error" && !pending ? () => void run(null) : undefined} />

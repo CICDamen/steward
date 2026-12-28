@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Brief, ConflictPair } from "../types.js";
-import { BriefView } from "./BriefView.js";
+import { BriefView, agendaRows, duration, longDate } from "./BriefView.js";
 import { ConflictList } from "./ConflictList.js";
 import { MessageView } from "./MessageView.js";
 
@@ -31,23 +31,53 @@ const BRIEF: Brief = {
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 const text = (el: React.ReactElement) => html(el).replace(/<[^>]+>/g, "");
 
+const at = (hhmm: string) => Date.parse(t(hhmm));
+const MORNING = at("06:00");
+
+describe("brief helpers", () => {
+  it("formats durations and dates", () => {
+    expect([45, 60, 90, 150].map(duration)).toEqual(["45 min", "1 h", "1 h 30 min", "2 h 30 min"]);
+    expect(longDate("2026-12-28")).toBe("Monday 28 December");
+  });
+
+  it("slots the free block into the timeline and a now marker only during the brief's day", () => {
+    const kinds = (now: number) => agendaRows(BRIEF, now).map((r) => (r.kind === "event" ? r.e.id : r.kind));
+    expect(kinds(MORNING)).toEqual(["a", "b", "free", "c"]);
+    expect(kinds(at("09:40"))).toEqual(["a", "b", "now", "free", "c"]);
+    expect(kinds(at("11:00"))).toEqual(["a", "b", "free", "now", "c"]);
+    expect(kinds(at("11:00") + 86_400_000)).toEqual(["a", "b", "free", "c"]);
+  });
+});
+
 describe("BriefView", () => {
   it("renders every section, events in order, conflicts marked", () => {
-    const out = html(<BriefView brief={BRIEF} />);
-    const s = text(<BriefView brief={BRIEF} />);
-    expect(s).toContain("Morning brief · 2026-12-28");
-    expect(s.indexOf("all day")).toBeLessThan(s.indexOf("09:00–09:30"));
+    const out = html(<BriefView brief={BRIEF} now={MORNING} />);
+    const s = text(<BriefView brief={BRIEF} now={MORNING} />);
+    expect(s).toContain("Monday 28 December");
+    expect(s).toContain("Ready at 07:00");
+    expect(s.indexOf("All day Holiday")).toBeLessThan(s.indexOf("09:00 to 09:30"));
     expect(s.indexOf("Standup")).toBeLessThan(s.indexOf("Dentist"));
-    expect(out.match(/class="conflict"/g)).toHaveLength(2);
+    expect(s.indexOf("Dentist")).toBeLessThan(s.indexOf("Free until 12:00"));
+    expect(s.indexOf("Free until 12:00")).toBeLessThan(s.indexOf("Lunch talk"));
+    expect(out.match(/data-state="conflict"/g)).toHaveLength(2);
+    expect(s).toContain("30 min");
+    expect(s).toContain("2 h · your first free block");
     expect(s).toContain("declined");
-    expect(s).toContain("First free block: 10:00–12:00 (120 min)");
-    expect(s).toContain("Alex: Wants the review moved to Thursday");
+    expect(s).toContain("AlexWants the review moved to Thursday");
     expect(s).toContain("Nothing waiting."); // empty chat section is shown, not omitted
-    expect(s).toContain("Reply to Alex before standup.");
+    expect(s.indexOf("Reply to Alex before standup.")).toBeLessThan(s.indexOf("Today"));
+  });
+
+  it("dims finished events and shows events that cross midnight", () => {
+    const late = { ...BRIEF, events: [...BRIEF.events, event("n", "Night shift", "22:00", "23:00", { end: "2026-12-29T02:00:00+01:00" })] };
+    const out = html(<BriefView brief={late} now={at("09:40")} />);
+    expect(out.match(/data-state="past"/g)).toHaveLength(1); // the finished standup, though it clashed
+    expect(out.match(/data-state="conflict"/g)).toHaveLength(1);
+    expect(text(<BriefView brief={late} now={MORNING} />)).toContain("22:00 to tomorrow");
   });
 
   it("says when there is nothing important, no free block, or a source failed", () => {
-    const s = text(<BriefView brief={{ ...BRIEF, mail: [], firstFreeBlock: null, sourceErrors: ["chat"] }} />);
+    const s = text(<BriefView brief={{ ...BRIEF, mail: [], firstFreeBlock: null, sourceErrors: ["chat"] }} now={MORNING} />);
     expect(s).toContain("Nothing important.");
     expect(s).toContain("No free block of an hour today.");
     expect(s).toContain("Google Chat could not be read.");
