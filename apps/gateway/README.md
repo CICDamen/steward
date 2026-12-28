@@ -65,6 +65,11 @@ fails the tool call with `mail_guard_denied` and appends an `egress_refused` aud
 [packages/policy/README.md](../../packages/policy/README.md#mail-guard). A test (`src/guard-paths.test.ts`) fails
 if any other file constructs a Gmail client, imports `googleapis` for Gmail, or names a send method.
 
+To check edit detection against real drafts, run `node dist/cli/check-drafts.js` in the gateway pod. It prints each
+open draft record's thread ID with `match`, `differs`, `gone` or `error`, and no mail content. `--fixture <threadId>`
+prints that draft's content hash and MIME structure with body data, without addresses, subject or other headers, as a
+test fixture. It reads drafts through the guarded client, so it can only do what the guard allows.
+
 The Google OAuth scopes are `calendar.events.readonly`, `calendar.calendarlist.readonly`, `gmail.readonly`,
 `gmail.compose`, `chat.spaces.readonly`, `chat.messages.readonly` and `chat.users.readstate.readonly`.
 The `auth:google` helper flags any broader grant.

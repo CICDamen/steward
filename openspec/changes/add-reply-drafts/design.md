@@ -163,8 +163,8 @@ No step of this writes an active rule. The inputs are text I wrote and text stew
 ## Migration Plan
 
 1. Merge the guard with its proofs and the guarded transport, with the draft tool registered but drafting disabled in config (`drafts.enabled: false`).
-2. Re-run `auth:google` with the new scope and update the `steward-gateway` Secret.
-3. Enable drafting in the homelab ConfigMap, then watch the first runs in Activity.
+2. Re-run `auth:google` with the new scope and replace the `gateway-google` Secret.
+3. Give the gateway pod the `steward-owner` Secret (my addresses), enable drafting in the homelab ConfigMap, then watch the first runs in Activity and check edit detection against real drafts with `check:drafts`.
 
 Rollback: set `drafts.enabled: false`. Revoking the compose scope means re-consenting with the old scope list. Existing drafts stay in Gmail as ordinary drafts.
 
