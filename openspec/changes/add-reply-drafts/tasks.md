@@ -33,9 +33,9 @@
 ## 3. Gateway mail tools
 
 - [x] 3.1 Add the `reply_drafts` migration: thread ID, answered message ID, draft ID, content hash, created time and resolved flag, with no content columns. Verify with a migration test and a schema check that the table has no body or address columns.
-- [ ] 3.2 Implement the reply candidates tool: a window search, To/Cc membership against my configured addresses, a check that the newest message isn't from me, and @-tag detection. It returns no bodies and is marked untrusted. Verify with fixture tests for the Cc, last-message-mine, not-addressed-to-me and @-tag scenarios.
-- [ ] 3.3 Implement the thread read tool: plain text, newest last, quote stripping, truncation, no attachments, and the maximum-age check. Verify with fixture tests for a normal read, an out-of-window thread (no body request made), and no label or read-state change.
-- [ ] 3.4 Implement `gmail_draft_reply` per design D5 and D6:
+- [x] 3.2 Implement the reply candidates tool: a window search, To/Cc membership against my configured addresses, a check that the newest message isn't from me, and @-tag detection. It returns no bodies and is marked untrusted. Verify with fixture tests for the Cc, last-message-mine, not-addressed-to-me and @-tag scenarios.
+- [x] 3.3 Implement the thread read tool: plain text, newest last, quote stripping, truncation, no attachments, and the maximum-age check. Verify with fixture tests for a normal read, an out-of-window thread (no body request made), and no label or read-state change.
+- [x] 3.4 Implement `gmail_draft_reply` per design D5 and D6:
   - a strict schema
   - a stale-thread check
   - envelope building through the guard, address parsing and MIME encoding
@@ -46,15 +46,15 @@
   - MIME round-trip tests (headers match the envelope, exactly one text part)
   - a test that the hash of a body read back from a recorded Gmail `drafts.get` fixture matches the hash at creation
   - tests for an extra recipient field being denied as `invalid_arguments`, and for "thread changed"
-- [ ] 3.5 Enforce the per-session draft cap in the draft tool (D7). Verify that a test with cap 2 refuses the third draft with reason "cap reached".
-- [ ] 3.6 Implement the sent reply tool. It returns only my first message after the answered message, with quotes stripped, and is marked untrusted. Verify with fixture tests for "I replied" (other people's text excluded) and "not replied yet".
-- [ ] 3.7 Register all four tools in `buildTools` with honest declarations: the three readers are `read` and untrusted, and the draft tool is `write_internal` and not outbound-capable. Verify that a registry test asserts these declarations and that no Gmail tool has class `send`.
-- [ ] 3.8 Add the `drafts_ready` push template. Verify that a push test shows its fixed text and that free-text fields are still refused.
-- [ ] 3.9 Update `apps/gateway/README.md` (tools table, the guarded transport, the `reply_drafts` table, scopes) and the root README's capabilities section. Verify that the tool table matches `buildTools`.
+- [x] 3.5 Enforce the per-session draft cap in the draft tool (D7). Verify that a test with cap 2 refuses the third draft with reason "cap reached".
+- [x] 3.6 Implement the sent reply tool. It returns only my first message after the answered message, with quotes stripped, and is marked untrusted. Verify with fixture tests for "I replied" (other people's text excluded) and "not replied yet".
+- [x] 3.7 Register all four tools in `buildTools` with honest declarations: the three readers are `read` and untrusted, and the draft tool is `write_internal` and not outbound-capable. Verify that a registry test asserts these declarations and that no Gmail tool has class `send`.
+- [x] 3.8 Add the `drafts_ready` push template. Verify that a push test shows its fixed text and that free-text fields are still refused.
+- [x] 3.9 Update `apps/gateway/README.md` (tools table, the guarded transport, the `reply_drafts` table, scopes) and the root README's capabilities section. Verify that the tool table matches `buildTools`.
 
 ## 4. Drafting run in the app
 
-- [ ] 4.1 Add the `drafts` config section: `enabled` (default false), weekday times, window hours, max drafts per run, number of examples in the prompt, and my addresses and name for To/Cc and @-tag matching. Verify that config tests reject invalid times and a missing address list when drafting is enabled.
+- [x] 4.1 Add the `drafts` config section: `enabled` (default false), weekday times, window hours, max drafts per run, number of examples in the prompt, and my addresses and name for To/Cc and @-tag matching. Verify that config tests reject invalid times and a missing address list when drafting is enabled.
 - [ ] 4.2 Schedule drafting runs on weekdays at the configured times, with no catch-up and a lock against overlapping runs, plus a "Run now" endpoint and button. Verify scheduler tests for a weekday run, no weekend run, no catch-up after a restart, and "Run now" refused while a run is in progress.
 - [ ] 4.3 Implement the drafting agent run:
   - the prompt holds the explicit-request rule, the language rule, the style rules and the recent examples

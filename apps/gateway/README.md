@@ -14,7 +14,7 @@ audit log, tunnels the agent's model traffic to allowlisted hosts, and sends web
 | 8080 | `GET /readyz` | — | 200 when ready. Otherwise 503 with `{"ready":false,"missing":[...]}`, listing setting **names**, never values |
 | 8080 | `GET /push/vapid-public-key` | Bearer | The VAPID public key browsers subscribe with |
 | 8080 | `GET`/`POST /push/subscriptions`, `DELETE /push/subscriptions/:id` | Bearer | List, add and remove devices. Endpoints must be a known push service over HTTPS |
-| 8080 | `POST /push/send` | Bearer | Send one fixed template (`brief_ready`, `calendar_conflict`, `test`) to every device. Any other field is rejected |
+| 8080 | `POST /push/send` | Bearer | Send one fixed template (`brief_ready`, `drafts_ready`, `calendar_conflict`, `test`) to every device. Any other field is rejected |
 | 8080 | `GET /audit/events` | Bearer | Audit records, newest first. Filters: `since`, `until` (ISO 8601), `kind`, `decision`, `tool` (comma lists), `session`, `refusal=1` (refusals only: non-allow tool calls, rejected requests, refused egress). Paging: `limit` (1–200, default 50) and `before=<id>`; the response's `nextBefore` is the next cursor. `after=<id>` instead returns newer records oldest first, for tailing |
 | 8080 | `GET /audit/summary` | Bearer | Counts over `since`/`until`: by kind, tool-call decision, refusal reason and outcome category, plus distinct tainted sessions and the highest record ID. With `edges` (comma list of ascending ISO times), also tool calls and refusals per bucket |
 | 8080 | `GET /audit/verify` | Bearer | Hash-chain check: `{"ok":true,"count":n}` or `{"ok":false,"count":n,"firstBadId":id}` |
@@ -26,13 +26,18 @@ reach them.
 
 ## Tools
 
-All tools are `read` and `untrusted`, so using them taints the session. Google content is fetched per call and never stored.
+Every tool except `gmail_draft_reply` is `read` and `untrusted`, so using it taints the session. Google content is
+fetched per call and never stored. The four reply-draft tools exist only while `drafts.enabled` is on.
 
 | Tool | Returns | Google call |
 | :- | :- | :- |
 | `calendar_events` | Events in a window (default: today in `timezone`, at most `google.calendarMaxWindowDays`). Each has start/end in local time, all-day, `declined`, `free`, `videoCall`, and a truncated description | `events.list` per calendar in `google.calendars` |
 | `gmail_recent_important` | Unread Important Inbox mail from the window (default 24h, at most 15): sender, subject, time, Gmail snippet | `messages.list` with `is:unread is:important in:inbox newer_than:Nd`, then `messages.get` with `format=metadata` only (never `full` or `raw`) |
 | `chat_recent_mentions` | Unread direct messages and messages that @mention me, from the window | `spaces.list`, then per recently active space `users/me/spaces/*/spaceReadState` and `spaces.messages.list` |
+| `gmail_reply_candidates` | Threads from the last `drafts.windowHours` where I'm in To or Cc and the newest message isn't mine: thread and message IDs, sender, subject, time, whether I'm in To or Cc, and whether the newest message @-tags me. No bodies | `messages.list` with `newer_than:Nd {to:me cc:me} -in:sent -in:drafts -in:chats -in:spam -in:trash`, then `threads.get` with `format=metadata` |
+| `gmail_thread` | One thread as plain text, oldest first, with quoted history and drafts removed and each body truncated to `drafts.bodyMaxChars`. No attachments. Threads whose newest message is older than `drafts.threadMaxAgeDays` are refused with `thread_too_old` | `threads.get` with `format=metadata`, then (only inside the age limit) `format=full` |
+| `gmail_draft_reply` | `write_internal`, trusted, not outbound-capable. Takes `{threadId, answersMessageId, body}` only (strict). Puts a reply-all draft in the thread, or replaces steward's own untouched draft there. Recipients, subject and threading headers come from the thread, never from the arguments. Returns `{outcome, link}` or `{outcome: "skipped", reason}`; reasons are `thread changed`, `already drafted`, `you're editing a draft`, `another draft exists in this thread`, `no one to reply to` and `cap reached` (more than `drafts.maxPerRun` drafts in one session) | `threads.get`, `drafts.list`, `drafts.get`, then `drafts.create` or `drafts.update` |
+| `gmail_sent_reply` | Whether I replied in a thread steward drafted in, and if so the text of my first reply after the answered message, quotes stripped. Other people's messages are never returned. Marks the draft record resolved | `threads.get` with `format=full` |
 
 **"Unread" in Chat (design open question, resolved):** a message counts as unread when it is newer than the
 space's `lastReadTime` from the read-state API (scope `chat.users.readstate.readonly`). Mentions are
@@ -42,6 +47,27 @@ detection is off and the tool says so. *Assumption to confirm in the live check:
 the account's Google id (OpenID `sub`).
 
 Google errors are reported only as `auth_expired`, `permission_denied`, `rate_limited` or `unavailable`.
+
+### Gmail guard
+
+The `gmail.compose` scope can also send mail, so the gateway, not Google, makes sure steward never sends. Every
+Gmail request goes through one client, built in `src/tools/google/gmail-transport.ts` with an injected `fetch`. Before
+any I/O, that `fetch` asks `gateGmailRequest` from `@steward/policy` whether the method and URL are allowed:
+
+- `GET` on message, thread and draft lists and reads.
+- `POST` to create a draft.
+- `PUT` to update a draft only when its ID is one steward recorded in `reply_drafts`.
+
+Anything else is refused: every send, import, trash, modify, label or settings path, every other method, and any
+request carrying a method-override header (`X-HTTP-Method-Override`, `X-HTTP-Method`, `X-Method-Override`). A refusal
+fails the tool call with `mail_guard_denied` and appends an `egress_refused` audit record with reason
+`mail_guard_denied`. The gate and the reply envelope builder are proved in Dafny; see
+[packages/policy/README.md](../../packages/policy/README.md#mail-guard). A test (`src/guard-paths.test.ts`) fails
+if any other file constructs a Gmail client, imports `googleapis` for Gmail, or names a send method.
+
+The Google OAuth scopes are `calendar.events.readonly`, `calendar.calendarlist.readonly`, `gmail.readonly`,
+`gmail.compose`, `chat.spaces.readonly`, `chat.messages.readonly` and `chat.users.readstate.readonly`.
+The `auth:google` helper flags any broader grant.
 
 ### Tool calls
 
@@ -83,7 +109,7 @@ environment and never logged or returned.
 | Env var | Secret | Used for |
 | :- | :- | :- |
 | `STEWARD_CALLER_TOKEN` | `steward-caller` | Authenticating steward's MCP calls (shared with the app) |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | `gateway-google` | Read-only Google Workspace access |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | `gateway-google` | Google Workspace reads, and Gmail drafts through the guard |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | `gateway-vapid` | Web push |
 
 If any is missing, the gateway still starts but is not ready. Without a caller token, every MCP
@@ -98,6 +124,7 @@ request is rejected.
 | `sessions` | `id`, `tainted` (0/1), timestamps |
 | `approvals` | Single-use exact-action approvals: `session_id`, `tool`, `args_hash`, `expires_at` (epoch ms), `consumed`. Empty in milestone 1 |
 | `push_subscriptions` | Browser push endpoints and keys |
+| `reply_drafts` | One row per thread steward drafted in: `thread_id`, `answered_message_id`, `draft_id`, `content_hash` (SHA-256 of the normalised body), `created_at`, `resolved`. No bodies, subjects or addresses |
 
 `audit_log` columns:
 
@@ -108,7 +135,7 @@ request is rejected.
 | `session_id`, `tool` | Who and what (the tool is null when unknown) |
 | `args_hash` | SHA-256 of the canonical `{tool, args}`. Arguments themselves are never stored |
 | `decision` | `allow`, `deny`, `needs_approval` or `reject` |
-| `reason` | The policy reason (`allowed`, `unknown_tool`, `invalid_arguments`, `approval_required`, `approved`) or the rejection reason (`unauthenticated`, `missing_session`, `host_not_allowed`, `port_not_allowed`, `bad_target`, `not_connect`) |
+| `reason` | The policy reason (`allowed`, `unknown_tool`, `invalid_arguments`, `approval_required`, `approved`) or the rejection reason (`unauthenticated`, `missing_session`, `host_not_allowed`, `port_not_allowed`, `bad_target`, `not_connect`, `mail_guard_denied`) |
 | `tainted` | The session's taint after the decision |
 | `outcome` | `ok` or `error:<category>` |
 | `detail` | Non-sensitive detail, e.g. the refused egress target |
