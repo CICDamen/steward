@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import { ConflictList } from "./components/ConflictList.js";
+import { DraftsPage } from "./components/DraftsView.js";
+import { StylePage } from "./components/StyleMemory.js";
 import { Activity } from "./components/activity/Activity.js";
 import { IntroChat } from "./components/IntroChat.js";
 import { Menu } from "./components/Menu.js";
@@ -66,6 +68,13 @@ function TodayBrief() {
     };
   }, []);
   return <p className="page muted">{state}</p>;
+}
+
+/** `/drafts/latest` (where the drafts_ready notification opens) or `/drafts/<run id>`. */
+export function draftRoute(path: string): { runId?: string } | null {
+  if (path === "/drafts/latest" || path === "/drafts") return {};
+  const id = /^\/drafts\/([\w-]+)$/.exec(path)?.[1];
+  return id ? { runId: id } : null;
 }
 
 function Conflicts() {
@@ -143,6 +152,10 @@ export function App() {
           <ThreadView key={thread} id={thread} />
         ) : path === "/brief/today" ? (
           <TodayBrief />
+        ) : draftRoute(path) ? (
+          <DraftsPage key={path} runId={draftRoute(path)!.runId} />
+        ) : path === "/style" ? (
+          <StylePage />
         ) : path === "/conflicts" ? (
           <Conflicts />
         ) : path === "/activity" || path.startsWith("/activity/") ? (

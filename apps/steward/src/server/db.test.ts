@@ -9,7 +9,10 @@ describe("app database", () => {
     migrate(db);
     const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map((t) => t.name);
     expect(tables).toEqual(expect.arrayContaining(["threads", "messages", "briefs", "conflict_notifications", "preferences", "agent_runs", "agent_events", "job_runs"]));
-    expect(db.prepare("SELECT count(*) n FROM schema_migrations").get()).toEqual({ n: 3 });
+    expect(tables).toEqual(expect.arrayContaining(["draft_runs", "draft_items", "style_rules", "style_examples", "style_proposals", "style_rejected"]));
+    expect(tables).not.toContain("agent_runs_next");
+    expect(tables).not.toContain("job_runs_next");
+    expect(db.prepare("SELECT count(*) n FROM schema_migrations").get()).toEqual({ n: MIGRATIONS.length });
   });
 
   it("adds the tools column to a database created before it existed", () => {
@@ -64,5 +67,38 @@ describe("app database", () => {
     expect(s.getThread(t.id)?.sdkSessionId).toBe("sess-1");
     db.prepare("DELETE FROM threads WHERE id = ?").run(t.id);
     expect(s.messages(t.id)).toEqual([]);
+  });
+
+  it("keeps the audit trail when it widens the run and job names, and keeps it append-only", () => {
+    const db = new Database(":memory:");
+    db.exec("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)");
+    MIGRATIONS.slice(0, 3).forEach((sql, i) => {
+      db.exec(sql);
+      db.prepare("INSERT INTO schema_migrations VALUES (?, 'x')").run(i + 1);
+    });
+    db.prepare("INSERT INTO agent_runs (id, trigger, session_id, model, started_at) VALUES ('r1', 'brief', 's', 'm', 't')").run();
+    db.prepare("INSERT INTO job_runs (id, job, started_at) VALUES ('j1', 'retention', 't')").run();
+    migrate(db);
+    expect(db.prepare("SELECT seq, id, trigger FROM agent_runs").all()).toEqual([{ seq: 1, id: "r1", trigger: "brief" }]);
+    expect(db.prepare("SELECT seq, id, job FROM job_runs").all()).toEqual([{ seq: 1, id: "j1", job: "retention" }]);
+    db.prepare("INSERT INTO agent_runs (id, trigger, session_id, model, started_at) VALUES ('r2', 'drafts', 's', 'm', 't')").run();
+    db.prepare("INSERT INTO agent_runs (id, trigger, session_id, model, started_at) VALUES ('r3', 'style', 's', 'm', 't')").run();
+    db.prepare("INSERT INTO job_runs (id, job, started_at) VALUES ('j2', 'drafts', 't')").run();
+    expect(() => db.prepare("INSERT INTO agent_runs (id, trigger, session_id, model, started_at) VALUES ('r4', 'other', 's', 'm', 't')").run()).toThrow(/CHECK/);
+    expect(() => db.prepare("DELETE FROM agent_runs").run()).toThrow(/append-only/);
+    expect(() => db.prepare("DELETE FROM job_runs").run()).toThrow(/append-only/);
+    expect(() => db.prepare("UPDATE agent_runs SET trigger = 'chat' WHERE id = 'r1'").run()).toThrow(/append-only/);
+    db.prepare("UPDATE job_runs SET ended_at = 'u', outcome = 'ok' WHERE id = 'j2'").run();
+    expect(() => db.prepare("UPDATE job_runs SET detail = 'x' WHERE id = 'j2'").run()).toThrow(/append-only/);
+  });
+
+  it("deletes a run's items with the run", () => {
+    const db = openDb(":memory:");
+    db.prepare("INSERT INTO draft_runs (id, trigger, started_at, status) VALUES ('d1', 'manual', 0, 'ok')").run();
+    db.prepare(
+      "INSERT INTO draft_items (run_id, thread_id, message_id, sender, subject, received_at, outcome, created_at) VALUES ('d1', 't', 'm', 'a', 's', 'r', 'skipped', 0)",
+    ).run();
+    db.prepare("DELETE FROM draft_runs").run();
+    expect(db.prepare("SELECT count(*) n FROM draft_items").get()).toEqual({ n: 0 });
   });
 });

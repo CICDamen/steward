@@ -32,6 +32,21 @@ export interface TurnOptions {
   abortController?: AbortController;
   /** Told about every tool the guard refuses, for the run log. */
   onRefusal?: OnRefusal;
+  /** Told about every gateway tool call that returned, with its arguments and response. */
+  onToolResult?: OnToolResult;
+}
+
+/** A gateway tool's name (prefix removed), the arguments it was called with, and what it returned. */
+export type OnToolResult = (tool: string, input: unknown, response: unknown) => void;
+
+/** Reports each completed gateway tool call, so steward can record what a tool actually did. */
+export function toolResultHook(onToolResult: OnToolResult): HookCallback {
+  return async (input) => {
+    if (input.hook_event_name === "PostToolUse" && input.tool_name.startsWith(TOOL_PREFIX)) {
+      onToolResult(input.tool_name.slice(TOOL_PREFIX.length), input.tool_input, input.tool_response);
+    }
+    return {};
+  };
 }
 
 /**
@@ -104,6 +119,7 @@ export function queryOptions(rt: AgentRuntime, turn: TurnOptions): Options {
     env: agentEnv(rt),
     hooks: { PreToolUse: [{ hooks: [gatewayGuard(turn.onRefusal, { structuredOutput: Boolean(turn.outputSchema) })] }] },
   };
+  if (turn.onToolResult) opts.hooks!.PostToolUse = [{ hooks: [toolResultHook(turn.onToolResult)] }];
   if (turn.resume) opts.resume = turn.resume;
   if (turn.outputSchema) opts.outputFormat = { type: "json_schema", schema: turn.outputSchema };
   if (turn.abortController) opts.abortController = turn.abortController;

@@ -1,0 +1,130 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { draftRoute } from "../App.js";
+import type { DraftItem, DraftRun, StyleMemory } from "../types.js";
+import { DraftSummary, DraftsToolbar, RUN_FAILURES, senderName } from "./DraftsView.js";
+import { type StyleActions, StyleMemoryView } from "./StyleMemory.js";
+
+const html = (el: React.ReactElement) => renderToStaticMarkup(el);
+const text = (el: React.ReactElement) =>
+  html(el)
+    .replace(/<[^>]+>/g, "")
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&");
+
+const item = (id: number, outcome: DraftItem["outcome"], sender: string, subject: string, reason: string): DraftItem => ({
+  id,
+  threadId: `t${id}`,
+  sender,
+  subject,
+  receivedAt: "2026-12-29T11:00:00+01:00",
+  outcome,
+  reason,
+  link: outcome === "skipped" ? null : `https://mail.google.com/mail/u/0/#drafts?compose=dm-${id}`,
+  body: outcome === "skipped" ? null : "Friday works.",
+});
+
+const RUN: DraftRun = {
+  id: "r1",
+  trigger: "schedule",
+  startedAt: Date.parse("2026-12-29T12:30:00+01:00"),
+  finishedAt: Date.parse("2026-12-29T12:32:00+01:00"),
+  status: "ok",
+  error: null,
+  items: [
+    item(1, "created", "Ana Silva <ana@example.com>", "Can you confirm Friday?", "confirms Friday"),
+    item(2, "replaced", "bob@example.com", "Budget", "answers the budget question"),
+    item(3, "skipped", "Bob <bob@example.com>", "Deck", "asks Anna, not you"),
+    item(4, "skipped", "News <news@example.com>", "Weekly update", "informational, no request"),
+    item(5, "skipped", "Cy <cy@example.com>", "Lunch", "cap reached"),
+  ],
+};
+
+describe("run summary", () => {
+  it("lists two drafts with sender, subject, Gmail link and a feedback box, and three skips with reasons", () => {
+    const out = html(<DraftSummary run={RUN} onFeedback={async () => {}} />);
+    const t = text(<DraftSummary run={RUN} />);
+    expect(out.match(/class="draft"/g)).toHaveLength(2);
+    expect(out.match(/aria-label|<label/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(out.match(/Feedback on this draft/g)).toHaveLength(2);
+    expect(out).toContain('href="https://mail.google.com/mail/u/0/#drafts?compose=dm-1"');
+    expect(out).toContain('target="_blank"');
+    expect(t).toContain("Ana Silva");
+    expect(t).toContain("Can you confirm Friday?");
+    expect(t).toContain("updated");
+    for (const reason of ["asks Anna, not you", "informational, no request", "cap reached"]) expect(t).toContain(reason);
+    expect(t).not.toContain("ana@example.com");
+    expect(t).toContain("steward never sends");
+  });
+
+  it("says mail could not be read when the run failed that way", () => {
+    const failed: DraftRun = { ...RUN, status: "failed", error: "mail_unreadable", items: [] };
+    const t = text(<DraftSummary run={failed} />);
+    expect(t).toContain(RUN_FAILURES.mail_unreadable);
+    expect(t).toContain("No drafts in this run.");
+    expect(html(<DraftSummary run={failed} />)).toContain('role="alert"');
+  });
+
+  it("offers Run now, says when a run is in progress, and says when drafting is off", () => {
+    const noop = () => {};
+    expect(text(<DraftsToolbar latest={{ enabled: true, running: false, run: null }} starting={false} onRunNow={noop} />)).toContain("Run now");
+    const busy = text(<DraftsToolbar latest={{ enabled: true, running: true, run: null }} starting={false} onRunNow={noop} />);
+    expect(busy).toContain("A run is in progress");
+    expect(busy).not.toContain("Run now");
+    expect(text(<DraftsToolbar latest={{ enabled: false, running: false, run: null }} starting={false} onRunNow={noop} />)).toContain("off");
+  });
+
+  it("shows a sender's name without the address", () => {
+    expect(senderName('"Silva, Ana" <ana@example.com>')).toBe("Silva, Ana");
+    expect(senderName("bob@example.com")).toBe("bob@example.com");
+    expect(senderName("")).toBe("Unknown sender");
+  });
+
+  it("opens the latest summary from the drafts_ready notification's link", () => {
+    // The gateway's drafts_ready template links to /drafts/latest.
+    expect(draftRoute("/drafts/latest")).toEqual({});
+    expect(draftRoute("/drafts/0b7e-11")).toEqual({ runId: "0b7e-11" });
+    expect(draftRoute("/draftsx")).toBeNull();
+  });
+});
+
+describe("style memory screen", () => {
+  const actions: StyleActions = {
+    addRule: async () => {},
+    updateRule: async () => {},
+    deleteRule: async () => {},
+    deleteExample: async () => {},
+    accept: async () => {},
+    reject: async () => {},
+  };
+  const MEMORY: StyleMemory = {
+    rules: [
+      { id: 1, text: "Sign off with 'Cheers'", source: "proposal", draftItemId: 3, createdAt: 0, updatedAt: 0 },
+      { id: 2, text: "too formal, drop the greeting", source: "feedback", draftItemId: 1, createdAt: 0, updatedAt: 0 },
+    ],
+    examples: [{ id: 7, draftItemId: 1, draft: "Best regards,\nCasper", sent: "Cheers,\nCasper", createdAt: 0 }],
+    proposals: [{ id: 9, text: "Keep replies under five sentences", status: "pending", createdAt: 0 }],
+  };
+
+  it("lists proposals with accept, edit-then-accept and reject; rules with edit and delete; examples with delete", () => {
+    const t = text(<StyleMemoryView memory={MEMORY} actions={actions} />);
+    expect(t).toContain("Keep replies under five sentences");
+    expect(t).toMatch(/AcceptEdit, then acceptReject/);
+    expect(t).toContain("Not used until you accept them");
+    expect(t).toContain("Sign off with 'Cheers'");
+    expect(t).toContain("from your feedback on a draft");
+    expect(t).toContain("proposal you accepted");
+    expect(t.match(/EditDelete/g)).toHaveLength(2);
+    expect(t).toContain("Best regards,\nCasper");
+    expect(t).toContain("Delete example");
+    expect(html(<StyleMemoryView memory={MEMORY} actions={actions} />)).toContain('aria-label="Add rule"');
+  });
+
+  it("hides the proposals section when nothing is pending, and explains empty lists", () => {
+    const t = text(<StyleMemoryView memory={{ rules: [], examples: [], proposals: [] }} actions={actions} />);
+    expect(t).not.toContain("Proposed rules");
+    expect(t).toContain("No rules yet");
+    expect(t).toContain("No examples yet");
+  });
+});

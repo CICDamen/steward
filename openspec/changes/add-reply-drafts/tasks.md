@@ -55,15 +55,15 @@
 ## 4. Drafting run in the app
 
 - [x] 4.1 Add the `drafts` config section: `enabled` (default false), weekday times, window hours, max drafts per run, number of examples in the prompt, and my addresses and name for To/Cc and @-tag matching. Verify that config tests reject invalid times and a missing address list when drafting is enabled.
-- [ ] 4.2 Schedule drafting runs on weekdays at the configured times, with no catch-up and a lock against overlapping runs, plus a "Run now" endpoint and button. Verify scheduler tests for a weekday run, no weekend run, no catch-up after a restart, and "Run now" refused while a run is in progress.
-- [ ] 4.3 Implement the drafting agent run:
+- [x] 4.2 Schedule drafting runs on weekdays at the configured times, with no catch-up and a lock against overlapping runs, plus a "Run now" endpoint and button. Verify scheduler tests for a weekday run, no weekend run, no catch-up after a restart, and "Run now" refused while a run is in progress.
+- [x] 4.3 Implement the drafting agent run:
   - the prompt holds the explicit-request rule, the language rule, the style rules and the recent examples
   - the tools are the candidates, thread read and draft reply tools
   - structured output gives each candidate's outcome, reason and link
 
   Verify with a run against stubbed gateway tools that produces the "question to me", "request aimed at someone else" and "informational" outcomes.
-- [ ] 4.4 Store run summaries and draft bodies, with 90-day retention, and send `drafts_ready` only when a run made at least one draft. Verify tests for a summary with drafts and skips, a failed candidate search, and a quiet run that sends no push.
-- [ ] 4.5 Build the run summary view: draft entries with sender, subject and Gmail link, skip entries with reasons, a failure state, and a feedback box per draft. Open it from the `drafts_ready` push. Verify with a component test and by checking that tapping the push opens the latest summary.
+- [x] 4.4 Store run summaries and draft bodies, with 90-day retention, and send `drafts_ready` only when a run made at least one draft. Verify tests for a summary with drafts and skips, a failed candidate search, and a quiet run that sends no push.
+- [x] 4.5 Build the run summary view: draft entries with sender, subject and Gmail link, skip entries with reasons, a failure state, and a feedback box per draft. Open it from the `drafts_ready` push. Verify with a component test and by checking that tapping the push opens the latest summary.
 
 ## 5. Writing-style memory
 

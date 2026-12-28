@@ -4,11 +4,18 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { auditRoutes } from "./audit/routes.js";
 import { type ChatDeps, chatRoutes } from "./chat.js";
+import { draftRoutes } from "./drafts-routes.js";
+import type { DraftTrigger } from "./drafts.js";
 import { type RouteDeps, appRoutes } from "./routes.js";
+import { type StyleStore, createStyleStore } from "./style.js";
 
 export interface ServerDeps extends ChatDeps, RouteDeps {
   /** Names of missing settings; empty when ready. Never values. */
   readinessProblems: () => string[];
+  /** Writing-style memory; defaults to one on `db`. */
+  style?: StyleStore;
+  /** Starts a reply drafting run, as the scheduler does. */
+  draftsJob?: (trigger: DraftTrigger) => Promise<unknown>;
   /** Built UI (vite output); omitted in API-only tests. */
   uiDir?: string | undefined;
 }
@@ -28,6 +35,15 @@ export function createServer(deps: ServerDeps): Hono {
   app.route("/api", chatRoutes(deps));
   app.route("/api", appRoutes(deps));
   app.route("/api/audit", auditRoutes(deps));
+  app.route(
+    "/api",
+    draftRoutes({
+      db: deps.db,
+      config: deps.config,
+      style: deps.style ?? createStyleStore(deps.db),
+      draftsJob: deps.draftsJob ?? (async () => {}),
+    }),
+  );
   app.all("/api/*", (c) => c.json({ error: "not found" }, 404));
 
   const ui = deps.uiDir;
@@ -38,7 +54,7 @@ export function createServer(deps: ServerDeps): Hono {
       c.header("cache-control", "no-cache");
     });
     app.use("/*", serveStatic({ root: ui }));
-    // Client-side routes (/brief/today, /conflicts, /settings, /t/:id, /activity/*) get the app shell.
+    // Client-side routes (/brief/today, /drafts/*, /style, /conflicts, /settings, /t/:id, /activity/*) get the app shell.
     app.get("*", (c) => c.html(index, 200, { "cache-control": "no-cache" }));
   }
   return app;

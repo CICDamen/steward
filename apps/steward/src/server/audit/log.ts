@@ -1,8 +1,8 @@
 import type { DB } from "../db.js";
 
-export type RunTrigger = "chat" | "chat_retry" | "brief";
+export type RunTrigger = "chat" | "chat_retry" | "brief" | "drafts" | "style";
 export type RunOutcome = "ok" | "error" | "aborted";
-export type JobName = "brief" | "conflict_check" | "retention";
+export type JobName = "brief" | "conflict_check" | "retention" | "drafts";
 export type RefusalSource = "guard" | "sdk_permission";
 
 /** Figures from the SDK's result message. */

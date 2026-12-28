@@ -1,5 +1,9 @@
 import type { AuditPage, AuditSummary, SessionTrace, Verification, WindowName } from "./audit.js";
-import type { HomeContext, Message, Thread } from "./types.js";
+import type { DraftRun, DraftsLatest, HomeContext, Message, StyleMemory, StyleRule, Thread } from "./types.js";
+
+async function ok(res: Response): Promise<void> {
+  if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${res.status}`);
+}
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${res.status}`);
@@ -32,6 +36,20 @@ export const api = {
   auditUnseen: () => fetch("/api/audit/unseen").then((r) => json<{ since: string; refusals: number }>(r)),
   auditSeen: () => post("/api/audit/seen").then((r) => json<{ since: string }>(r)),
   auditExportUrl: (query: string) => `/api/audit/export?${query}`,
+  draftsLatest: () => fetch("/api/drafts/latest").then((r) => json<DraftsLatest>(r)),
+  draftRun: (id: string) => fetch(`/api/drafts/runs/${encodeURIComponent(id)}`).then((r) => json<DraftRun>(r)),
+  runDraftsNow: () => post("/api/drafts/run").then((r) => json<{ started: boolean }>(r)),
+  draftFeedback: (itemId: number, text: string) => post(`/api/drafts/items/${itemId}/feedback`, { text }).then((r) => json<StyleRule>(r)),
+  style: () => fetch("/api/style").then((r) => json<StyleMemory>(r)),
+  addRule: (text: string) => post("/api/style/rules", { text }).then((r) => json<StyleRule>(r)),
+  updateRule: (id: number, text: string) =>
+    fetch(`/api/style/rules/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) }).then((r) =>
+      json<StyleRule>(r),
+    ),
+  deleteRule: (id: number) => fetch(`/api/style/rules/${id}`, { method: "DELETE" }).then(ok),
+  deleteExample: (id: number) => fetch(`/api/style/examples/${id}`, { method: "DELETE" }).then(ok),
+  acceptProposal: (id: number, text?: string) => post(`/api/style/proposals/${id}/accept`, text === undefined ? {} : { text }).then((r) => json<StyleRule>(r)),
+  rejectProposal: (id: number) => post(`/api/style/proposals/${id}/reject`).then(ok),
 };
 
 export type StreamEvent =

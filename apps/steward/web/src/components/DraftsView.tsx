@@ -1,0 +1,244 @@
+import { useCallback, useEffect, useState } from "react";
+import { api } from "../api.js";
+import { AlertIcon, MailIcon } from "../icons.js";
+import { link } from "../links.js";
+import type { DraftItem, DraftRun, DraftsLatest } from "../types.js";
+
+/** What a failed run's summary says, by its error code. */
+export const RUN_FAILURES: Record<NonNullable<DraftRun["error"]>, string> = {
+  mail_unreadable: "Mail could not be read, so no drafts were written.",
+  model_auth: "steward isn't signed in to the model. Drafts written before it stopped are listed below.",
+  failed: "The run stopped before it finished. Drafts written before it stopped are listed below.",
+};
+
+/** The sender's name without the address, for a compact entry. */
+export function senderName(from: string): string {
+  const name = /^\s*"?([^"<]+?)"?\s*</.exec(from)?.[1]?.trim();
+  return name || from.trim() || "Unknown sender";
+}
+
+export function runTime(ms: number): string {
+  return new Date(ms).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
+/** A draft entry: sender, subject, a link that opens the draft in Gmail, and a feedback box. */
+export function DraftEntry({
+  item,
+  onFeedback,
+}: {
+  item: DraftItem;
+  onFeedback?: (text: string) => Promise<void>;
+}) {
+  const [text, setText] = useState("");
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const submit = async () => {
+    if (!onFeedback || !text.trim()) return;
+    setState("saving");
+    try {
+      await onFeedback(text.trim());
+      setText("");
+      setState("saved");
+    } catch {
+      setState("failed");
+    }
+  };
+  return (
+    <li className="draft">
+      <div className="draft-head">
+        <strong>{senderName(item.sender)}</strong>
+        {item.outcome === "replaced" && <span className="draft-tag">updated</span>}
+      </div>
+      <div className="draft-subject">{item.subject || "(no subject)"}</div>
+      {item.reason && <p className="draft-reason">{item.reason}</p>}
+      {item.link && (
+        <a className="button secondary" href={item.link} target="_blank" rel="noreferrer">
+          Open draft in Gmail
+        </a>
+      )}
+      <form
+        className="feedback"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <label htmlFor={`fb-${item.id}`} className="visually-hidden">
+          Feedback on this draft
+        </label>
+        <input
+          id={`fb-${item.id}`}
+          value={text}
+          maxLength={300}
+          placeholder="Feedback, e.g. too formal, drop the greeting"
+          onChange={(e) => {
+            setText(e.target.value);
+            if (state !== "saving") setState("idle");
+          }}
+        />
+        <button type="submit" className="secondary" disabled={!text.trim() || state === "saving"}>
+          Save
+        </button>
+      </form>
+      {state === "saved" && (
+        <p className="muted" role="status">
+          Saved as a style rule.
+        </p>
+      )}
+      {state === "failed" && (
+        <p className="notice" role="alert">
+          The feedback wasn't saved. Try again.
+        </p>
+      )}
+    </li>
+  );
+}
+
+/** One run's summary: drafts with feedback boxes, then skipped threads with reasons. */
+export function DraftSummary({
+  run,
+  onFeedback,
+}: {
+  run: DraftRun;
+  onFeedback?: (itemId: number, text: string) => Promise<void>;
+}) {
+  const drafts = run.items.filter((i) => i.outcome !== "skipped");
+  const skipped = run.items.filter((i) => i.outcome === "skipped");
+  return (
+    <div className="brief drafts">
+      <div className="brief-head">
+        <h2>Reply drafts</h2>
+        <p className="brief-generated">
+          {run.trigger === "manual" ? "Run by you" : "Scheduled run"}, {runTime(run.startedAt)}
+        </p>
+      </div>
+      {run.status === "failed" && run.error && (
+        <div className="notice" role="alert">
+          <AlertIcon /> {RUN_FAILURES[run.error]}
+        </div>
+      )}
+      <section className="brief-section">
+        <h3>
+          <span className="brief-section-icon">
+            <MailIcon />
+          </span>
+          Drafts in Gmail
+          <span className="brief-count">{drafts.length}</span>
+        </h3>
+        {drafts.length === 0 ? (
+          <p className="brief-empty">No drafts in this run.</p>
+        ) : (
+          <ul className="draft-list">
+            {drafts.map((d) => (
+              <DraftEntry key={d.id} item={d} {...(onFeedback ? { onFeedback: (t: string) => onFeedback(d.id, t) } : {})} />
+            ))}
+          </ul>
+        )}
+      </section>
+      {skipped.length > 0 && (
+        <section className="brief-section">
+          <h3>
+            Skipped
+            <span className="brief-count">{skipped.length}</span>
+          </h3>
+          <ul className="skip-list">
+            {skipped.map((s) => (
+              <li key={s.id}>
+                <div>
+                  <strong>{senderName(s.sender)}</strong> · {s.subject || "(no subject)"}
+                </div>
+                <div className="muted">{s.reason}</div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <p className="muted">
+        steward never sends. Review each draft in Gmail and send it yourself. Feedback becomes a rule in{" "}
+        <a href="/style" onClick={link}>
+          Writing style
+        </a>
+        .
+      </p>
+    </div>
+  );
+}
+
+/** The drafts page: the latest run (or the one in `runId`), with "Run now". */
+export function DraftsPage({ runId }: { runId?: string | undefined }) {
+  const [latest, setLatest] = useState<DraftsLatest | null>(null);
+  const [run, setRun] = useState<DraftRun | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const l = await api.draftsLatest();
+      setLatest(l);
+      setRun(runId ? await api.draftRun(runId) : l.run);
+      setErr(null);
+      return l;
+    } catch {
+      setErr("The drafts could not be loaded.");
+      return null;
+    }
+  }, [runId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // While a run is in progress, check every few seconds until its summary is stored.
+  useEffect(() => {
+    if (!latest?.running) return;
+    const timer = setTimeout(() => void load(), 4000);
+    return () => clearTimeout(timer);
+  }, [latest, load]);
+
+  const runNow = async () => {
+    setStarting(true);
+    try {
+      await api.runDraftsNow();
+    } catch (e) {
+      setErr(e instanceof Error && e.message === "a run is in progress" ? "A run is already in progress." : "The run could not start.");
+    } finally {
+      setStarting(false);
+      await load();
+    }
+  };
+
+  return (
+    <div className="page">
+      <DraftsToolbar latest={latest} starting={starting} onRunNow={() => void runNow()} />
+      {err && (
+        <p className="notice" role="alert">
+          {err}
+        </p>
+      )}
+      {latest === null && !err ? (
+        <p className="muted">Loading…</p>
+      ) : run ? (
+        <DraftSummary run={run} onFeedback={async (id, text) => void (await api.draftFeedback(id, text))} />
+      ) : latest ? (
+        <p className="muted">No drafting runs yet.</p>
+      ) : null}
+    </div>
+  );
+}
+
+export function DraftsToolbar({ latest, starting, onRunNow }: { latest: DraftsLatest | null; starting: boolean; onRunNow: () => void }) {
+  if (!latest) return null;
+  if (!latest.enabled) return <p className="muted">Reply drafting is off.</p>;
+  return (
+    <div className="row drafts-toolbar">
+      {latest.running ? (
+        <p className="muted" role="status">
+          A run is in progress…
+        </p>
+      ) : (
+        <button type="button" onClick={onRunNow} disabled={starting}>
+          Run now
+        </button>
+      )}
+    </div>
+  );
+}
