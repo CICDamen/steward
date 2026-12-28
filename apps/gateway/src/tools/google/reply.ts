@@ -30,14 +30,15 @@ export function sentMessages(thread: RawThread): RawMessageMeta[] {
 
 const intersects = (a: string[], b: string[]) => a.some((x) => b.includes(x));
 
-/** Whether text @-tags me: "@" or "+" followed by my name or first name, or my address. */
+/**
+ * Whether text @-tags me: "@" or "+" directly before my name, first name or address, as Gmail writes
+ * a mention. A bare address doesn't count: calendar mails and signatures name it without asking anything.
+ */
 export function tagsMe(text: string, name: string | undefined, me: string[]): boolean {
-  const lower = text.toLowerCase();
-  if (me.some((a) => lower.includes(a))) return true;
   const names = name ? [name.trim(), name.trim().split(/\s+/)[0]!] : [];
-  return names.some((n) => {
+  return [...names, ...me].some((n) => {
     const escaped = n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return n.length > 0 && new RegExp(`[@+]${escaped}(?![\\p{L}\\p{N}])`, "iu").test(text);
+    return n.length > 0 && new RegExp(`(?<![\\p{L}\\p{N}._%-])[@+]${escaped}(?![\\p{L}\\p{N}])`, "iu").test(text);
   });
 }
 

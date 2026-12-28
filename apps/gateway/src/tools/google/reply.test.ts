@@ -135,7 +135,10 @@ describe("gmail_reply_candidates", () => {
     ["@Casper, can you check?", true],
     ["+Casper Damen please review", true],
     ["@casperx is someone else", false],
-    ["Mail casper@home.example", true],
+    ["+casper@home.example can you check?", true],
+    ["Mail casper@home.example", false],
+    ["Invitation from Google Calendar\nYou are receiving this email because you are an attendee: casper@work.example", false],
+    ["Organizer: x@casper.example", false],
     ["Casper, can you check?", false],
   ])("detects an @-tag in %j: %s", (text, expected) => {
     expect(tagsMe(text, "Casper Damen", [ME, "casper@home.example"])).toBe(expected);
