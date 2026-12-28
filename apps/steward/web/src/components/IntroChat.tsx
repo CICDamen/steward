@@ -77,7 +77,7 @@ export function IntroChat() {
   return (
     <div className="intro">
       {home ? <IntroView home={home} onPrompt={(t) => void start(t)} onBrief={(id) => navigate(`/t/${id}`)} /> : <div className="messages" />}
-      <Composer onSend={(t) => void start(t)} placeholder="Ask steward anything…" disabled={busy} />
+      <Composer onSend={(t) => void start(t)} placeholder="Ask steward anything…" disabled={busy} focusOnMount />
     </div>
   );
 }

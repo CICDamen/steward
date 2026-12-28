@@ -18,6 +18,17 @@ of them the same way.
 It can't send, delete or pay. The only thing it writes into my accounts is Gmail reply drafts, and only while
 drafting is on.
 
+## On my phone and my Mac
+
+steward is an installable web app, reachable only over my tailnet, so Tailscale has to be running on the device.
+
+- **iPhone:** open it in Safari, then Share › Add to Home Screen.
+- **Mac:** open it in Safari (macOS 14 or later), then File › Add to Dock. Chrome works too: the install icon in the
+  address bar. It opens in its own window. When the window is 900px or wider, a sidebar holds the sections and recent
+  conversations.
+- **Keyboard:** press `?` for the shortcut list. `n` starts a new chat, `/` jumps to the message box, and `g` then a
+  letter opens a section (`g a` for Activity, `g s` for Settings).
+
 ## Capabilities
 
 ### What the agent can use

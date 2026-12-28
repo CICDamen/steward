@@ -1,27 +1,46 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { api } from "../api.js";
 import { ActivityIcon, BriefIcon, CloseIcon, ConflictIcon, MailIcon, PlusIcon, SettingsIcon, WrenchIcon } from "../icons.js";
 import { navigate } from "../links.js";
+import { refreshThreads, useThreads } from "../threads-store.js";
 import type { Thread } from "../types.js";
 
 const SLIDE_MS = 240;
 
 export const threadTitle = (t: Thread) => t.title || (t.kind === "brief" ? "Morning brief" : "New chat");
 
-/** Drawer contents; separate from the dialog so it renders without DOM APIs in tests. */
+/** Keys shown as keycaps, for the sidebar's shortcut entry. */
+export function KeyHint({ keys }: { keys: string[] }) {
+  return (
+    <span className="key-hint" aria-hidden="true">
+      {keys.map((k) => (
+        <kbd key={k}>{k.toUpperCase()}</kbd>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * Navigation and recent conversations: the drawer's contents on narrow screens, the sidebar in
+ * wide windows. Separate from the dialog so it renders without DOM APIs in tests.
+ */
 export function MenuPanel({
   threads,
   path,
   go,
   onClose,
   unseen = 0,
+  variant = "drawer",
+  onHelp,
 }: {
   threads: Thread[] | null;
   path: string;
   go: (href: string) => void;
-  onClose: () => void;
+  onClose?: () => void;
   unseen?: number;
+  variant?: "drawer" | "sidebar";
+  onHelp?: () => void;
 }) {
+  const sidebar = variant === "sidebar";
   const item = (href: string, icon: ReactNode, label: string, extra?: { current?: boolean; badge?: ReactNode; aria?: string | undefined }) => (
     <a
       className="drawer-item"
@@ -39,9 +58,11 @@ export function MenuPanel({
     <div className="drawer-inner">
       <div className="drawer-head">
         <strong>steward</strong>
-        <button type="button" className="icon-btn" aria-label="Close menu" onClick={onClose}>
-          <CloseIcon />
-        </button>
+        {!sidebar && (
+          <button type="button" className="icon-btn" aria-label="Close menu" onClick={onClose}>
+            <CloseIcon />
+          </button>
+        )}
       </div>
       <nav className="drawer-nav" aria-label="Main">
         {item("/", <PlusIcon />, "New chat")}
@@ -77,6 +98,12 @@ export function MenuPanel({
           ))}
         </ul>
       )}
+      {sidebar && (
+        <button type="button" className="drawer-item shortcuts-entry" onClick={onHelp}>
+          Keyboard shortcuts
+          <KeyHint keys={["?"]} />
+        </button>
+      )}
     </div>
   );
 }
@@ -99,15 +126,14 @@ export function Menu({
   returnFocus: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [threads, setThreads] = useState<Thread[] | null>(null);
+  const threads = useThreads();
   const [shown, setShown] = useState(false);
 
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
     if (open && !d.open) {
-      setThreads(null);
-      void api.threads().then((r) => setThreads(r.threads)).catch(() => setThreads([]));
+      void refreshThreads();
       d.showModal();
       requestAnimationFrame(() => setShown(true));
     } else if (!open && d.open) {

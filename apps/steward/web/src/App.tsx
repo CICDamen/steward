@@ -5,17 +5,25 @@ import { DraftsPage } from "./components/DraftsView.js";
 import { StylePage } from "./components/StyleMemory.js";
 import { Activity } from "./components/activity/Activity.js";
 import { IntroChat } from "./components/IntroChat.js";
-import { Menu } from "./components/Menu.js";
+import { Menu, MenuPanel } from "./components/Menu.js";
 import { Settings } from "./components/Settings.js";
+import { ShortcutHelp } from "./components/ShortcutHelp.js";
 import { ThreadView } from "./components/ThreadView.js";
 import { MenuIcon, PlusIcon, SettingsIcon } from "./icons.js";
 import { link, navigate } from "./links.js";
+import { SHORTCUT_HELP_EVENT, type ShortcutAction, focusComposer, initialShortcutState, isTypingTarget, nextShortcut, openShortcutHelp } from "./shortcuts.js";
+import { refreshThreads, useThreads } from "./threads-store.js";
+import { useDocumentTitle } from "./title.js";
 import type { ConflictPair } from "./types.js";
 
 function usePath(): { path: string; search: string } {
   const [loc, setLoc] = useState({ path: location.pathname, search: location.search });
   useEffect(() => {
-    const on = () => setLoc({ path: location.pathname, search: location.search });
+    // Every navigation refreshes the recent conversations, which covers a chat just started.
+    const on = () => {
+      setLoc({ path: location.pathname, search: location.search });
+      void refreshThreads();
+    };
     addEventListener("popstate", on);
     // The service worker asks an open window to navigate when a notification is tapped.
     const onMsg = (e: MessageEvent<{ type?: string; url?: string }>) => {
@@ -43,6 +51,75 @@ function useUnseenRefusals(path: string): number {
     }
   }, [inActivity, path]);
   return n;
+}
+
+/** Refreshes the recent conversations on start and whenever the window comes back into view. */
+function useThreadsRefresh() {
+  useEffect(() => {
+    void refreshThreads();
+    const onVisible = () => document.visibilityState === "visible" && void refreshThreads();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+}
+
+/** Title label for a section path; conversations set their own. */
+export function sectionLabel(path: string): string | null {
+  if (path.startsWith("/drafts")) return "Reply drafts";
+  if (path === "/brief/today") return "Today's brief";
+  if (path === "/style") return "Writing style";
+  if (path === "/conflicts") return "Conflicts";
+  if (path === "/activity" || path.startsWith("/activity/")) return "Activity";
+  if (path === "/settings") return "Settings";
+  return null;
+}
+
+/** Runs a shortcut action. */
+function runShortcut(action: ShortcutAction) {
+  if (action === "help") openShortcutHelp();
+  else if (action === "focus-composer") focusComposer();
+  else if (action === "new-chat") {
+    if (location.pathname !== "/") navigate("/");
+    requestAnimationFrame(() => focusComposer());
+  } else navigate(action.slice("go:".length));
+}
+
+/** One keydown listener feeding the shortcut reducer. */
+function useShortcuts() {
+  useEffect(() => {
+    let state = initialShortcutState;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.isComposing) return;
+      const inField = isTypingTarget(document.activeElement, !!document.querySelector("dialog[open]"));
+      const r = nextShortcut(state, { key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, alt: e.altKey, inField, now: Date.now() });
+      state = r.state;
+      if (!r.action) return;
+      e.preventDefault();
+      runShortcut(r.action);
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, []);
+}
+
+/** The shortcut list's open state; anything can open it with `openShortcutHelp()`. */
+function useShortcutHelp(): [boolean, () => void] {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const on = () => setOpen(true);
+    addEventListener(SHORTCUT_HELP_EVENT, on);
+    return () => removeEventListener(SHORTCUT_HELP_EVENT, on);
+  }, []);
+  return [open, useCallback(() => setOpen(false), [])];
+}
+
+/** Persistent navigation for wide windows; CSS hides it on narrow ones, where the drawer takes over. */
+export function Sidebar({ threads, path, unseen }: { threads: ReturnType<typeof useThreads>; path: string; unseen: number }) {
+  return (
+    <aside className="sidebar" aria-label="Sidebar">
+      <MenuPanel variant="sidebar" threads={threads} path={path} go={(href) => navigate(href)} unseen={unseen} onHelp={openShortcutHelp} />
+    </aside>
+  );
 }
 
 /** Opens today's brief, checking again every few seconds while it is being written. */
@@ -143,10 +220,19 @@ export function App() {
   const menuButton = useRef<HTMLButtonElement>(null);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const focusMenuButton = useCallback(() => menuButton.current?.focus(), []);
+  const threads = useThreads();
+  const [helpOpen, closeHelp] = useShortcutHelp();
+  useThreadsRefresh();
+  useShortcuts();
+  // A conversation titles the window itself once it has loaded.
+  useDocumentTitle(sectionLabel(path), !thread);
   return (
-    <div className="app">
-      <Header menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} menuButton={menuButton} unseen={unseen} />
+    <AppShell
+      header={<Header menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} menuButton={menuButton} unseen={unseen} />}
+      sidebar={<Sidebar threads={threads} path={path} unseen={unseen} />}
+    >
       <Menu open={menuOpen} path={path} unseen={unseen} onClose={closeMenu} returnFocus={focusMenuButton} />
+      <ShortcutHelp open={helpOpen} onClose={closeHelp} />
       <main>
         {thread ? (
           <ThreadView key={thread} id={thread} />
@@ -166,6 +252,20 @@ export function App() {
           <IntroChat />
         )}
       </main>
+    </AppShell>
+  );
+}
+
+/**
+ * Both layouts at once: the top bar for narrow screens, the sidebar for wide windows. CSS picks
+ * one, so the routed view keeps its place in the tree and a resize never remounts it.
+ */
+export function AppShell({ header, sidebar, children }: { header: React.ReactNode; sidebar: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="app">
+      {header}
+      {sidebar}
+      {children}
     </div>
   );
 }
