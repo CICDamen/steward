@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseConfig } from "@steward/config";
-import { audit } from "./db.js";
+import { audit, openDb } from "./db.js";
 import { ToolRegistry } from "./registry.js";
 import { buildTools } from "./tools/index.js";
 import { TEST_TOKEN, type TestGateway, startTestGateway } from "./test-helpers.js";
@@ -104,7 +104,7 @@ describe("audit access for the agent", () => {
   it("is not exposed as an MCP tool", () => {
     const config = parseConfig({ gateway: { url: "http://gateway:8080", proxyUrl: "http://gateway:3128" } });
     const secrets = { googleClientId: "id", googleClientSecret: "secret", googleRefreshToken: "token" };
-    const tools = new ToolRegistry(buildTools(config, secrets)).mcpToolList();
+    const tools = new ToolRegistry(buildTools(config, secrets, openDb(":memory:"))).mcpToolList();
     expect(tools.length).toBeGreaterThan(0);
     for (const t of tools) expect(`${t.name} ${t.description}`).not.toMatch(/audit/i);
     expect(tools.map((t) => t.name).sort()).toEqual(["calendar_events", "chat_recent_mentions", "gmail_recent_important"]);

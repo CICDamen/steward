@@ -1,6 +1,6 @@
 import { GOOGLE_SCOPES } from "../tools/google/adapters.js";
 
-/** Scopes the helper requests: the read-only Workspace scopes plus OpenID to learn the account id. */
+/** Scopes the helper requests: the Workspace scopes plus OpenID to learn the account id. */
 export const REQUESTED_SCOPES = ["openid", ...GOOGLE_SCOPES] as const;
 
 const ALLOWED = new Set<string>([
@@ -12,7 +12,7 @@ const ALLOWED = new Set<string>([
   "profile",
 ]);
 
-/** Granted scopes that are not on the read-only allowlist (should be empty). */
+/** Granted scopes that are not on the allowlist (should be empty). */
 export function unexpectedScopes(granted: string): string[] {
   return granted.split(/\s+/).filter((s) => s && !ALLOWED.has(s));
 }

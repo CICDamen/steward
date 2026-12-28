@@ -32,6 +32,9 @@ export const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/calendar.events.readonly",
   "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
   "https://www.googleapis.com/auth/gmail.readonly",
+  // Creates and updates reply drafts. It can also send, so every Gmail request goes through the
+  // mail guard (gmail-transport.ts), which never allows a send.
+  "https://www.googleapis.com/auth/gmail.compose",
   "https://www.googleapis.com/auth/chat.spaces.readonly",
   "https://www.googleapis.com/auth/chat.messages.readonly",
   "https://www.googleapis.com/auth/chat.users.readstate.readonly",
@@ -70,8 +73,8 @@ export function calendarApi(auth: OAuth2Client): CalendarApi {
 
 export const GMAIL_METADATA_HEADERS = ["From", "Subject", "Date"];
 
-export function gmailApi(auth: OAuth2Client | gmail_v1.Gmail): GmailApi {
-  const gmail = auth instanceof OAuth2Client ? new gmail_v1.Gmail({ auth }) : auth;
+/** Gmail reads over a client from `gmailClient` (gmail-transport.ts), which routes every request through the mail guard. */
+export function gmailApi(gmail: gmail_v1.Gmail): GmailApi {
   return {
     async searchIds(q, max) {
       const res = await gmail.users.messages.list({ userId: "me", q, maxResults: max });

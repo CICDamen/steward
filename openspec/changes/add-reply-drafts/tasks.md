@@ -22,17 +22,17 @@
 
 ## 2. Guarded Gmail transport
 
-- [ ] 2.1 Spike: check whether the `@googleapis/gmail` client can take a custom fetch or transport, so that every Gmail request passes through it and the OAuth token refresh does not. Record the result and the chosen approach (injected transport, or a thin REST client) in design.md D4. Verify with a test that captures the final method and URL of a `messages.list` call through the custom transport.
-- [ ] 2.2 Implement the guarded transport. It calls `gateGmailRequest` with the final method and URL, throws a `mail_guard_denied` error before any network I/O on deny or when the request carries a method-override header (`X-HTTP-Method-Override`, `X-HTTP-Method`, `X-Method-Override`), since the gate sees only the method and URL, and gets the steward draft ID set from the `reply_drafts` table. Move the existing Gmail reads onto it. Verify:
+- [x] 2.1 Spike: check whether the `@googleapis/gmail` client can take a custom fetch or transport, so that every Gmail request passes through it and the OAuth token refresh does not. Record the result and the chosen approach (injected transport, or a thin REST client) in design.md D4. Verify with a test that captures the final method and URL of a `messages.list` call through the custom transport.
+- [x] 2.2 Implement the guarded transport. It calls `gateGmailRequest` with the final method and URL, throws a `mail_guard_denied` error before any network I/O on deny or when the request carries a method-override header (`X-HTTP-Method-Override`, `X-HTTP-Method`, `X-Method-Override`), since the gate sees only the method and URL, and gets the steward draft ID set from the `reply_drafts` table. Move the existing Gmail reads onto it. Verify:
   - a test where a forced `drafts/send` request makes no network call and writes an audit record with reason `mail_guard_denied`
   - a test where an allowed `POST drafts` carrying `X-HTTP-Method-Override` is refused with no network call
   - `gmail_recent_important` tests still pass
-- [ ] 2.3 Add the CI guard test from D4. It fails when a Gmail client is constructed or `gmail.googleapis.com` appears outside the transport module, and when `messages.send` or `drafts.send` appears in gateway source. Verify it fails on a deliberately added `messages.send` call and passes without it.
-- [ ] 2.4 Add `gmail.compose` to `GOOGLE_SCOPES`, and allow it in `unexpectedScopes`, while still refusing `gmail.send`, `gmail.modify` and every other write scope. Verify that `scopes.test.ts` covers the compose-allowed and send-refused cases.
+- [x] 2.3 Add the CI guard test from D4. It fails when a Gmail client is constructed or `gmail.googleapis.com` appears outside the transport module, and when `messages.send` or `drafts.send` appears in gateway source. Verify it fails on a deliberately added `messages.send` call and passes without it.
+- [x] 2.4 Add `gmail.compose` to `GOOGLE_SCOPES`, and allow it in `unexpectedScopes`, while still refusing `gmail.send`, `gmail.modify` and every other write scope. Verify that `scopes.test.ts` covers the compose-allowed and send-refused cases.
 
 ## 3. Gateway mail tools
 
-- [ ] 3.1 Add the `reply_drafts` migration: thread ID, answered message ID, draft ID, content hash, created time and resolved flag, with no content columns. Verify with a migration test and a schema check that the table has no body or address columns.
+- [x] 3.1 Add the `reply_drafts` migration: thread ID, answered message ID, draft ID, content hash, created time and resolved flag, with no content columns. Verify with a migration test and a schema check that the table has no body or address columns.
 - [ ] 3.2 Implement the reply candidates tool: a window search, To/Cc membership against my configured addresses, a check that the newest message isn't from me, and @-tag detection. It returns no bodies and is marked untrusted. Verify with fixture tests for the Cc, last-message-mine, not-addressed-to-me and @-tag scenarios.
 - [ ] 3.3 Implement the thread read tool: plain text, newest last, quote stripping, truncation, no attachments, and the maximum-age check. Verify with fixture tests for a normal read, an out-of-window thread (no body request made), and no label or read-state change.
 - [ ] 3.4 Implement `gmail_draft_reply` per design D5 and D6:

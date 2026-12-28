@@ -76,6 +76,16 @@ const MIGRATIONS: readonly Migration[] = [
       prev = hash;
     }
   },
+  `
+  CREATE TABLE reply_drafts (
+    thread_id           TEXT    PRIMARY KEY,
+    answered_message_id TEXT    NOT NULL,   -- the Gmail message the latest steward draft answered
+    draft_id            TEXT    NOT NULL,
+    content_hash        TEXT    NOT NULL,   -- sha256 of the normalised body steward wrote
+    created_at          TEXT    NOT NULL,
+    resolved            INTEGER NOT NULL DEFAULT 0  -- 1 once a reply I sent was checked for learning
+  );
+  `,
 ];
 
 /** The previous hash of the first chain entry. */

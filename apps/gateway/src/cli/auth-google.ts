@@ -58,14 +58,14 @@ if (!tokens.refresh_token) {
 const granted = tokens.scope ?? "";
 const extra = unexpectedScopes(granted);
 if (extra.length > 0) {
-  console.error(`Refusing: Google granted scopes beyond read-only: ${extra.join(", ")}`);
+  console.error(`Refusing: Google granted scopes steward does not request: ${extra.join(", ")}`);
   process.exit(1);
 }
 writeFileSync(outFile, tokens.refresh_token, { mode: 0o600 });
 
 const missing = missingScopes(granted);
 const sub = subjectOf(tokens.id_token);
-console.log(`Refresh token written to ${outFile} (mode 0600). Granted scopes are read-only.`);
+console.log(`Refresh token written to ${outFile} (mode 0600). Granted scopes: read-only, plus Gmail compose for drafts.`);
 if (missing.length > 0) {
   console.log(`\nNot granted (admin policy?): ${missing.join(", ")}`);
   if (missing.some((s) => s.includes("/chat."))) console.log("If Chat is blocked, set google.chat.enabled: false in steward.yaml.");

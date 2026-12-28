@@ -16,11 +16,19 @@ describe("gateway database", () => {
     const db = openDb(":memory:");
     migrate(db);
     migrate(db);
-    expect(db.prepare("SELECT count(*) AS n FROM schema_migrations").get()).toEqual({ n: 2 });
+    expect(db.prepare("SELECT count(*) AS n FROM schema_migrations").get()).toEqual({ n: 3 });
     const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(
       (r) => r.name,
     );
-    expect(tables).toEqual(expect.arrayContaining(["audit_log", "sessions", "approvals", "push_subscriptions", "audit_chain"]));
+    expect(tables).toEqual(
+      expect.arrayContaining(["audit_log", "sessions", "approvals", "push_subscriptions", "audit_chain", "reply_drafts"]),
+    );
+  });
+
+  it("keeps no mail content in reply_drafts: ids, a hash and bookkeeping only", () => {
+    const db = openDb(":memory:");
+    const columns = (db.prepare("PRAGMA table_info(reply_drafts)").all() as { name: string }[]).map((c) => c.name);
+    expect(columns).toEqual(["thread_id", "answered_message_id", "draft_id", "content_hash", "created_at", "resolved"]);
   });
 
   it("backfills the chain for records written before it existed", () => {
