@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import { ConflictList } from "./components/ConflictList.js";
+import { Activity } from "./components/activity/Activity.js";
 import { IntroChat } from "./components/IntroChat.js";
 import { Menu } from "./components/Menu.js";
 import { Settings } from "./components/Settings.js";
 import { ThreadView } from "./components/ThreadView.js";
 import { MenuIcon, PlusIcon, SettingsIcon } from "./icons.js";
-import { link, navigate } from "./nav.js";
+import { link, navigate } from "./links.js";
 import type { ConflictPair } from "./types.js";
 
-function usePath(): string {
-  const [path, setPath] = useState(location.pathname);
+function usePath(): { path: string; search: string } {
+  const [loc, setLoc] = useState({ path: location.pathname, search: location.search });
   useEffect(() => {
-    const on = () => setPath(location.pathname);
+    const on = () => setLoc({ path: location.pathname, search: location.search });
     addEventListener("popstate", on);
     // The service worker asks an open window to navigate when a notification is tapped.
     const onMsg = (e: MessageEvent<{ type?: string; url?: string }>) => {
@@ -24,16 +25,45 @@ function usePath(): string {
       navigator.serviceWorker?.removeEventListener("message", onMsg);
     };
   }, []);
-  return path;
+  return loc;
 }
 
+/** Refusals since Activity was last opened; opening Activity marks them seen. */
+function useUnseenRefusals(path: string): number {
+  const [n, setN] = useState(0);
+  const inActivity = path.startsWith("/activity");
+  useEffect(() => {
+    if (inActivity) {
+      setN(0);
+      void api.auditSeen().catch(() => {});
+    } else {
+      void api.auditUnseen().then((r) => setN(r.refusals)).catch(() => {});
+    }
+  }, [inActivity, path]);
+  return n;
+}
+
+/** Opens today's brief, checking again every few seconds while it is being written. */
 function TodayBrief() {
   const [state, setState] = useState<string>("Loading…");
   useEffect(() => {
-    api
-      .briefToday()
-      .then((b) => (b.threadId ? navigate(`/t/${b.threadId}`, true) : setState("Today's brief isn't ready yet.")))
-      .catch((e: Error) => setState(e.message));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let live = true;
+    const check = () =>
+      api
+        .briefToday()
+        .then((b) => {
+          if (!live) return;
+          if (b.threadId) return navigate(`/t/${b.threadId}`, true);
+          setState("Today's brief isn't ready yet. It opens here when it is.");
+          timer = setTimeout(check, 5000);
+        })
+        .catch((e: Error) => live && setState(e.message));
+    void check();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
   }, []);
   return <p className="page muted">{state}</p>;
 }
@@ -55,12 +85,31 @@ function Conflicts() {
   );
 }
 
-/** Top bar: menu button, brand, settings and new chat. */
-export function Header({ menuOpen, onMenu, menuButton }: { menuOpen: boolean; onMenu: () => void; menuButton?: React.Ref<HTMLButtonElement> }) {
+/** Top bar: menu button (dotted while refusals are unseen), brand, settings and new chat. */
+export function Header({
+  menuOpen,
+  onMenu,
+  menuButton,
+  unseen = 0,
+}: {
+  menuOpen: boolean;
+  onMenu: () => void;
+  menuButton?: React.Ref<HTMLButtonElement>;
+  unseen?: number;
+}) {
   return (
     <header className="topbar">
-      <button ref={menuButton} type="button" className="icon-btn" aria-label="Menu" aria-haspopup="dialog" aria-expanded={menuOpen} onClick={onMenu}>
+      <button
+        ref={menuButton}
+        type="button"
+        className="icon-btn"
+        aria-label={unseen > 0 ? `Menu, ${unseen} new refusal${unseen === 1 ? "" : "s"} in Activity` : "Menu"}
+        aria-haspopup="dialog"
+        aria-expanded={menuOpen}
+        onClick={onMenu}
+      >
         <MenuIcon />
+        {unseen > 0 && <span className="dot" aria-hidden="true" />}
       </button>
       <a href="/" onClick={link} className="brand">
         steward
@@ -78,7 +127,8 @@ export function Header({ menuOpen, onMenu, menuButton }: { menuOpen: boolean; on
 }
 
 export function App() {
-  const path = usePath();
+  const { path, search } = usePath();
+  const unseen = useUnseenRefusals(path);
   const thread = /^\/t\/([\w-]+)$/.exec(path)?.[1];
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -86,8 +136,8 @@ export function App() {
   const focusMenuButton = useCallback(() => menuButton.current?.focus(), []);
   return (
     <div className="app">
-      <Header menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} menuButton={menuButton} />
-      <Menu open={menuOpen} path={path} onClose={closeMenu} returnFocus={focusMenuButton} />
+      <Header menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} menuButton={menuButton} unseen={unseen} />
+      <Menu open={menuOpen} path={path} unseen={unseen} onClose={closeMenu} returnFocus={focusMenuButton} />
       <main>
         {thread ? (
           <ThreadView key={thread} id={thread} />
@@ -95,6 +145,8 @@ export function App() {
           <TodayBrief />
         ) : path === "/conflicts" ? (
           <Conflicts />
+        ) : path === "/activity" || path.startsWith("/activity/") ? (
+          <Activity path={path} search={search} />
         ) : path === "/settings" ? (
           <Settings />
         ) : (

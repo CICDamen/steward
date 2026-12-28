@@ -16,6 +16,11 @@ const MODE_VARS: Record<AuthMode, { required: string[]; optional: string[]; set?
   },
 };
 
+/** Names of the settings a mode requires (never values). */
+export function credentialNames(mode: AuthMode): string[] {
+  return [...MODE_VARS[mode].required];
+}
+
 /** Names of required credential settings that are missing for this mode (never values). */
 export function missingCredentials(mode: AuthMode, env: NodeJS.ProcessEnv): string[] {
   return MODE_VARS[mode].required.filter((name) => !env[name]?.trim());

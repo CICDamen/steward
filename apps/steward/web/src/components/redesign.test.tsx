@@ -23,6 +23,13 @@ describe("Header", () => {
     expect(h).toMatch(/<a href="\/settings"[^>]*aria-label="Settings"/);
     expect(html(<Header menuOpen onMenu={noop} />)).toContain('aria-expanded="true"');
   });
+
+  it("dots the menu button while refusals are unseen", () => {
+    expect(html(<Header menuOpen={false} onMenu={noop} />)).not.toContain('class="dot"');
+    const h = html(<Header menuOpen={false} onMenu={noop} unseen={2} />);
+    expect(h).toContain('aria-label="Menu, 2 new refusals in Activity"');
+    expect(h).toContain('class="dot"');
+  });
 });
 
 describe("MenuPanel", () => {
@@ -33,7 +40,14 @@ describe("MenuPanel", () => {
 
   it("lists the destinations and recent conversations", () => {
     const t = text(html(<MenuPanel threads={threads} path="/t/t1" go={noop} onClose={noop} />));
-    for (const label of ["New chat", "Today's brief", "Conflicts", "Settings", "Am I free at 3?", "Morning brief"]) expect(t).toContain(label);
+    for (const label of ["New chat", "Today's brief", "Conflicts", "Activity", "Settings", "Am I free at 3?", "Morning brief"]) expect(t).toContain(label);
+  });
+
+  it("badges Activity with unseen refusals and marks it current on any Activity page", () => {
+    const h = html(<MenuPanel threads={[]} path="/activity/refusals" go={noop} onClose={noop} unseen={1} />);
+    expect(h).toMatch(/href="\/activity" aria-current="page" aria-label="Activity, 1 new refusal"/);
+    expect(h).toContain('<span class="drawer-badge" aria-hidden="true">1</span>');
+    expect(html(<MenuPanel threads={[]} path="/" go={noop} onClose={noop} />)).not.toContain("drawer-badge");
   });
 
   it("marks the current page and handles empty and loading lists", () => {
@@ -60,7 +74,7 @@ describe("Intro chat", () => {
   it("offers the four suggestions, with the brief disabled until it is ready", () => {
     const h = html(<IntroView home={home()} onPrompt={noop} onBrief={noop} />);
     for (const label of ["What&#x27;s next?", "Brief not ready yet", "Any conflicts today?", "Anything urgent in mail or chat?"]) expect(h).toContain(label);
-    expect(h).toMatch(/<button type="button" class="chip" disabled="">.*?Brief not ready yet<\/button>/);
+    expect(h).toMatch(/<button type="button" class="prompt-chip" disabled="">.*?Brief not ready yet<\/button>/);
     const ready = html(<IntroView home={home({ brief: { status: "ready", threadId: "b1" } })} onPrompt={noop} onBrief={noop} />);
     expect(ready).not.toContain("disabled");
     expect(ready).toContain("Today&#x27;s brief");

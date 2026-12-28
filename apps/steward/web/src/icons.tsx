@@ -93,6 +93,11 @@ export const BriefIcon = () => (
     <path d="M14.5 3.5V7.5H18.5M9 12h6M9 16h6" />
   </Svg>
 );
+export const ActivityIcon = () => (
+  <Svg>
+    <path d="M3 12h4l2.5-6 5 12 2.5-6h4" />
+  </Svg>
+);
 
 const TOOL_ICONS: Record<ToolIcon, () => ReactNode> = {
   calendar: CalendarIcon,

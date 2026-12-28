@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, existsSync, utimesSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { createAuditLog } from "./audit/log.js";
 import { openDb } from "./db.js";
 import { runRetention } from "./retention.js";
 import { createStore } from "./store.js";
@@ -50,5 +51,21 @@ describe("retention", () => {
     expect(store.messages(recent.id)).toHaveLength(1);
     expect(store.getThread(recent.id)!.sdkSessionId).toBe("sess-recent");
     expect([fOld, fLong, fRecent, fOrphan].map(existsSync)).toEqual([false, false, true, false]);
+  });
+
+  it("leaves the audit trail alone", () => {
+    const db = openDb(":memory:");
+    const store = createStore(db, () => NOW - 200 * DAY);
+    const audit = createAuditLog(db, () => NOW - 200 * DAY);
+    const t = store.createThread("chat");
+    store.addMessage(t.id, "user", "old");
+    const run = audit.openRun({ trigger: "chat", sessionId: t.id, threadId: t.id, model: "m" });
+    audit.toolUse(run, t.id, "calendar_events");
+    audit.closeRun(run, { outcome: "ok" });
+    audit.closeJob(audit.openJob("retention"), "ok");
+    runRetention(db, mkdtempSync(join(tmpdir(), "claude-cfg-")), 90, NOW);
+    expect(store.getThread(t.id)).toBeNull();
+    const count = (table: string) => (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
+    expect([count("agent_runs"), count("agent_events"), count("job_runs")]).toEqual([1, 1, 1]);
   });
 });

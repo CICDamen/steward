@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { FAKE_TOKEN, type FakeGateway, startFakeGateway } from "../test/fake-gateway.js";
 import type { QueryFn } from "./agent/runner.js";
 import { createServer } from "./app.js";
+import { createAuditLog } from "./audit/log.js";
 import { openDb } from "./db.js";
 import { createGatewayClient } from "./gateway.js";
 import { createStore } from "./store.js";
@@ -27,21 +28,24 @@ afterEach(async () => {
 async function setup(missing: string[] = [], uiDir?: string) {
   gw = await startFakeGateway({ calendar_events: () => ({ events: [e("a", "09:00", "10:00"), e("b", "09:30", "11:00")] }) });
   const db = openDb(":memory:");
+  const briefRuns: string[] = [];
   const app = createServer({
     db,
     store: createStore(db),
+    audit: createAuditLog(db),
     config,
     runtime,
     queryFn: (() => {
       throw new Error("model not used");
     }) as QueryFn,
     gateway: createGatewayClient({ url: gw.url, callerToken: FAKE_TOKEN }),
+    briefJob: async (date) => void briefRuns.push(date),
     now: () => NOW,
     log: () => {},
     readinessProblems: () => [...missing],
     uiDir,
   });
-  return { app, db, gw };
+  return { app, db, gw, briefRuns };
 }
 
 describe("steward server", () => {
@@ -73,6 +77,27 @@ describe("steward server", () => {
     expect(await (await app.request("/api/briefs/today")).json()).toEqual({ date: "2026-12-28", status: "pending", threadId: null });
   });
 
+  it("reruns today's brief only after it failed", async () => {
+    const { app, db, briefRuns } = await setup();
+    const store = createStore(db);
+    const retry = () => app.request("/api/briefs/today/retry", { method: "POST" });
+    expect((await retry()).status).toBe(409);
+
+    const note = store.createThread("brief", "Morning brief 2026-12-28");
+    store.addMessage(note.id, "error", "Morning brief could not be generated (07:04).");
+    db.prepare("INSERT INTO briefs (local_date, thread_id, status, created_at) VALUES ('2026-12-28', ?, 'failed', ?)").run(note.id, NOW);
+    const res = await retry();
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ date: "2026-12-28", status: "pending", threadId: null });
+    expect(briefRuns).toEqual(["2026-12-28"]);
+    expect(store.getThread(note.id)).toBeFalsy();
+    expect(await (await app.request("/api/briefs/today")).json()).toMatchObject({ status: "pending" });
+
+    db.prepare("INSERT INTO briefs (local_date, thread_id, status, created_at) VALUES ('2026-12-28', NULL, 'ready', ?)").run(NOW);
+    expect((await retry()).status).toBe(409);
+    expect(briefRuns).toHaveLength(1);
+  });
+
   it("relays the test push as a template id", async () => {
     const { app, gw } = await setup();
     expect((await app.request("/api/push/test", { method: "POST" })).status).toBe(200);
@@ -85,7 +110,10 @@ describe("steward server", () => {
     writeFileSync(join(ui, "sw.js"), "self.addEventListener('push', () => {});");
     const { app } = await setup([], ui);
     expect(await (await app.request("/brief/today")).text()).toContain("<title>steward</title>");
+    expect(await (await app.request("/activity/session/x")).text()).toContain("<title>steward</title>");
+    expect(await (await app.request("/activity/timeline?decision=deny")).text()).toContain("<title>steward</title>");
     expect((await app.request("/sw.js")).headers.get("cache-control")).toBe("no-cache");
     expect((await app.request("/api/nope")).status).toBe(404);
+    expect((await app.request("/api/audit/nope")).status).toBe(404);
   });
 });

@@ -1,3 +1,4 @@
+import type { AuditPage, AuditSummary, SessionTrace, Verification, WindowName } from "./audit.js";
 import type { HomeContext, Message, Thread } from "./types.js";
 
 async function json<T>(res: Response): Promise<T> {
@@ -17,12 +18,20 @@ export const api = {
   thread: (id: string) => fetch(`/api/threads/${id}`).then((r) => json<{ thread: Thread; messages: Message[] }>(r)),
   newThread: () => post("/api/threads").then((r) => json<{ thread: Thread }>(r)),
   briefToday: () => fetch("/api/briefs/today").then((r) => json<{ date: string; status: string; threadId: string | null }>(r)),
+  retryBrief: () => post("/api/briefs/today/retry").then((r) => json<{ date: string; status: string; threadId: string | null }>(r)),
   conflictsToday: () => fetch("/api/conflicts/today").then((r) => json<{ date: string; conflicts: import("./types.js").ConflictPair[] }>(r)),
   vapidKey: () => fetch("/api/push/vapid-public-key").then((r) => json<{ publicKey: string }>(r)),
   devices: () => fetch("/api/push/devices").then((r) => json<{ devices: import("./types.js").Device[] }>(r)),
   addDevice: (sub: PushSubscriptionJSON) => post("/api/push/devices", sub).then((r) => json<{ device: import("./types.js").Device }>(r)),
   removeDevice: (id: string) => fetch(`/api/push/devices/${id}`, { method: "DELETE" }),
   testPush: () => post("/api/push/test").then((r) => json<unknown>(r)),
+  auditEvents: (query: string) => fetch(`/api/audit/events?${query}`).then((r) => json<AuditPage>(r)),
+  auditSummary: (window: WindowName) => fetch(`/api/audit/summary?window=${window}`).then((r) => json<AuditSummary>(r)),
+  auditSession: (id: string) => fetch(`/api/audit/sessions/${encodeURIComponent(id)}`).then((r) => json<SessionTrace>(r)),
+  auditVerify: () => fetch("/api/audit/verify").then((r) => json<Verification>(r)),
+  auditUnseen: () => fetch("/api/audit/unseen").then((r) => json<{ since: string; refusals: number }>(r)),
+  auditSeen: () => post("/api/audit/seen").then((r) => json<{ since: string }>(r)),
+  auditExportUrl: (query: string) => `/api/audit/export?${query}`,
 };
 
 export type StreamEvent =

@@ -63,11 +63,32 @@ Rules that apply to every tool:
   people. After the agent reads any of it, nothing can leave steward without my approval for the rest of that
   session.
 - **Everything is audited:** every decision, and whether the call then succeeded, goes into an append-only log in
-  the gateway. The log never holds arguments or fetched content, only a hash of the arguments.
+  the gateway. Each record is linked into a hash chain, so an edited record shows up when the log is verified. The
+  log never holds arguments or fetched content, only a hash of the arguments.
 
 These rules aren't only tested, they're proved: [LemmaScript](https://github.com/midspiral/LemmaScript) and Dafny
 check `decide()` against its contracts on every CI run. A mutation check breaks the code in 16 ways and confirms the
 proof catches each one. Details and the trust boundary: [packages/policy/README.md](packages/policy/README.md).
+
+### Seeing what it did
+
+The **Activity** section of the app shows the whole audit trail, from both pods:
+
+- **Overview:** today's (or the last 7 or 30 days') runs, tool calls, refusals, errors, tokens and cost, an
+  activity strip, the latest refusals, and whether the gateway's log chain verifies.
+- **Timeline:** every event, newest first, filterable by type, decision, tool, session and time, with live updates
+  and a JSONL export. Each row expands to its reason, outcome, taint state and argument hash.
+- **Refusals:** everything that was refused, grouped by reason. That covers policy denials, approvals that were
+  needed, rejected requests, egress the proxy refused, tools the agent's guard blocked, and the SDK's own permission
+  denials.
+- **Session trace:** one conversation's runs and tool calls in order, with the point where it became tainted. Every
+  chat thread links to its trace.
+
+The steward app keeps its own append-only record of what only it sees: each agent run (trigger, model, outcome,
+tokens, cost), each tool use, the guard's refusals and the scheduler's jobs. Like the gateway's log it holds no
+prompts, replies, arguments or results, and it's kept forever. A red dot on "Activity" means something was refused
+since you last looked. Details: [apps/steward/README.md](apps/steward/README.md#audit-trail) and
+[apps/gateway/README.md](apps/gateway/README.md#hash-chain).
 
 ### Adding a capability
 
@@ -146,8 +167,8 @@ merge to `main`, and Renovate bumps the pinned digests there.
 
 | Path | What it is |
 | :- | :- |
-| [`apps/steward`](apps/steward) | The app: web UI, chat API, agent, scheduler, morning brief |
-| [`apps/gateway`](apps/gateway) | The gateway: tools, policy enforcement, audit log, push, model proxy |
+| [`apps/steward`](apps/steward) | The app: web UI, chat API, agent, scheduler, morning brief, run log and Activity console |
+| [`apps/gateway`](apps/gateway) | The gateway: tools, policy enforcement, audit log and its hash chain, push, model proxy |
 | [`packages/policy`](packages/policy) | The proved policy function `decide()` |
 | [`packages/config`](packages/config) | The config schema (`steward.yaml`) |
 | [`packages/shared`](packages/shared) | Time-zone helpers and calendar calculations (conflicts, free blocks) |

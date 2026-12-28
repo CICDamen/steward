@@ -10,6 +10,8 @@ export interface GatewayClient {
   /** Raw passthrough for the push API (`/push/...`), with the caller token added. */
   pushRequest(method: string, path: string, body?: unknown): Promise<Response>;
   sendPush(template: PushTemplate): Promise<boolean>;
+  /** GET on the read-only audit API (`/audit/<path>`). Throws on transport errors and non-2xx answers. */
+  audit<T>(path: "events" | "summary" | "verify", query?: Record<string, string | number | undefined>): Promise<T>;
 }
 
 export function createGatewayClient(opts: {
@@ -56,6 +58,16 @@ export function createGatewayClient(opts: {
       }
     },
     pushRequest,
+    async audit<T>(path: string, query: Record<string, string | number | undefined> = {}): Promise<T> {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "") qs.set(k, String(v));
+      const res = await doFetch(`${base}/audit/${path}${qs.size ? `?${qs}` : ""}`, {
+        headers: auth,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!res.ok) throw new Error(`gateway audit ${path}: HTTP ${res.status}`);
+      return (await res.json()) as T;
+    },
     async sendPush(template) {
       try {
         return (await pushRequest("POST", "/push/send", { template })).ok;

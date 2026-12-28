@@ -15,9 +15,14 @@ audit log, tunnels the agent's model traffic to allowlisted hosts, and sends web
 | 8080 | `GET /push/vapid-public-key` | Bearer | The VAPID public key browsers subscribe with |
 | 8080 | `GET`/`POST /push/subscriptions`, `DELETE /push/subscriptions/:id` | Bearer | List, add and remove devices. Endpoints must be a known push service over HTTPS |
 | 8080 | `POST /push/send` | Bearer | Send one fixed template (`brief_ready`, `calendar_conflict`, `test`) to every device. Any other field is rejected |
+| 8080 | `GET /audit/events` | Bearer | Audit records, newest first. Filters: `since`, `until` (ISO 8601), `kind`, `decision`, `tool` (comma lists), `session`, `refusal=1` (refusals only: non-allow tool calls, rejected requests, refused egress). Paging: `limit` (1–200, default 50) and `before=<id>`; the response's `nextBefore` is the next cursor. `after=<id>` instead returns newer records oldest first, for tailing |
+| 8080 | `GET /audit/summary` | Bearer | Counts over `since`/`until`: by kind, tool-call decision, refusal reason and outcome category, plus distinct tainted sessions and the highest record ID. With `edges` (comma list of ascending ISO times), also tool calls and refusals per bucket |
+| 8080 | `GET /audit/verify` | Bearer | Hash-chain check: `{"ok":true,"count":n}` or `{"ok":false,"count":n,"firstBadId":id}` |
 | 3128 | `CONNECT host:443` | — (network policy limits callers) | Egress proxy for the agent. Only allowlisted hosts on port 443; anything else gets 403 and an audit record. Plain HTTP requests get 405 |
 
-The push routes answer 503 `push_not_configured` until the VAPID keys are set.
+The push routes answer 503 `push_not_configured` until the VAPID keys are set. The audit routes are read-only: any
+method other than `GET` gets 405. They are plain HTTP routes for the steward pod, not MCP tools, so the agent can't
+reach them.
 
 ## Tools
 
@@ -89,6 +94,7 @@ request is rejected.
 | Table | Contents |
 | :- | :- |
 | `audit_log` | Append-only: triggers abort every `UPDATE` and `DELETE`. Never pruned |
+| `audit_chain` | One entry per `audit_log` record: `audit_id`, `prev_hash`, `hash`. Append-only, never pruned |
 | `sessions` | `id`, `tainted` (0/1), timestamps |
 | `approvals` | Single-use exact-action approvals: `session_id`, `tool`, `args_hash`, `expires_at` (epoch ms), `consumed`. Empty in milestone 1 |
 | `push_subscriptions` | Browser push endpoints and keys |
@@ -108,6 +114,16 @@ request is rejected.
 | `detail` | Non-sensitive detail, e.g. the refused egress target |
 
 Google content is never written here or anywhere else on disk.
+
+### Hash chain
+
+Each audit record is linked into a hash chain, written in the same transaction as the record:
+`hash = sha256(prev_hash + JSON of [id, ts, kind, session_id, tool, args_hash, decision, reason, tainted, outcome, detail])`.
+The first entry's `prev_hash` is 64 zeros. `GET /audit/verify` walks the log in ID order and reports the first record
+whose link or hash doesn't match, or a chain entry whose record is gone.
+
+The chain catches edits to single records made outside the gateway. It can't catch someone who rewrites the whole
+file, chain included; for that, the head hash would need to be stored somewhere else as well.
 
 ## Development
 

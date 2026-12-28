@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
-import { BriefIcon, CloseIcon, ConflictIcon, PlusIcon, SettingsIcon } from "../icons.js";
-import { navigate } from "../nav.js";
+import { ActivityIcon, BriefIcon, CloseIcon, ConflictIcon, PlusIcon, SettingsIcon } from "../icons.js";
+import { navigate } from "../links.js";
 import type { Thread } from "../types.js";
 
 const SLIDE_MS = 240;
@@ -9,11 +9,30 @@ const SLIDE_MS = 240;
 export const threadTitle = (t: Thread) => t.title || (t.kind === "brief" ? "Morning brief" : "New chat");
 
 /** Drawer contents; separate from the dialog so it renders without DOM APIs in tests. */
-export function MenuPanel({ threads, path, go, onClose }: { threads: Thread[] | null; path: string; go: (href: string) => void; onClose: () => void }) {
-  const item = (href: string, icon: ReactNode, label: string) => (
-    <a className="drawer-item" href={href} aria-current={path === href ? "page" : undefined} onClick={(e) => (e.preventDefault(), go(href))}>
+export function MenuPanel({
+  threads,
+  path,
+  go,
+  onClose,
+  unseen = 0,
+}: {
+  threads: Thread[] | null;
+  path: string;
+  go: (href: string) => void;
+  onClose: () => void;
+  unseen?: number;
+}) {
+  const item = (href: string, icon: ReactNode, label: string, extra?: { current?: boolean; badge?: ReactNode; aria?: string | undefined }) => (
+    <a
+      className="drawer-item"
+      href={href}
+      aria-current={(extra?.current ?? path === href) ? "page" : undefined}
+      aria-label={extra?.aria}
+      onClick={(e) => (e.preventDefault(), go(href))}
+    >
       {icon}
       {label}
+      {extra?.badge}
     </a>
   );
   return (
@@ -28,6 +47,15 @@ export function MenuPanel({ threads, path, go, onClose }: { threads: Thread[] | 
         {item("/", <PlusIcon />, "New chat")}
         {item("/brief/today", <BriefIcon />, "Today's brief")}
         {item("/conflicts", <ConflictIcon />, "Conflicts")}
+        {item("/activity", <ActivityIcon />, "Activity", {
+          current: path === "/activity" || path.startsWith("/activity/"),
+          badge: unseen > 0 && (
+            <span className="drawer-badge" aria-hidden="true">
+              {unseen}
+            </span>
+          ),
+          aria: unseen > 0 ? `Activity, ${unseen} new refusal${unseen === 1 ? "" : "s"}` : undefined,
+        })}
         {item("/settings", <SettingsIcon />, "Settings")}
       </nav>
       <h3>Recent</h3>
@@ -55,7 +83,19 @@ export function MenuPanel({ threads, path, go, onClose }: { threads: Thread[] | 
  * Slide-in navigation drawer on a native modal <dialog>: focus trap, Escape and inert background
  * come from the platform. Closing animates out, then closes the dialog and hands focus back.
  */
-export function Menu({ open, path, onClose, returnFocus }: { open: boolean; path: string; onClose: () => void; returnFocus: () => void }) {
+export function Menu({
+  open,
+  path,
+  unseen = 0,
+  onClose,
+  returnFocus,
+}: {
+  open: boolean;
+  path: string;
+  unseen?: number;
+  onClose: () => void;
+  returnFocus: () => void;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const [threads, setThreads] = useState<Thread[] | null>(null);
   const [shown, setShown] = useState(false);
@@ -99,7 +139,7 @@ export function Menu({ open, path, onClose, returnFocus }: { open: boolean; path
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <MenuPanel threads={threads} path={path} go={go} onClose={onClose} />
+      <MenuPanel threads={threads} path={path} go={go} onClose={onClose} unseen={unseen} />
     </dialog>
   );
 }

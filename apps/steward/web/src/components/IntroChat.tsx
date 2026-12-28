@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { api } from "../api.js";
 import { BriefIcon, CalendarIcon, ConflictIcon, MailIcon } from "../icons.js";
-import { navigate } from "../nav.js";
+import { navigate } from "../links.js";
 import type { HomeContext, PartOfDay } from "../types.js";
 import { Composer } from "./Composer.js";
 
@@ -31,7 +31,7 @@ export function greeting(home: Pick<HomeContext, "partOfDay" | "firstName">): st
 /** Scripted opening message and suggestion chips; no model call. */
 export function IntroView({ home, onPrompt, onBrief }: { home: HomeContext; onPrompt: (text: string) => void; onBrief: (threadId: string) => void }) {
   const chip = (icon: ReactNode, label: string, onClick?: () => void) => (
-    <button type="button" className="chip" disabled={!onClick} onClick={onClick}>
+    <button type="button" className="prompt-chip" disabled={!onClick} onClick={onClick}>
       {icon}
       {label}
     </button>
@@ -43,7 +43,7 @@ export function IntroView({ home, onPrompt, onBrief }: { home: HomeContext; onPr
         <strong>{greeting(home)}.</strong>
         {FOLLOW_UP[home.partOfDay]}
       </div>
-      <div className="chips" role="group" aria-label="Suggestions">
+      <div className="prompt-chips" role="group" aria-label="Suggestions">
         {chip(<CalendarIcon />, PROMPTS.next, () => onPrompt(PROMPTS.next))}
         {briefId
           ? chip(<BriefIcon />, home.brief.status === "failed" ? "Today's brief (failed)" : "Today's brief", () => onBrief(briefId))

@@ -71,8 +71,8 @@ function EventRow({ e, date, past }: { e: BriefEvent; date: string; past: boolea
         <span className="agenda-meta">
           {meta}
           {e.conflict && <span className="badge">conflict</span>}
-          {e.declined && <span className="badge quiet">declined</span>}
-          {e.free && !e.declined && <span className="badge quiet">free</span>}
+          {e.declined && <span className="badge soft">declined</span>}
+          {e.free && !e.declined && <span className="badge soft">free</span>}
         </span>
       </div>
     </li>
@@ -85,7 +85,7 @@ function Section({ icon, title, count, children }: { icon: ReactNode; title: str
       <h3>
         <span className="brief-section-icon">{icon}</span>
         {title}
-        {count ? <span className="count">{count}</span> : null}
+        {count ? <span className="brief-count">{count}</span> : null}
       </h3>
       {children}
     </section>

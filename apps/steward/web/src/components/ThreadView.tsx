@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, send } from "../api.js";
+import { ActivityIcon } from "../icons.js";
+import { link, navigate } from "../links.js";
 import type { Message, Thread } from "../types.js";
 import { Composer } from "./Composer.js";
 import { threadTitle } from "./Menu.js";
@@ -19,6 +21,7 @@ export function ThreadView({ id }: { id: string }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [pending, setPending] = useState<{ text: string; steps: Step[] } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [todayFailed, setTodayFailed] = useState(false);
   const end = useRef<HTMLDivElement>(null);
 
   const run = useCallback(
@@ -64,6 +67,18 @@ export function ThreadView({ id }: { id: string }) {
       live = false;
     };
   }, [id, run]);
+  // A brief's failure note is retried by rerunning the brief job, which only exists for today's brief.
+  useEffect(() => {
+    if (thread?.kind !== "brief") return;
+    let live = true;
+    api
+      .briefToday()
+      .then((b) => live && setTodayFailed(b.status === "failed" && b.threadId === id))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [thread?.kind, id]);
   // Block body: Chromium's scrollIntoView returns a Promise, which React would call as the effect cleanup.
   // A brief reads top-down, so stay at its header until a follow-up arrives.
   useEffect(() => {
@@ -71,13 +86,30 @@ export function ThreadView({ id }: { id: string }) {
     end.current?.scrollIntoView({ block: "end" });
   }, [messages, pending]);
 
+  const retryBrief = async () => {
+    setProblem(null);
+    try {
+      await api.retryBrief();
+      navigate("/brief/today", true);
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+  };
+
   const last = messages.at(-1);
+  const canRetry = last?.role === "error" && !pending && (thread?.kind !== "brief" || todayFailed);
+  const onRetry = thread?.kind === "brief" ? () => void retryBrief() : () => void run(null);
   return (
     <div className="thread">
-      <h2 className={thread?.kind === "brief" ? "sr-only" : "thread-title"}>{thread ? threadTitle(thread) : ""}</h2>
+      <div className="thread-head">
+        <h2 className={thread?.kind === "brief" ? "sr-only" : "thread-title"}>{thread ? threadTitle(thread) : ""}</h2>
+        <a className="icon-btn thread-activity" href={`/activity/session/${encodeURIComponent(id)}`} onClick={link} aria-label="Activity for this conversation" title="Activity for this conversation">
+          <ActivityIcon />
+        </a>
+      </div>
       <div className="messages" aria-live="polite">
         {messages.map((m) => (
-          <MessageView key={m.id} m={m} onRetry={m === last && m.role === "error" && !pending ? () => void run(null) : undefined} />
+          <MessageView key={m.id} m={m} onRetry={m === last && canRetry ? onRetry : undefined} />
         ))}
         {pending && (
           <div className="reply">

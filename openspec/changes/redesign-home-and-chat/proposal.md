@@ -7,7 +7,7 @@ The milestone 1 UI works, but it feels like a prototype. The home page is one ov
 ## What Changes
 
 - **Modern visual refresh** of the whole PWA: a design token set (colour, spacing, radius, elevation, type scale) in light and dark, softer message bubbles, and a sticky, rounded composer. It keeps system fonts and makes no third-party requests.
-- **Hamburger menu**: the header shows only a menu button, the brand, a gear button for Settings and a "new chat" button, all as icons. The menu opens a slide-in drawer with New chat, Today's brief, Conflicts, Settings and the recent conversations list. The recent list moves off the home page.
+- **Hamburger menu**: the header shows only a menu button, the brand, a gear button for Settings and a "new chat" button, all as icons. The menu opens a slide-in drawer with New chat, Today's brief, Conflicts, Activity, Settings and the recent conversations list. Unseen refusals show as a dot on the menu button and a count on the Activity entry. The recent list moves off the home page.
 - **Intro chat replaces the "What's next?" button**:
   - The home page opens with a greeting from steward that fits the time of day, followed by a few tappable suggestion chips: "What's next?", "Today's brief" (or "Brief not ready yet", disabled), "Any conflicts today?" and "Anything urgent in mail or chat?".
   - Tapping a chip starts a new conversation and sends that prompt. A composer under the greeting lets me type my own question instead.
@@ -33,6 +33,7 @@ None.
 - `assistant-chat`:
   - Streaming responses now show icon-labelled tool steps with a running, done or failed state, and replies keep their tool record. This replaces "by tool name only".
   - New requirements cover the hamburger navigation, the intro chat with suggestion chips and the visual theme.
+- `audit-console`: Activity is reached from the menu drawer instead of a header text link. The unseen-refusal dot moves to the menu button, and each conversation links to its trace with an icon.
 
 ## Impact
 

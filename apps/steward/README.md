@@ -21,7 +21,14 @@ It holds no Google or push credentials. Those live in the gateway (`apps/gateway
 | `GET /api/briefs/today` | `{date, status: ready\|failed\|pending, threadId}` |
 | `GET /api/conflicts/today` | Today's overlapping events, read live from the gateway |
 | `GET /api/push/vapid-public-key`, `GET/POST /api/push/devices`, `DELETE /api/push/devices/:id`, `POST /api/push/test` | Pass-through to the gateway's push API |
-| anything else | The PWA (client routes: `/t/:id`, `/brief/today`, `/conflicts`, `/settings`) |
+| `GET /api/audit/events` | The merged audit trail (gateway records plus this app's runs, tool uses, refusals and jobs), newest first. Filters: `since`, `until`, `type`, `decision`, `tool` (comma lists), `session`, `refusal=1`. Paging: `limit` (1–200) and the opaque `cursor` from `next`. When the gateway can't be reached, returns this app's records with `partial: true` |
+| `GET /api/audit/summary?window=today\|7d\|30d` | Counts for the window in the configured time zone: runs, jobs, tool calls by decision, refusals by source and reason, errors, tokens, cost, tainted sessions, and hourly (today) or daily buckets |
+| `GET /api/audit/sessions/:id` | Everything recorded for one session, oldest first (at most 2,000 events), with the first tainting decision and whether the chat thread still exists |
+| `GET /api/audit/verify` | The gateway's hash-chain check, or `{ok: null, reason: "gateway_unreachable"}` |
+| `GET /api/audit/unseen`, `POST /api/audit/seen` | Refusals since Activity was last opened, and marking it opened |
+| `GET /api/audit/stream` | SSE feed of new and updated audit events (`audit`), plus a `ping` every 20 s |
+| `GET /api/audit/export` | The filtered trail as a JSONL download (same filters as `events`, at most 50,000 lines) |
+| anything else | The PWA (client routes: `/t/:id`, `/brief/today`, `/conflicts`, `/settings`, `/activity`, `/activity/timeline`, `/activity/refusals`, `/activity/session/:id`) |
 
 ### Chat stream events
 
@@ -37,12 +44,27 @@ Tool events carry the tool's identity and outcome only, never its arguments or r
 
 ## UI
 
-- **Header:** menu button, brand, settings (gear) and new-chat buttons, icons only. The menu is a native modal `<dialog>` drawer with New chat, Today's brief, Conflicts, Settings and the recent threads (fetched each time it opens). Escape, a backdrop tap or picking an entry closes it and returns focus to the menu button.
+- **Header:** menu button, brand, settings (gear) and new-chat buttons, icons only. The menu button shows a dot while refusals are unseen. The menu is a native modal `<dialog>` drawer with New chat, Today's brief, Conflicts, Activity (with the unseen count), Settings and the recent threads (fetched each time it opens). Escape, a backdrop tap or picking an entry closes it and returns focus to the menu button.
 - **Home (`/`):** an intro chat. A scripted greeting from `/api/home`, suggestion chips (What's next?, Today's brief, Any conflicts today?, Anything urgent in mail or chat?) and a composer. A chip or typed message creates a thread and opens `/t/:id` with the prompt in `history.state.autoSend`; the thread view sends it once and clears it, so a reload does not resend. The brief chip opens today's brief thread, and is disabled until it exists.
 - **Tool steps:** while a reply streams, each tool call shows as an icon, a label and a running, done or failed state. A finished reply keeps a compact row of the tool icons it used, with failures in red.
 - **Styling:** design tokens in `web/src/styles.css` (light and dark), system fonts, inline SVG icons in `web/src/icons.tsx`. Nothing loads from another origin.
 
 There is no login: the app is reachable only over the tailnet (Traefik `tailscale-only`).
+
+## Audit trail
+
+Besides the gateway's audit log, this app records what only it can see, in append-only tables (`agent_runs`,
+`agent_events`, `job_runs`; triggers refuse deletes, and a run or job can be closed once):
+
+- every agent run (chat turn, retry, brief attempt): trigger, session, model, start and end, outcome, error kind,
+  tokens, cost and tool calls, as reported by the SDK's result message
+- each tool use the agent starts, by name
+- refusals: tools the `PreToolUse` guard blocks (`guard`) and the result's `permission_denials` (`sdk_permission`)
+- scheduler jobs: morning brief, conflict check, retention
+
+None of it holds prompts, messages, replies, tool arguments or results. Retention never deletes it. Runs left open
+by a crash are closed as `aborted` at startup. A resumed chat session reports a running cost total, so each run
+stores what it added to it.
 
 ## Configuration
 

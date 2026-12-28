@@ -1,7 +1,7 @@
 import type { StewardConfig } from "@steward/config";
 import { findConflicts, localDate, zonedParts } from "@steward/shared";
 import { Hono } from "hono";
-import { briefStatus } from "./brief.js";
+import { briefStatus, clearFailedBrief } from "./brief.js";
 import { todaysEvents } from "./conflicts.js";
 import type { DB } from "./db.js";
 import type { GatewayClient } from "./gateway.js";
@@ -10,6 +10,8 @@ export interface RouteDeps {
   db: DB;
   config: StewardConfig;
   gateway: GatewayClient;
+  /** Runs the brief job for a date, as the scheduler does. */
+  briefJob: (date: string) => Promise<unknown>;
   now?: () => number;
 }
 
@@ -45,6 +47,14 @@ export function appRoutes(deps: RouteDeps): Hono {
       firstName: deps.config.owner.name?.trim().split(/\s+/)[0] ?? null,
       brief,
     });
+  });
+
+  /** Runs today's brief again after it failed; the client polls /briefs/today for the result. */
+  app.post("/briefs/today/retry", (c) => {
+    const date = localDate(now(), tz);
+    if (!clearFailedBrief(deps.db, date)) return c.json({ error: "today's brief has not failed" }, 409);
+    void deps.briefJob(date);
+    return c.json({ date, status: "pending", threadId: null }, 202);
   });
 
   app.get("/conflicts/today", async (c) => {

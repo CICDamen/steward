@@ -11,7 +11,7 @@ const at = (hhmm: string) => Date.parse(`2026-12-28T${hhmm}:00+01:00`);
 function home(nowMs: number, owner: { name?: string } = {}) {
   const db = openDb(":memory:");
   const config = parseConfig({ ...base, owner });
-  const app = appRoutes({ db, config, gateway: {} as GatewayClient, now: () => nowMs });
+  const app = appRoutes({ db, config, gateway: {} as GatewayClient, briefJob: async () => "ready", now: () => nowMs });
   return { db, get: async () => (await app.request("/home")).json() as Promise<Record<string, unknown>> };
 }
 

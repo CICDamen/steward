@@ -1,10 +1,10 @@
-# Spec Delta
+# morning-brief Specification
 
 ## Purpose
 
 A short daily summary, ready when I wake up, of today's calendar and of what needs my attention in mail and chat. It is delivered into the app, with a content-free push.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Daily schedule
 The system SHALL generate one morning brief per day at the configured local time and IANA time zone (default 07:00 Europe/Amsterdam), following daylight saving time changes.
@@ -63,8 +63,16 @@ I SHALL be able to reply to a brief and continue the conversation with the brief
 - **THEN** the agent answers in the same thread using the brief's context and read tools
 
 ### Requirement: Brief failure handling
-If brief generation fails, the system SHALL retry up to a configured count with backoff. If it still fails, it SHALL store a short failure note in the app instead of a brief and send no push.
+If brief generation fails, the system SHALL retry up to a configured count with backoff. If it still fails, it SHALL store a short failure note in the app instead of a brief and send no push. I SHALL be able to retry today's failed brief from its failure note: the note is removed and the brief job runs again, with the same retries, delivery and push as the scheduled run. A brief that is ready, or a failure note from an earlier day, SHALL NOT be retried.
 
 #### Scenario: Persistent model failure
 - **WHEN** all retries fail
 - **THEN** the app shows "Morning brief could not be generated" with the time, and no push is sent
+
+#### Scenario: Retry today's failed brief
+- **WHEN** I tap Retry on today's failure note
+- **THEN** the note is replaced by a newly generated brief, or by a new failure note if it fails again, and the app opens it when it is stored
+
+#### Scenario: Nothing to retry
+- **WHEN** today's brief is ready, or the failure note is from an earlier day
+- **THEN** no Retry is offered and the brief job does not run

@@ -38,7 +38,10 @@
 
 - [x] 7.1 Restyle `BriefView` as a dated header, a "Pick up first" callout, an agenda (all-day pills, stacked start/end times, duration and location, conflict/declined/free states, the first free block in its time slot, a now marker and dimmed past events on the brief's own day, "earlier"/"tomorrow" for events crossing midnight) and sender rows for mail and chat; keep the brief thread at its header until a follow-up arrives; verify render tests for ordering, the free-block slot, the now marker, past dimming and empty or failed sources, and check the layout in the browser in light and dark mode
 
+## 8. Activity console integration
+
+- [x] 8.1 Move the Activity link into the drawer with an icon and an unseen-refusal count, dot the menu button while refusals are unseen, and turn the thread head's Activity link into an icon button; map the Activity console styles onto the design tokens and rename clashing classes (`prompt-chip`, `brief-count`, `badge soft`); verify render tests for the dot, the badge and `aria-current` on Activity subpages
+
 ## Workflow follow-up
 
-- Archive `add-whats-next-and-morning-brief` before archiving this change, so `openspec/specs/assistant-chat/spec.md` exists for the MODIFIED requirement.
 - Archive this change after review and verify that `openspec/specs/assistant-chat/spec.md` contains the new requirements.
