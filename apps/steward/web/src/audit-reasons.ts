@@ -10,6 +10,8 @@ export const REASONS: Record<string, string> = {
   unauthenticated: "Request without a valid caller token",
   missing_session: "Request without a session ID",
   // Egress proxy
+  mail_guard_denied: "Gmail request the mail guard doesn't allow",
+  calendar_guard_denied: "Calendar request the calendar guard doesn't allow",
   host_not_allowed: "Connection to a host outside the model allowlist",
   port_not_allowed: "Connection to a port other than 443",
   bad_target: "Malformed connection target",

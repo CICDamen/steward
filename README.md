@@ -61,6 +61,9 @@ Details per tool, including the exact Google API calls: [apps/gateway/README.md]
 - **No outbound actions yet:** there's no approval screen, so anything that needs an approval is refused.
 - **No sending mail:** steward can write drafts, but the gateway refuses every Gmail request other than reads and
   draft writes before it leaves the pod, and may only update drafts it created. I review and send each draft myself.
+- **No calendar changes:** the tools that write to my calendar are served only to the app, on an endpoint the agent has no
+  token for. They keep private time blocks for my tasks, and the gateway refuses any change to an event steward didn't
+  create, or one that would notify someone.
 
 ### How permissions work
 
