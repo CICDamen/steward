@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
+import { type Dropped, DropHint, useDrop } from "../drop.js";
 import { CalendarIcon, CheckIcon } from "../icons.js";
 import { navigate } from "../links.js";
 import {
@@ -249,6 +250,19 @@ export function TasksPage({ search }: { search: string }) {
     return () => clearTimeout(timer);
   }, [waiting, data, load]);
 
+  const toCapture = useCallback((d: Dropped) => setDialog({ kind: "capture", ...d }), []);
+  const { dragging, onDrag } = useDrop(toCapture);
+  useEffect(() => {
+    // An open dialog takes its own drops.
+    const onPage = (e: DragEvent) => !document.querySelector("dialog[open]") && onDrag(e);
+    window.addEventListener("dragover", onPage);
+    window.addEventListener("drop", onPage);
+    return () => {
+      window.removeEventListener("dragover", onPage);
+      window.removeEventListener("drop", onPage);
+    };
+  }, [onDrag]);
+
   /** Runs a change, then reloads; failures go to the caller. */
   const change = async (fn: () => Promise<unknown>) => {
     await fn();
@@ -276,6 +290,7 @@ export function TasksPage({ search }: { search: string }) {
 
   return (
     <div className="page">
+      {dragging && <DropHint>Drop to make tasks</DropHint>}
       <div className="tasks-head">
         <h2>Tasks</h2>
         <div className="row">
@@ -350,6 +365,7 @@ export function TasksPage({ search }: { search: string }) {
           projects={data.projects}
           labels={data.labels}
           canBlock={!!data.timeBlocks}
+          {...(!dialog.task && { onCapture: toCapture })}
           onSave={(v) => change(() => (dialog.task ? api.updateTask(dialog.task.id, v) : api.addTask(v)))}
           onDelete={() => change(() => api.deleteTask(dialog.task!.id))}
           onClose={close}

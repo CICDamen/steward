@@ -440,6 +440,15 @@ dialog.shortcut-help::backdrop { background: var(--backdrop); }
 .estimate { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); }
 .estimate .field { flex: 0 1 150px; }
 .estimate .chips { padding-bottom: 6px; }
+/* Lets the drag through, so what is below it gets the drop. */
+.drop-hint { position: fixed; inset: var(--space-3); z-index: 10; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 16px; background: color-mix(in srgb, var(--surface-0) 92%, transparent); font-weight: 600; font-size: var(--text-l, 1.25rem); pointer-events: none; }
+.drop-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 100%; min-height: 76px; margin: var(--space-2) 0 var(--space-3); padding: var(--space-3); border: 2px dashed var(--accent); border-radius: 12px; background: transparent; color: var(--text); }
+.drop-zone span { color: var(--text-muted); font-size: var(--text-s); }
+.drop-zone .with-touch { display: none; }
+@media (hover: none) {
+  .drop-zone .with-mouse { display: none; }
+  .drop-zone .with-touch { display: inline; }
+}
 .check { display: flex; align-items: flex-start; gap: var(--space-2); min-height: 44px; }
 .check input { margin-top: 4px; }
 .check .small { display: block; }

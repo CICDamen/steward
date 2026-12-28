@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { captureTasks } from "../api.js";
+import type { Dropped } from "../drop.js";
 import { CloseIcon } from "../icons.js";
 import { isTypingTarget } from "../shortcuts.js";
-import { CAPTURE, type CaptureImage, IMAGE_TYPES, acceptFiles, base64Of, prepareImage, taskErrorText } from "../tasks.js";
+import { CAPTURE, type CaptureImage, acceptFiles, base64Of, prepareImage, taskErrorText } from "../tasks.js";
 import type { Label, Project, TaskDraft } from "../types.js";
+import { DropZone } from "./DropZone.js";
 import { Modal } from "./Modal.js";
 import { TaskFields } from "./TaskForm.js";
 
@@ -29,7 +31,6 @@ export function CaptureInputView({
   onSubmit: () => void;
   onManual: () => void;
 }) {
-  const picker = useRef<HTMLInputElement>(null);
   return (
     <form
       onSubmit={(e) => {
@@ -53,7 +54,8 @@ export function CaptureInputView({
           ))}
         </ul>
       )}
-      <p className="muted small">Paste, drop or add up to {CAPTURE.images} images. Nothing is kept until you save the tasks.</p>
+      <DropZone title={images.length > 0 ? "Drag more images or text here" : "Drag images or text here"} disabled={busy} onFiles={onFiles} />
+      <p className="muted small">Up to {CAPTURE.images} images. You can also paste them. Nothing is kept until you save the tasks.</p>
       {error && (
         <div className="notice" role="alert">
           <p>{error}</p>
@@ -62,21 +64,7 @@ export function CaptureInputView({
           </button>
         </div>
       )}
-      <input
-        ref={picker}
-        type="file"
-        hidden
-        multiple
-        accept={IMAGE_TYPES.join(",")}
-        onChange={(e) => {
-          onFiles([...(e.target.files ?? [])]);
-          e.target.value = "";
-        }}
-      />
       <div className="modal-actions">
-        <button type="button" className="secondary start" disabled={busy} onClick={() => picker.current?.click()}>
-          Add images
-        </button>
         <button type="submit" disabled={busy || (!text.trim() && images.length === 0)}>
           {busy ? "Reading…" : "Make tasks"}
         </button>
@@ -84,6 +72,8 @@ export function CaptureInputView({
     </form>
   );
 }
+
+const TEXT_CUT = "The text was cut at 20,000 characters, the limit.";
 
 export type ReviewDraft = TaskDraft & { key: string };
 
@@ -171,7 +161,7 @@ export function CaptureDialog({
   const [text, setText] = useState(initial.text.slice(0, CAPTURE.textChars));
   const [images, setImages] = useState<CaptureImage[]>([]);
   const [drafts, setDrafts] = useState<ReviewDraft[] | null>(null);
-  const [error, setError] = useState<string | null>(initial.text.length > CAPTURE.textChars ? "The text was cut at 20,000 characters, the limit." : null);
+  const [error, setError] = useState<string | null>(initial.text.length > CAPTURE.textChars ? TEXT_CUT : null);
   const [busy, setBusy] = useState(false);
   const run = useRef<AbortController | null>(null);
   const count = useRef(0);
@@ -200,6 +190,15 @@ export function CaptureDialog({
     return () => run.current?.abort();
   }, [addFiles, initial.files]);
 
+  const addText = (more: string) => {
+    const next = text ? `${text}\n${more}` : more;
+    setText(next.slice(0, CAPTURE.textChars));
+    if (next.length > CAPTURE.textChars) setError(TEXT_CUT);
+  };
+  const addDropped = (d: Dropped) => {
+    if (d.files.length > 0) void addFiles(d.files);
+    else addText(d.text);
+  };
   const submit = () => {
     const abort = new AbortController();
     run.current = abort;
@@ -228,7 +227,7 @@ export function CaptureDialog({
   };
 
   return (
-    <Modal title={drafts ? "Check the tasks" : "Make tasks from text or images"} onClose={close}>
+    <Modal title={drafts ? "Check the tasks" : "Make tasks from text or images"} onClose={close} onDropped={drafts || busy ? undefined : addDropped}>
       {drafts ? (
         <CaptureReview drafts={drafts} projects={projects} labels={labels} error={error} busy={busy} onChange={setDrafts} onSave={save} onBack={() => (setDrafts(null), setError(null))} />
       ) : (
@@ -241,14 +240,8 @@ export function CaptureDialog({
               void addFiles(files);
             } else if (!isTypingTarget(document.activeElement, false)) {
               const pasted = e.clipboardData.getData("text/plain");
-              setText((t) => (t ? `${t}\n${pasted}` : pasted).slice(0, CAPTURE.textChars));
+              addText(pasted);
             }
-          }}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            if (e.dataTransfer.files.length === 0) return;
-            e.preventDefault();
-            if (!busy) void addFiles([...e.dataTransfer.files]);
           }}
         >
           <CaptureInputView

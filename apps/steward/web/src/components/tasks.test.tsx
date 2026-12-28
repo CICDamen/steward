@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { dragKind } from "../drop.js";
 import { acceptFiles, base64Of, bookingUrl, dueText, emptyDraft, filterQuery, fitWithin, groupByWhen, groupTasks, minutesText, parseFilters, pasteForCapture } from "../tasks.js";
 import type { Label, PlannedTime, Project, Task } from "../types.js";
 import { PlanForMe, SlotList } from "./BookTime.js";
@@ -120,6 +121,12 @@ describe("task form", () => {
     expect(text(form(null))).not.toContain("Delete");
   });
 
+  it("invites a dropped image on a new task only when it can take one", () => {
+    const h = html(<TaskForm task={null} projects={projects} labels={labels} onCapture={noop} onSave={later} onDelete={later} onClose={noop} />);
+    expect(text(h)).toContain("Drag an image or text here to create tasks from it");
+    expect(text(form(null))).not.toContain("Drag an image");
+  });
+
   it("starts a new task in the project the list is filtered on", () => {
     expect(form(null, 1)).toMatch(/<option value="1" selected="">Garden/);
   });
@@ -204,6 +211,16 @@ describe("pasting on the page", () => {
     expect(pasteForCapture(el("BODY"), true, data("notes"))).toBeNull();
     expect(pasteForCapture(el("BODY"), false, data("  "))).toBeNull();
     expect(pasteForCapture(el("BODY"), false, null)).toBeNull();
+  });
+});
+
+describe("dropping", () => {
+  it("takes files and text from elsewhere, and leaves what I drag inside steward alone", () => {
+    expect(dragKind(["Files", "text/plain"], false)).toBe("files");
+    expect(dragKind(["text/plain", "text/html"], false)).toBe("text");
+    expect(dragKind(["text/plain"], true)).toBeNull();
+    expect(dragKind(["application/x-thing"], false)).toBeNull();
+    expect(dragKind(undefined, false)).toBeNull();
   });
 });
 
