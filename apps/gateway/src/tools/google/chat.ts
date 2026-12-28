@@ -14,9 +14,20 @@ export interface ChatItem {
   text: string;
   unread: boolean;
   mentionsMe: boolean;
+  /** The message's resource name, to refer back to this item. */
+  ref: string;
+  /** Opens the conversation in Google Chat. */
+  link: string;
 }
 
-function mentions(m: RawChatMessage, selfUserId: string | undefined): boolean {
+/** Google's own address for a space, or the usual one when it gives none. */
+export function spaceLink(space: RawSpace): string {
+  if (space.spaceUri?.startsWith("https://chat.google.com/")) return space.spaceUri;
+  const id = encodeURIComponent((space.name ?? "").replace(/^spaces\//, ""));
+  return `https://chat.google.com/${space.spaceType === "DIRECT_MESSAGE" ? "dm" : "room"}/${id}`;
+}
+
+export function mentions(m: RawChatMessage, selfUserId: string | undefined): boolean {
   if (!selfUserId) return false;
   return (m.annotations ?? []).some((a) => a.type === "USER_MENTION" && a.userMention?.user?.name === selfUserId);
 }
@@ -66,6 +77,8 @@ export function chatTool(config: StewardConfig, api: ChatApi, now: () => number 
               text: truncate(m.text, textMaxChars),
               unread,
               mentionsMe,
+              ref: m.name ?? "",
+              link: spaceLink(space),
             });
           }
         }

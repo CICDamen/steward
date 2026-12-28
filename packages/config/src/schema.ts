@@ -94,6 +94,8 @@ export const configSchema = z
     drafts: z
       .object({
         enabled: z.boolean().default(false),
+        /** Also write replies for Google Chat, kept in steward for me to paste. Needs google.chat. */
+        chat: z.boolean().default(true),
         /** Local times on weekdays (Mon–Fri) in `timezone`. */
         times: z.array(hhmm).min(1).default(["08:30", "12:30", "16:30"]),
         /** Candidate threads: newest message within this window. */
@@ -107,6 +109,21 @@ export const configSchema = z
         bodyMaxChars: z.number().int().min(200).max(20000).default(4000),
         /** Retention of run summaries, draft bodies, example pairs and rejected proposals. */
         retentionDays: z.number().int().min(1).default(90),
+      })
+      .prefault({}),
+    /** Private calendar events for tasks I choose (add-task-management). Off: no calendar write tool exists. */
+    timeBlocks: z
+      .object({
+        enabled: z.boolean().default(false),
+        /** Working days, 1 (Monday) to 7 (Sunday). */
+        days: z.array(z.number().int().min(1).max(7)).min(1).default([1, 2, 3, 4, 5]),
+        /** Working hours in `timezone`. Blocks stay inside them. */
+        start: hhmm.default("09:00"),
+        end: hhmm.default("17:30"),
+        /** How many working days ahead blocks may be placed. */
+        horizonDays: z.number().int().min(1).max(30).default(10),
+        /** Longer tasks are split into blocks of at most this many minutes. */
+        maxBlockMinutes: z.number().int().min(30).max(480).default(120),
       })
       .prefault({}),
     approvals: z
@@ -128,6 +145,9 @@ export const configSchema = z
         path: ["owner", "emails"],
         message: "reply drafting needs my addresses (owner.emails or STEWARD_OWNER_EMAILS) to tell my mail from others'",
       });
+    }
+    if (cfg.timeBlocks.end <= cfg.timeBlocks.start) {
+      ctx.addIssue({ code: "custom", path: ["timeBlocks", "end"], message: "must be later than timeBlocks.start" });
     }
     if ((cfg.model.auth === "bedrock" || cfg.model.auth === "vertex") && cfg.model.providerHosts.length === 0) {
       ctx.addIssue({

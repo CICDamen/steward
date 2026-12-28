@@ -79,6 +79,7 @@ gateway:
   it("applies reply-drafting defaults, off by default", () => {
     expect(parseConfig({ gateway }).drafts).toEqual({
       enabled: false,
+      chat: true,
       times: ["08:30", "12:30", "16:30"],
       windowHours: 24,
       maxPerRun: 5,
@@ -87,6 +88,22 @@ gateway:
       bodyMaxChars: 4000,
       retentionDays: 90,
     });
+  });
+
+  it("applies time-blocking defaults, off by default", () => {
+    expect(parseConfig({ gateway }).timeBlocks).toEqual({
+      enabled: false,
+      days: [1, 2, 3, 4, 5],
+      start: "09:00",
+      end: "17:30",
+      horizonDays: 10,
+      maxBlockMinutes: 120,
+    });
+  });
+
+  it("rejects working hours that end before they start", () => {
+    expect(issuesOf(() => parseConfig({ gateway, timeBlocks: { start: "17:00", end: "09:00" } }))[0]).toMatch(/^timeBlocks\.end:/);
+    expect(issuesOf(() => parseConfig({ gateway, timeBlocks: { days: [] } }))[0]).toMatch(/^timeBlocks\.days:/);
   });
 
   it("rejects an invalid drafting time", () => {

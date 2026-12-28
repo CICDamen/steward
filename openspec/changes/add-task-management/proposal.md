@@ -6,8 +6,9 @@ steward can tell me what's on my calendar and in my mail, but not what I have to
 
 ## What Changes
 
-- **Task list:** a Tasks page with tasks grouped by project, with optional labels, due date, priority, time estimate and notes. I can filter by project and label.
+- **Task list:** a Tasks page with tasks grouped by when they are due, or by project, with optional labels, due date, priority, time estimate and notes. I can filter by project and label.
 - **Paste to capture:** I paste raw text or images into the Tasks page. The model turns them into clean draft tasks and suggests a project, labels, a due date and an estimate. I review, fix or drop drafts, then save. Nothing is stored before I save, and the pasted text and images are never stored.
+- **Book time:** each open task offers free times that fit its estimate. Picking one opens Google Calendar with the event filled in, and I save it there. steward needs no calendar write access for this.
 - **Time blocking:** I switch on "Block time" per task. steward finds free slots in my working hours, puts private events on my main Google Calendar, moves them when a meeting lands on top, and removes them when the task is done. Slot choice is deterministic code, not the model.
 - **Atlas sync:**
   - Tasks assigned to me in Atlas, and my Atlas Personal Tasks, appear in steward. My edits to them go back to Atlas.

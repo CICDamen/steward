@@ -9,7 +9,8 @@ audit log, tunnels the agent's model traffic to allowlisted hosts, and sends web
 | Port | Route | Auth | What it does |
 | :- | :- | :- | :- |
 | 8080 | `POST /mcp` | `Authorization: Bearer $STEWARD_CALLER_TOKEN` and `X-Steward-Session` | MCP over Streamable HTTP, stateless, JSON responses |
-| 8080 | `GET`/`DELETE /mcp` | — | 405 (there are no server-side MCP sessions) |
+| 8080 | `POST /app/mcp` | `Authorization: Bearer $STEWARD_APP_TOKEN` and `X-Steward-Session` | The same, for the steward app only. Also serves tools with `audience: "app"`, which don't exist on `/mcp`. The route exists only when the token is set |
+| 8080 | `GET`/`DELETE /mcp`, `/app/mcp` | — | 405 (there are no server-side MCP sessions) |
 | 8080 | `GET /healthz` | — | Liveness: always 200 while the process runs |
 | 8080 | `GET /readyz` | — | 200 when ready. Otherwise 503 with `{"ready":false,"missing":[...]}`, listing setting **names**, never values |
 | 8080 | `GET /push/vapid-public-key` | Bearer | The VAPID public key browsers subscribe with |
@@ -27,15 +28,16 @@ reach them.
 ## Tools
 
 Every tool except `gmail_draft_reply` is `read` and `untrusted`, so using it taints the session. Google content is
-fetched per call and never stored. The four reply-draft tools exist only while `drafts.enabled` is on.
+fetched per call and never stored. The reply-draft tools exist only while `drafts.enabled` is on, and `chat_reply_candidates` also needs `drafts.chat`.
 
 | Tool | Returns | Google call |
 | :- | :- | :- |
 | `calendar_events` | Events in a window (default: today in `timezone`, at most `google.calendarMaxWindowDays`). Each has start/end in local time, all-day, `declined`, `free`, `videoCall`, a truncated description and a `link` to the event in Google Calendar | `events.list` per calendar in `google.calendars` |
-| `gmail_recent_important` | Unread Important Inbox mail from the window (default 24h, at most 15): sender, subject, time, Gmail snippet | `messages.list` with `is:unread is:important in:inbox newer_than:Nd`, then `messages.get` with `format=metadata` only (never `full` or `raw`) |
-| `chat_recent_mentions` | Unread direct messages and messages that @mention me, from the window | `spaces.list`, then per recently active space `users/me/spaces/*/spaceReadState` and `spaces.messages.list` |
+| `gmail_recent_important` | Unread Important Inbox mail from the window (default 24h, at most 15): sender, subject, time, Gmail snippet, `ref` and a `link` to the thread | `messages.list` with `is:unread is:important in:inbox newer_than:Nd`, then `messages.get` with `format=metadata` only (never `full` or `raw`) |
+| `chat_recent_mentions` | Unread direct messages and messages that @mention me, from the window, each with a `ref` and a `link` to the conversation | `spaces.list`, then per recently active space `users/me/spaces/*/spaceReadState` and `spaces.messages.list` |
 | `gmail_reply_candidates` | Threads from the last `drafts.windowHours` where I'm in To or Cc and the newest message isn't mine: thread and message IDs, sender, subject, time, whether I'm in To or Cc, and whether the newest message @-tags me. No bodies | `messages.list` with `newer_than:Nd {to:me cc:me} -in:sent -in:drafts -in:chats -in:spam -in:trash`, then `threads.get` with `format=metadata` |
 | `gmail_thread` | One thread as plain text, oldest first, with quoted history and drafts removed and each body truncated to `drafts.bodyMaxChars`. No attachments. Threads whose newest message is older than `drafts.threadMaxAgeDays` are refused with `thread_too_old` | `threads.get` with `format=metadata`, then (only inside the age limit) `format=full` |
+| `chat_reply_candidates` | Conversations from the last `drafts.windowHours` that may need a reply from me: direct messages where someone else wrote last, and threads in shared spaces that @mention me after my own last message. Each has its latest 10 messages of at most 1,000 characters. Messages from apps don't count. Without `google.chat.selfUserId` it returns `selfKnown: false` and no items | `spaces.list`, then `spaces.messages.list` per recently active space |
 | `gmail_draft_reply` | `write_internal`, trusted, not outbound-capable. Takes `{threadId, answersMessageId, body}` only (strict). Puts a reply-all draft in the thread, or replaces steward's own untouched draft there. Recipients, subject and threading headers come from the thread, never from the arguments. Returns `{outcome, link}` or `{outcome: "skipped", reason}`; reasons are `thread changed`, `already drafted`, `you're editing a draft`, `another draft exists in this thread`, `no one to reply to` and `cap reached` (more than `drafts.maxPerRun` drafts in one session) | `threads.get`, `drafts.list`, `drafts.get`, then `drafts.create` or `drafts.update` |
 | `gmail_sent_reply` | Whether I replied in a thread steward drafted in, and if so the text of my first reply after the answered message, quotes stripped. Other people's messages are never returned. Marks the draft record resolved | `threads.get` with `format=full` |
 
@@ -102,7 +104,7 @@ the chat thread id.
 ## Configuration
 
 `steward.yaml` (path from `STEWARD_CONFIG`, default `/etc/steward/steward.yaml`) is shared with the app.
-See `packages/config/src/schema.ts`. The gateway uses `model`, `google`, `timezone` and `approvals`.
+See `packages/config/src/schema.ts`. The gateway uses `model`, `google`, `timezone`, `approvals` and `timeBlocks`.
 
 | Env var | Default | Purpose |
 | :- | :- | :- |
@@ -118,10 +120,11 @@ environment and never logged or returned.
 | Env var | Secret | Used for |
 | :- | :- | :- |
 | `STEWARD_CALLER_TOKEN` | `steward-caller` | Authenticating steward's MCP calls (shared with the app) |
+| `STEWARD_APP_TOKEN` | `steward-app` | Authenticating the app on `/app/mcp`. Never given to the agent, and refused when it equals the caller token. Required only while `timeBlocks.enabled` is on |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | `gateway-google` | Google Workspace reads, and Gmail drafts through the guard |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | `gateway-vapid` | Web push |
 
-If any is missing, the gateway still starts but is not ready. Without a caller token, every MCP
+If a required one is missing, the gateway still starts but is not ready. Without a caller token, every MCP
 request is rejected.
 
 ## Data (`GATEWAY_DB`)

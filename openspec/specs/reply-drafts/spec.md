@@ -124,6 +124,25 @@ Each run SHALL store a summary in the app listing the drafts it wrote, each with
 - **WHEN** the candidate search fails
 - **THEN** the summary says mail could not be read, and no drafts are written
 
+### Requirement: Google Chat replies
+A drafting run SHALL also write replies for Google Chat, unless that is switched off in config. It SHALL consider direct messages where someone else wrote last, and threads in shared spaces that @mention me after my own last message, within the same window as mail. The explicit request filter, the cap and my writing style SHALL apply as they do for mail. Google Chat has no drafts, so steward SHALL store the reply and let me copy it and open the conversation. The replies SHALL be written by a model call without tools, and steward SHALL NOT write anything to Google Chat.
+
+#### Scenario: Question in a direct message
+- **WHEN** a colleague's last direct message asks me to send a file
+- **THEN** the run summary shows a reply I can copy, and a link that opens the conversation
+
+#### Scenario: Already answered
+- **WHEN** I wrote the last message in a conversation
+- **THEN** no reply is written for it
+
+#### Scenario: Nothing new
+- **WHEN** a conversation's newest message already has a steward reply
+- **THEN** the next run leaves it out
+
+#### Scenario: Chat unavailable
+- **WHEN** Google Chat can't be read
+- **THEN** the mail drafts are still written, and the summary says Google Chat could not be read
+
 ### Requirement: Draft feedback
 Each draft entry in a run summary SHALL have a feedback box. Feedback I submit SHALL be saved to writing-style memory as specified in `writing-style-memory`.
 

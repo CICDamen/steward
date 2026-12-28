@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { draftRoute } from "../App.js";
 import type { DraftItem, DraftRun, StyleMemory } from "../types.js";
-import { DraftSummary, DraftsToolbar, RUN_FAILURES, senderName } from "./DraftsView.js";
+import { CHAT_PROBLEMS, DraftSummary, DraftsToolbar, RUN_FAILURES, senderName } from "./DraftsView.js";
 import { DraftsTabs } from "./DraftsTabs.js";
 import { type StyleActions, StyleMemoryView } from "./StyleMemory.js";
 
@@ -16,6 +16,7 @@ const text = (el: React.ReactElement) =>
 
 const item = (id: number, outcome: DraftItem["outcome"], sender: string, subject: string, reason: string): DraftItem => ({
   id,
+  channel: "mail",
   threadId: `t${id}`,
   sender,
   subject,
@@ -33,6 +34,7 @@ const RUN: DraftRun = {
   finishedAt: Date.parse("2026-12-29T12:32:00+01:00"),
   status: "ok",
   error: null,
+  chat: null,
   items: [
     item(1, "created", "Ana Silva <ana@example.com>", "Can you confirm Friday?", "confirms Friday"),
     item(2, "replaced", "bob@example.com", "Budget", "answers the budget question"),
@@ -57,6 +59,16 @@ describe("run summary", () => {
     for (const reason of ["asks Anna, not you", "informational, no request", "cap reached"]) expect(t).toContain(reason);
     expect(t).not.toContain("ana@example.com");
     expect(t).toContain("steward never sends");
+  });
+
+  it("shows Chat replies to copy, with a link to the conversation, apart from the Gmail drafts", () => {
+    const chat: DraftItem = { ...item(9, "created", "Jo", "Direct message", "agrees"), channel: "chat", link: "https://chat.google.com/dm/a", body: "Will do." };
+    const out = html(<DraftSummary run={{ ...RUN, chat: "ok", items: [...RUN.items, chat] }} />);
+    expect(out).toContain("Will do.");
+    expect(out).toMatch(/<button type="button">Copy<\/button><a class="button secondary" href="https:\/\/chat\.google\.com\/dm\/a"/);
+    expect(out.match(/Open draft in Gmail/g)).toHaveLength(2);
+    expect(text(<DraftSummary run={{ ...RUN, chat: "unreadable" }} />)).toContain(CHAT_PROBLEMS.unreadable);
+    expect(text(<DraftSummary run={RUN} />)).not.toContain("Replies for Google Chat");
   });
 
   it("says mail could not be read when the run failed that way", () => {

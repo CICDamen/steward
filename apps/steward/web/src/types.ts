@@ -47,8 +47,9 @@ export interface Brief {
   events: BriefEvent[];
   conflicts: { a: string; b: string; aTitle: string; bTitle: string }[];
   firstFreeBlock: { start: string; end: string; minutes: number } | null;
-  mail: { sender: string; gist: string }[];
-  chat: { sender: string; space: string; gist: string }[];
+  /** Not every stored brief has links. */
+  mail: { sender: string; gist: string; link?: string | null }[];
+  chat: { sender: string; space: string; gist: string; link?: string | null }[];
   suggestion: string;
   sourceErrors: ("calendar" | "mail" | "chat")[];
 }
@@ -73,6 +74,7 @@ export { type ToolIcon, toolMeta } from "@steward/shared/tools";
 
 export interface DraftItem {
   id: number;
+  channel: "mail" | "chat";
   threadId: string;
   sender: string;
   subject: string;
@@ -90,6 +92,7 @@ export interface DraftRun {
   finishedAt: number | null;
   status: "running" | "ok" | "failed";
   error: "mail_unreadable" | "model_auth" | "failed" | null;
+  chat: "ok" | "unreadable" | "no_self" | "failed" | null;
   items: DraftItem[];
 }
 

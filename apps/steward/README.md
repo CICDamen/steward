@@ -65,7 +65,7 @@ Tool events carry the tool's identity and outcome only, never its arguments or r
 - **Window title:** `steward · <view>`, so the Mac's Window menu and app switcher show the open conversation or section.
 - **Home (`/`):** an intro chat. A scripted greeting from `/api/home`, suggestion chips (What's next?, Today's brief, Any conflicts today?, Anything urgent in mail or chat?) and a composer. A chip or typed message creates a thread and opens `/t/:id` with the prompt in `history.state.autoSend`; the thread view sends it once and clears it, so a reload does not resend. The brief chip opens today's brief thread, and is disabled until it exists.
 - **Tasks (`/tasks`):** open tasks grouped by when they are due, or by project, with finish and Undo, a line that adds a task from its title, a form for every field, filters kept in the address, and project and label management. Pasting text or an image anywhere on the page, outside a field, opens the capture box. The form, the capture box and the review are native dialogs, so single-key shortcuts are off while one is open.
-- **Calendar links:** event titles in the brief and on the Conflicts page open the event in Google Calendar, and the brief's "Today" heading opens that day. The links come from the calendar tool; the brief prompt leaves them out.
+- **Links to Google:** in the brief, event titles, mail and chat senders and the section headings open Google Calendar, Gmail and Google Chat. So do events on the Conflicts page and skipped threads on Reply drafts. The addresses come from the tools: for mail and chat the model only copies an item's `ref`, and an unknown one gets no link. In chat replies the model writes links itself, from the `link` field of tool results.
 - **Morning briefs (`/briefs`):** every kept brief, newest first, linked as "Previous briefs" from each brief.
 - **Conflicts (`/conflicts`):** today's overlapping events, read live. The conflict badges on today's brief, the conflict notification and `g` `c` open it.
 - **Book time:** the calendar button on a task lists free times that fit its estimate. Each opens Google Calendar with the title and time filled in, and I save the event there. steward writes nothing and doesn't know whether I saved it.
@@ -124,7 +124,10 @@ A run missed while the app was down is skipped, not caught up. Only one run goes
    (the newest message must explicitly ask me for a reply, decision or action; an @-tag alone isn't enough), the
    language rule, my style rules and the most recent example pairs. It answers with a decision and reason per thread.
    Which drafts exist comes from the gateway's own answers to the draft tool, not from the model.
-4. **Store** the summary and each draft's text, and push `drafts_ready` if at least one draft was written.
+4. **Google Chat:** Chat has no drafts, so steward writes the reply text and keeps it. The gateway finds conversations that
+   address me, and one model call without tools decides and writes, at most `drafts.maxPerRun` replies. I copy a reply and
+   paste it in Chat. A problem here is shown on the page and doesn't fail the run. Learning from sent replies covers mail only.
+5. **Store** the summary and each draft's text, and push `drafts_ready` if at least one draft was written.
 
 Recipients, subject and threading always come from the thread; the gateway builds them and refuses everything but
 reads and draft writes. See [apps/gateway/README.md](../gateway/README.md#gmail-guard).
@@ -166,6 +169,14 @@ Both apps read `steward.yaml` from `STEWARD_CONFIG` (default `/etc/steward/stewa
 | `retention.chatDays` | `90` | Messages, briefs and agent transcripts older than this are deleted daily at 03:15 |
 | `owner.name` | unset | My name, so the agent recognises my own mail, invites and notifications and addresses me as "you" |
 | `owner.emails` | `[]` | My addresses (usually from `STEWARD_OWNER_EMAILS`). Required when drafting is on |
+<<<<<<< HEAD
+| `timeBlocks.enabled` | `false` | Calendar time for tasks. While on, both pods need `STEWARD_APP_TOKEN` |
+| `timeBlocks.days`, `.start`, `.end` | `[1, 2, 3, 4, 5]`, `09:00`, `17:30` | Working days (1 is Monday) and hours, in `timezone`, that blocks stay inside |
+| `timeBlocks.horizonDays` | `10` | How many working days ahead blocks may be placed |
+| `timeBlocks.maxBlockMinutes` | `120` | Longer tasks are split into blocks of at most this length |
+=======
+| `drafts.chat` | `true` | Also write replies for Google Chat while drafting is on. Needs `google.chat.enabled` and `google.chat.selfUserId` |
+>>>>>>> origin/main
 | `drafts.enabled` | `false` | Reply drafting on or off. Off also removes the gateway's reply tools |
 | `drafts.times` | `08:30`, `12:30`, `16:30` | Drafting times, Monday to Friday, in `timezone` |
 | `drafts.windowHours` | `24` | Candidate threads: newest message within this window |
@@ -185,6 +196,7 @@ Environment:
 |---|---|---|
 | `STEWARD_DATA` | `/data` | `steward.db`, `claude/` (`CLAUDE_CONFIG_DIR`), `capture/` (one config directory per running capture) and `work/` (empty CLI working directory) |
 | `STEWARD_CALLER_TOKEN` | required | Shared secret for the gateway's MCP and push API |
+| `STEWARD_APP_TOKEN` | unset | Shared secret for the gateway's app-only tools. Required while `timeBlocks.enabled` is on. The agent never gets it |
 | `STEWARD_OWNER_EMAILS` | unset | My email addresses, comma-separated (overrides `owner.emails`). Comes from a Secret so the addresses stay out of the public config repo. The gateway reads it too |
 | `PORT` | `3000` | HTTP port |
 | `STEWARD_UI_DIR` | `public/` next to `dist/` | Built PWA |

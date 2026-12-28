@@ -1,3 +1,4 @@
+import { TOOL_PREFIX } from "./agent/options.js";
 import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { parseConfig } from "@steward/config";
 import type { CalendarEvent } from "@steward/shared";
@@ -6,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { FAKE_TOKEN, type FakeGateway, startFakeGateway } from "../test/fake-gateway.js";
 import type { QueryFn } from "./agent/runner.js";
 import { createAuditLog } from "./audit/log.js";
-import { type Brief, briefOutputSchema, briefStatus, calendarFacts, needsCatchUp, runBrief } from "./brief.js";
+import { type Brief, briefOutputSchema, briefStatus, calendarFacts, collectLinks, needsCatchUp, runBrief } from "./brief.js";
 import { openDb } from "./db.js";
 import { createGatewayClient } from "./gateway.js";
 import { dailyPattern } from "./scheduler.js";
@@ -88,7 +89,7 @@ describe("morning brief", () => {
     expect(brief.events.map((e) => [e.id, e.conflict])).toEqual([["a", true], ["b", true], ["c", false]]);
     expect(brief.conflicts).toEqual([{ a: "a", b: "b", aTitle: "Meeting a", bTitle: "Meeting b" }]);
     expect(brief.firstFreeBlock).toEqual({ start: "2026-12-28T08:00:00+01:00", end: "2026-12-28T09:00:00+01:00", minutes: 60 });
-    expect(brief.mail).toEqual(MODEL_OUT.mail);
+    expect(brief.mail).toEqual([{ ...MODEL_OUT.mail[0], link: null }]);
     expect(brief.sourceErrors).toEqual([]);
     expect(gw.pushes).toEqual(["brief_ready"]);
     // The calendar was read under the brief thread's session; the model got a schema and the facts.
@@ -196,5 +197,39 @@ describe("brief schedule", () => {
   it("uses a draft-07 schema with every field required", () => {
     expect(briefOutputSchema.$schema).toBe("http://json-schema.org/draft-07/schema#");
     expect(briefOutputSchema.required).toEqual(["mail", "chat", "suggestion", "sourceErrors"]);
+  });
+});
+
+describe("brief links", () => {
+  it("come from the tool results, and only as https addresses", () => {
+    const links = new Map<string, string>();
+    const collect = collectLinks(links);
+    const answer = (items: unknown[]) => [{ type: "text", text: JSON.stringify({ items }) }];
+    collect("gmail_recent_important", {}, answer([{ from: "Alex", ref: "t1", link: "https://mail.google.com/mail/u/0/#all/t1" }, { ref: "", link: null }]));
+    collect("chat_recent_mentions", {}, answer([{ ref: "spaces/a/messages/b", link: "javascript:alert(1)" }]));
+    collect("calendar_events", {}, answer([{ ref: "e", link: "https://example.com" }]));
+    collect("chat_recent_mentions", {}, "not json");
+    expect([...links]).toEqual([["t1", "https://mail.google.com/mail/u/0/#all/t1"]]);
+  });
+
+  it("are attached to the items whose ref the model copied, and never taken from the model", async () => {
+    const out = { ...MODEL_OUT, mail: [{ sender: "Alex", gist: "Contract", ref: "t1", link: "https://evil.example" }, { sender: "Sam", gist: "Slides", ref: "made-up" }] };
+    const { deps, store } = await setup([ok(out)]);
+    const run = deps.queryFn;
+    deps.queryFn = ((args: { prompt: string; options: Options }) => {
+      const hook = args.options.hooks!.PostToolUse![0]!.hooks[0]!;
+      const event = { hook_event_name: "PostToolUse", tool_name: `${TOOL_PREFIX}gmail_recent_important`, tool_input: {}, tool_response: JSON.stringify({ items: [{ ref: "t1", link: "https://mail.google.com/x" }] }) };
+      const inner = run(args as never);
+      return (async function* () {
+        await hook(event as never, undefined, { signal: new AbortController().signal });
+        yield* inner;
+      })();
+    }) as never;
+    await runBrief(deps, DATE);
+    const brief = JSON.parse(store.messages(store.listThreads("brief")[0]!.id)[0]!.content) as Brief;
+    expect(brief.mail).toEqual([
+      { sender: "Alex", gist: "Contract", link: "https://mail.google.com/x" },
+      { sender: "Sam", gist: "Slides", link: null },
+    ]);
   });
 });

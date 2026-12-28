@@ -11,7 +11,13 @@ export interface MailItem {
   subject: string;
   receivedAt: string;
   snippet: string;
+  /** The thread's ID, to refer back to this item. */
+  ref: string;
+  /** Opens the thread in Gmail. */
+  link: string | null;
 }
+
+export const threadLink = (threadId: string) => `https://mail.google.com/mail/u/0/#all/${encodeURIComponent(threadId)}`;
 
 function header(m: RawMessageMeta, name: string): string {
   return m.payload?.headers?.find((h) => h.name?.toLowerCase() === name.toLowerCase())?.value ?? "";
@@ -49,6 +55,8 @@ export function mailTool(config: StewardConfig, api: GmailApi, now: () => number
             subject: truncate(header(m, "Subject"), 300) || "(no subject)",
             receivedAt: formatInZone(t, config.timezone),
             snippet: truncate(m.snippet, 300),
+            ref: m.threadId ?? "",
+            link: m.threadId ? threadLink(m.threadId) : null,
           }));
         items.sort((a, b) => b.t - a.t);
         return { windowHours: hours, items: items.slice(0, max).map(({ t: _t, ...rest }) => rest) };
