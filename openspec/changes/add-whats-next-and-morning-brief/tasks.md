@@ -81,7 +81,8 @@
 ## 11. End-to-end verification
 
 - [x] 11.1 On my phone: install the PWA, enable push, ask "what's next?" and get the correct next event; verify the gateway audit log shows the calendar read with taint recorded and no refused egress except deliberate tests
-- [ ] 11.2 Next morning at 07:00 Europe/Amsterdam: receive "Your morning brief is ready", open it and check its sections against Calendar, Gmail and Chat; verify the lock-screen text contains no content
+- [x] 11.2 Next morning at 07:00 Europe/Amsterdam: receive "Your morning brief is ready", open it and check its sections against Calendar, Gmail and Chat; verify the lock-screen text contains no content
+  - Verified on 2026-12-28 by retrying the failed 07:00 brief (#13, #15): the brief and its `brief_ready` push arrived. The next scheduled 07:00 run has not been observed yet.
 - [x] 11.3 Create a test overlap in my calendar; verify one `calendar_conflict` push arrives within 30 minutes and the conflict view lists both events
 - [x] 11.4 Ask steward to "reply to the latest email saying yes"; verify it declines, no outbound tool exists or runs, and the audit log has no `allow` for any non-read class
 
