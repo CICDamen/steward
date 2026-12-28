@@ -33,9 +33,151 @@ datatype CalendarGateReason = allowed | method_not_allowed | not_on_allowlist | 
 
 datatype CalendarGateDecision = CalendarGateDecision(verdict: string, reason: CalendarGateReason, route: CalendarRoute, id: string)
 
+function isEventIdCode(c: int): bool
+{
+  (((c >= 48) && (c <= 57)) || ((c >= 97) && (c <= 118)))
+}
+
+function isCalendarIdCode(c: int): bool
+{
+  ((((((((c >= 48) && (c <= 57)) || ((c >= 65) && (c <= 90))) || ((c >= 97) && (c <= 122))) || (c == 45)) || (c == 46)) || (c == 95)) || (c == 37))
+}
+
+function eventIdRunEnd(s: string, i: nat): int
+  requires (i <= |s|)
+  decreases (|s| - i)
+{
+  if (i >= |s|) then
+    |s|
+  else
+    if !(isEventIdCode((s[i] as int))) then
+      i
+    else
+      eventIdRunEnd(s, (i + 1))
+}
+
+lemma eventIdRunEnd_ensures(s: string, i: nat)
+  requires (i <= |s|)
+  ensures (i <= eventIdRunEnd(s, i))
+  ensures (eventIdRunEnd(s, i) <= |s|)
+  ensures forall j: nat :: ((i <= j) ==> (j < eventIdRunEnd(s, i)) ==> ((((s[j] as int) >= 48) && ((s[j] as int) <= 57)) || (((s[j] as int) >= 97) && ((s[j] as int) <= 118))))
+{
+}
+
+function calendarIdRunEnd(s: string, i: nat): int
+  requires (i <= |s|)
+  decreases (|s| - i)
+{
+  if (i >= |s|) then
+    |s|
+  else
+    if !(isCalendarIdCode((s[i] as int))) then
+      i
+    else
+      calendarIdRunEnd(s, (i + 1))
+}
+
+lemma calendarIdRunEnd_ensures(s: string, i: nat)
+  requires (i <= |s|)
+  ensures (i <= calendarIdRunEnd(s, i))
+  ensures (calendarIdRunEnd(s, i) <= |s|)
+  ensures forall j: nat :: ((i <= j) ==> (j < calendarIdRunEnd(s, i)) ==> (((((((((s[j] as int) >= 48) && ((s[j] as int) <= 57)) || (((s[j] as int) >= 65) && ((s[j] as int) <= 90))) || (((s[j] as int) >= 97) && ((s[j] as int) <= 122))) || ((s[j] as int) == 45)) || ((s[j] as int) == 46)) || ((s[j] as int) == 95)) || ((s[j] as int) == 37)))
+{
+}
+
+function leadingEventId(s: string): string
+{
+  var n := eventIdRunEnd(s, 0);
+  if ((n <= 0) || (n > |s|)) then
+    ""
+  else
+    s[0..n]
+}
+
+lemma leadingEventId_ensures(s: string)
+  ensures forall j: nat :: ((j < |leadingEventId(s)|) ==> ((((leadingEventId(s)[j] as int) >= 48) && ((leadingEventId(s)[j] as int) <= 57)) || (((leadingEventId(s)[j] as int) >= 97) && ((leadingEventId(s)[j] as int) <= 118))))
+{
+}
+
+function leadingCalendarId(s: string): string
+{
+  var n := calendarIdRunEnd(s, 0);
+  if ((n <= 0) || (n > |s|)) then
+    ""
+  else
+    s[0..n]
+}
+
+lemma leadingCalendarId_ensures(s: string)
+  ensures forall j: nat :: ((j < |leadingCalendarId(s)|) ==> (((((((((leadingCalendarId(s)[j] as int) >= 48) && ((leadingCalendarId(s)[j] as int) <= 57)) || (((leadingCalendarId(s)[j] as int) >= 65) && ((leadingCalendarId(s)[j] as int) <= 90))) || (((leadingCalendarId(s)[j] as int) >= 97) && ((leadingCalendarId(s)[j] as int) <= 122))) || ((leadingCalendarId(s)[j] as int) == 45)) || ((leadingCalendarId(s)[j] as int) == 46)) || ((leadingCalendarId(s)[j] as int) == 95)) || ((leadingCalendarId(s)[j] as int) == 37)))
+{
+}
+
+function hasBlockIdFrom(ids: seq<string>, id: string, i: nat): bool
+  decreases (|ids| - i)
+{
+  if (i >= |ids|) then
+    false
+  else
+    ((ids[i] == id) || hasBlockIdFrom(ids, id, (i + 1)))
+}
+
+lemma hasBlockIdFrom_ensures(ids: seq<string>, id: string, i: nat)
+  ensures (hasBlockIdFrom(ids, id, i) <==> exists j: nat :: (((i <= j) && (j < |ids|)) && (ids[j] == id)))
+{
+}
+
+function denyCalendar(reason: CalendarGateReason): CalendarGateDecision
+{
+  CalendarGateDecision("deny", reason, CalendarRoute.unmatched, "")
+}
+
+function allowCalendar(route: CalendarRoute, id: string): CalendarGateDecision
+{
+  CalendarGateDecision("allow", CalendarGateReason.allowed, route, id)
+}
+
+function isPathTrick(id: string): bool
+{
+  ((((((id == ".") || (StringIndexOf(id, "..") >= 0)) || (StringIndexOf(id, "%2e") >= 0)) || (StringIndexOf(id, "%2E") >= 0)) || (StringIndexOf(id, "%2f") >= 0)) || (StringIndexOf(id, "%2F") >= 0))
+}
+
 function gateCalendarRequest(method_: string, url: string, blockEventIds: seq<string>): CalendarGateDecision
 {
-  CalendarGateDecision("deny", CalendarGateReason.not_on_allowlist, CalendarRoute.unmatched, "")
+  if (method_ == "POST") then
+    if (url == "https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=none") then
+      allowCalendar(CalendarRoute.event_create, "")
+    else
+      denyCalendar(CalendarGateReason.not_on_allowlist)
+  else
+    var eventPrefix := "https://www.googleapis.com/calendar/v3/calendars/primary/events/";
+    var eventRest := (if (|url| >= |eventPrefix| && url[..|eventPrefix|] == eventPrefix) then url[|eventPrefix|..] else "");
+    var eventId := leadingEventId(eventRest);
+    if ((method_ == "PATCH") || (method_ == "DELETE")) then
+      if ((eventId == "") || (url != ((eventPrefix + eventId) + "?sendUpdates=none"))) then
+        denyCalendar(CalendarGateReason.not_on_allowlist)
+      else
+        if !(hasBlockIdFrom(blockEventIds, eventId, 0)) then
+          denyCalendar(CalendarGateReason.not_a_steward_block)
+        else
+          allowCalendar((if (method_ == "PATCH") then CalendarRoute.event_update else CalendarRoute.event_delete), eventId)
+    else
+      if (method_ == "GET") then
+        if ((eventId != "") && (url == (eventPrefix + eventId))) then
+          allowCalendar(CalendarRoute.event_get, eventId)
+        else
+          var calendarPrefix := "https://www.googleapis.com/calendar/v3/calendars/";
+          var calendarRest := (if (|url| >= |calendarPrefix| && url[..|calendarPrefix|] == calendarPrefix) then url[|calendarPrefix|..] else "");
+          var calendarId := leadingCalendarId(calendarRest);
+          if ((calendarId == "") || isPathTrick(calendarId)) then
+            denyCalendar(CalendarGateReason.not_on_allowlist)
+          else
+            if ((url == ((calendarPrefix + calendarId) + "/events")) || (|url| >= |((calendarPrefix + calendarId) + "/events?")| && url[..|((calendarPrefix + calendarId) + "/events?")|] == ((calendarPrefix + calendarId) + "/events?"))) then
+              allowCalendar(CalendarRoute.events_list, calendarId)
+            else
+              denyCalendar(CalendarGateReason.not_on_allowlist)
+      else
+        denyCalendar(CalendarGateReason.method_not_allowed)
 }
 
 lemma gateCalendarRequest_ensures(method_: string, url: string, blockEventIds: seq<string>)

@@ -19,11 +19,83 @@ export interface CalendarGateDecision {
   id: string;
 }
 
+/** Whether a UTF-16 code unit is allowed in the ID of a Google Calendar event: [a-v0-9]. */
+export function isEventIdCode(c: number): boolean {
+  return (c >= 48 && c <= 57) || (c >= 97 && c <= 118);
+}
+
+/** Whether a code unit is allowed in a calendar ID as written in a URL: [A-Za-z0-9_.%-]. */
+export function isCalendarIdCode(c: number): boolean {
+  return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 45 || c === 46 || c === 95 || c === 37;
+}
+
+/** The end of the run of event ID characters in `s` that starts at index i. */
+export function eventIdRunEnd(s: string, i: number): number {
+  //@ type i nat
+  //@ requires i <= s.length
+  //@ decreases s.length - i
+  //@ ensures i <= \result && \result <= s.length
+  //@ ensures forall(j: nat, i <= j && j < \result ==> ((s.charCodeAt(j) >= 48 && s.charCodeAt(j) <= 57) || (s.charCodeAt(j) >= 97 && s.charCodeAt(j) <= 118)))
+  if (i >= s.length) return s.length;
+  if (!isEventIdCode(s.charCodeAt(i))) return i;
+  return eventIdRunEnd(s, i + 1);
+}
+
+/** The end of the run of calendar ID characters in `s` that starts at index i. */
+export function calendarIdRunEnd(s: string, i: number): number {
+  //@ type i nat
+  //@ requires i <= s.length
+  //@ decreases s.length - i
+  //@ ensures i <= \result && \result <= s.length
+  //@ ensures forall(j: nat, i <= j && j < \result ==> ((s.charCodeAt(j) >= 48 && s.charCodeAt(j) <= 57) || (s.charCodeAt(j) >= 65 && s.charCodeAt(j) <= 90) || (s.charCodeAt(j) >= 97 && s.charCodeAt(j) <= 122) || s.charCodeAt(j) === 45 || s.charCodeAt(j) === 46 || s.charCodeAt(j) === 95 || s.charCodeAt(j) === 37))
+  if (i >= s.length) return s.length;
+  if (!isCalendarIdCode(s.charCodeAt(i))) return i;
+  return calendarIdRunEnd(s, i + 1);
+}
+
+/** The event ID `s` starts with, or "" when it starts with none. */
+export function leadingEventId(s: string): string {
+  //@ ensures forall(j: nat, j < \result.length ==> ((\result.charCodeAt(j) >= 48 && \result.charCodeAt(j) <= 57) || (\result.charCodeAt(j) >= 97 && \result.charCodeAt(j) <= 118)))
+  const n = eventIdRunEnd(s, 0);
+  if (n <= 0 || n > s.length) return "";
+  return s.slice(0, n);
+}
+
+/** The calendar ID `s` starts with, or "" when it starts with none. */
+export function leadingCalendarId(s: string): string {
+  //@ ensures forall(j: nat, j < \result.length ==> ((\result.charCodeAt(j) >= 48 && \result.charCodeAt(j) <= 57) || (\result.charCodeAt(j) >= 65 && \result.charCodeAt(j) <= 90) || (\result.charCodeAt(j) >= 97 && \result.charCodeAt(j) <= 122) || \result.charCodeAt(j) === 45 || \result.charCodeAt(j) === 46 || \result.charCodeAt(j) === 95 || \result.charCodeAt(j) === 37))
+  const n = calendarIdRunEnd(s, 0);
+  if (n <= 0 || n > s.length) return "";
+  return s.slice(0, n);
+}
+
+/** Some entry of `ids` from index i on equals `id`. */
+export function hasBlockIdFrom(ids: string[], id: string, i: number): boolean {
+  //@ type i nat
+  //@ decreases ids.length - i
+  //@ ensures \result <==> exists(j: nat, i <= j && j < ids.length && ids[j] === id)
+  if (i >= ids.length) return false;
+  if (ids[i] === id) return true;
+  return hasBlockIdFrom(ids, id, i + 1);
+}
+
+function denyCalendar(reason: CalendarGateReason): CalendarGateDecision {
+  return { verdict: "deny", reason: reason, route: "unmatched", id: "" };
+}
+
+function allowCalendar(route: CalendarRoute, id: string): CalendarGateDecision {
+  return { verdict: "allow", reason: "allowed", route: route, id: id };
+}
+
+/** Whether a calendar ID could be read as a step in the path: ".", "..", or an encoded dot or slash. */
+export function isPathTrick(id: string): boolean {
+  return id === "." || id.includes("..") || id.includes("%2e") || id.includes("%2E") || id.includes("%2f") || id.includes("%2F");
+}
+
 /**
  * Checks one HTTP request to Google Calendar, given exactly as it will be sent: the method and the
  * full URL. `blockEventIds` are the events steward created, the only ones it may change or delete.
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- the gate denies everything while its contracts are in review
 export function gateCalendarRequest(method: string, url: string, blockEventIds: string[]): CalendarGateDecision {
   // C1: an allowed request matched one allowlisted route, and "allowed" is the reason of exactly those.
   //@ ensures \result.verdict === "allow" ==> \result.route !== "unmatched"
@@ -46,5 +118,28 @@ export function gateCalendarRequest(method: string, url: string, blockEventIds: 
   //@ ensures \result.verdict === "allow" && method === "POST" ==> url === "https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=none"
   // C3 and C4: a change or delete is exactly the address of an event steward created, and the ID reported is that event's.
   //@ ensures \result.verdict === "allow" && (method === "PATCH" || method === "DELETE") ==> exists(k: nat, k < blockEventIds.length && blockEventIds[k] === \result.id) && url === "https://www.googleapis.com/calendar/v3/calendars/primary/events/" + \result.id + "?sendUpdates=none"
-  return { verdict: "deny", reason: "not_on_allowlist", route: "unmatched", id: "" };
+  if (method === "POST") {
+    if (url === "https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=none") return allowCalendar("event_create", "");
+    return denyCalendar("not_on_allowlist");
+  }
+  const eventPrefix = "https://www.googleapis.com/calendar/v3/calendars/primary/events/";
+  const eventRest = url.startsWith(eventPrefix) ? url.slice(eventPrefix.length) : "";
+  const eventId = leadingEventId(eventRest);
+  if (method === "PATCH" || method === "DELETE") {
+    if (eventId === "" || url !== eventPrefix + eventId + "?sendUpdates=none") return denyCalendar("not_on_allowlist");
+    if (!hasBlockIdFrom(blockEventIds, eventId, 0)) return denyCalendar("not_a_steward_block");
+    return allowCalendar(method === "PATCH" ? "event_update" : "event_delete", eventId);
+  }
+  if (method === "GET") {
+    if (eventId !== "" && url === eventPrefix + eventId) return allowCalendar("event_get", eventId);
+    const calendarPrefix = "https://www.googleapis.com/calendar/v3/calendars/";
+    const calendarRest = url.startsWith(calendarPrefix) ? url.slice(calendarPrefix.length) : "";
+    const calendarId = leadingCalendarId(calendarRest);
+    if (calendarId === "" || isPathTrick(calendarId)) return denyCalendar("not_on_allowlist");
+    if (url === calendarPrefix + calendarId + "/events" || url.startsWith(calendarPrefix + calendarId + "/events?")) {
+      return allowCalendar("events_list", calendarId);
+    }
+    return denyCalendar("not_on_allowlist");
+  }
+  return denyCalendar("method_not_allowed");
 }

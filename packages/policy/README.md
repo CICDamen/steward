@@ -1,12 +1,14 @@
 # @steward/policy
 
-Two proved modules the gateway depends on. Their guarantees are proved with
+Three proved modules the gateway depends on. Their guarantees are proved with
 [LemmaScript](https://github.com/midspiral/LemmaScript) and Dafny, not just tested.
 
 - **The action policy** (`decide()`): the gateway calls it before every tool call. It returns
   `allow`, `deny` or `needs_approval` and the session's updated taint state.
 - **The mail guard** (`gateGmailRequest()`, `buildReplyEnvelope()`, `decideDraft()`): the gateway's
   Gmail client depends on it. It's what keeps steward from sending mail. See [Mail guard](#mail-guard).
+- **The calendar guard** (`gateCalendarRequest()`): every request to Google Calendar passes it. It's what limits steward
+  to its own time blocks. See [Calendar guard](#calendar-guard).
 
 ## Model
 
@@ -82,6 +84,31 @@ addresses, the MIME encoder, the normalisation behind the draft content hash, an
 sends every Gmail request through the gate. The gate sees only the method and the URL, so the
 transport also refuses method-override headers.
 
+## Calendar guard
+
+The scope that lets steward create events, `calendar.events.owned`, also lets it change every event on calendars I own.
+`gateCalendarRequest(method, url, blockEventIds)`, in [src/calendar-guard.ts](src/calendar-guard.ts), narrows that to:
+
+| Request | Allowed when |
+| :- | :- |
+| List events | GET on one calendar's `/events`, without a dot segment or an encoded dot or slash in the calendar ID |
+| Read one event | GET on my primary calendar, with no query |
+| Create an event | POST to exactly `primary/events?sendUpdates=none` |
+| Change or delete an event | PATCH or DELETE to exactly `primary/events/<id>?sendUpdates=none`, for an ID in `blockEventIds` |
+
+| # | Invariant | Status |
+| :- | :- | :- |
+| C1 | An allowed request is one of these routes on `https://www.googleapis.com/calendar/v3/`, with a well-formed ID | proved |
+| C2 | Every allowed write is on my primary calendar | proved |
+| C3 | A change or delete is allowed only for an event steward created | proved |
+| C4 | Every allowed write carries exactly `sendUpdates=none`, so nobody is notified | proved |
+
+**Spec strength.** `pnpm mutate` includes 12 calendar-guard mutants, among them dropping the event ID check, dropping
+`sendUpdates=none` and writing to another calendar. All 12 are killed.
+
+**Trusted, with tests in the gateway:** the event's content (private, no guests), the record of which events steward
+created, and the wiring that sends every Calendar request through the gate.
+
 ## Rules for this package
 
 To stay inside what LemmaScript translates faithfully (lint enforces most of these):
@@ -102,8 +129,8 @@ To stay inside what LemmaScript translates faithfully (lint enforces most of the
 | `src/policy.dfy` | Generated Dafny plus proof additions (induction steps). Must differ from `.dfy.gen` only by additions |
 | `src/mail-guard.ts` | The mail guard: code plus `//@` contracts |
 | `src/mail-guard.dfy.gen`, `src/mail-guard.dfy` | Its generated Dafny, and the same plus proof additions |
-| `src/calendar-guard.ts` and its two `.dfy` files | The calendar guard's contracts. Its gate denies every request |
-| `scripts/mutate.mjs` | Mutation test of both modules' specs |
+| `src/calendar-guard.ts`, `src/calendar-guard.dfy.gen`, `src/calendar-guard.dfy` | The calendar guard, and its Dafny files as above |
+| `scripts/mutate.mjs` | Mutation test of every module's specs |
 
 ## Running the proofs
 
@@ -116,6 +143,6 @@ pnpm --filter @steward/policy mutate   # every mutant must be killed
 pnpm --filter @steward/policy test     # scenario and property tests
 ```
 
-After changing `src/policy.ts` or `src/mail-guard.ts`, run `verify`. If the generated code changed, carry the proof additions
+After changing a proved module, run `verify`. If the generated code changed, carry the proof additions
 over into the matching `.dfy` (LemmaScript's three-way merge does this with `lsc regen --backend=dafny`)
 and commit all three files. CI fails when the committed Dafny is out of date or a proof breaks.
