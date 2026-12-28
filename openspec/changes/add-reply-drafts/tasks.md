@@ -67,11 +67,11 @@
 
 ## 5. Writing-style memory
 
-- [ ] 5.1 Add memory storage: rules with a source link, example pairs, and proposals with pending, accepted and rejected states. Examples and rejected proposals are kept for 90 days. Verify with migration tests and a retention job test (a 91-day-old example is deleted and rules are unchanged).
-- [ ] 5.2 Save draft feedback straight away as a rule linked to its draft. Verify that a test shows the rule exists and links back to the draft.
-- [ ] 5.3 Implement the learning step from D9: check unresolved records through the sent reply tool, mark identical replies accepted, store differing pairs as examples, and make a tool-less model call that returns proposals. Rejected proposal text is never proposed again. Verify with tests for an edited send creating an example and a proposal, an unchanged send creating neither, and a rejected text not coming back.
-- [ ] 5.4 Build the style memory screen: list, add, edit and delete rules; delete examples; accept, edit-then-accept or reject proposals. Verify with component tests, and with a test that a pending proposal is absent from the next run's prompt while an accepted one is present.
-- [ ] 5.5 Document drafting and memory in `apps/steward/README.md`: schedule, config, what's learned and from where, and how to turn it off. Verify that the documented config keys match the schema.
+- [x] 5.1 Add memory storage: rules with a source link, example pairs, and proposals with pending, accepted and rejected states. Examples and rejected proposals are kept for 90 days. Verify with migration tests and a retention job test (a 91-day-old example is deleted and rules are unchanged).
+- [x] 5.2 Save draft feedback straight away as a rule linked to its draft. Verify that a test shows the rule exists and links back to the draft.
+- [x] 5.3 Implement the learning step from D9: check unresolved records through the sent reply tool, mark identical replies accepted, store differing pairs as examples, and make a tool-less model call that returns proposals. Rejected proposal text is never proposed again. Verify with tests for an edited send creating an example and a proposal, an unchanged send creating neither, and a rejected text not coming back.
+- [x] 5.4 Build the style memory screen: list, add, edit and delete rules; delete examples; accept, edit-then-accept or reject proposals. Verify with component tests, and with a test that a pending proposal is absent from the next run's prompt while an accepted one is present.
+- [x] 5.5 Document drafting and memory in `apps/steward/README.md`: schedule, config, what's learned and from where, and how to turn it off. Verify that the documented config keys match the schema.
 
 ## 6. Rollout
 

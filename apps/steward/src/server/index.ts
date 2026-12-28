@@ -16,6 +16,7 @@ import { type DraftTrigger, closeInterruptedRuns, pruneDraftRuns, runDrafts } fr
 import { createGatewayClient } from "./gateway.js";
 import { runRetention } from "./retention.js";
 import { startScheduler } from "./scheduler.js";
+import { learnFromSent } from "./learn.js";
 import { createStore } from "./store.js";
 import { createStyleStore, pruneStyle } from "./style.js";
 
@@ -49,7 +50,9 @@ function main(): void {
   const briefDeps = { db, store, audit, gateway, runtime, queryFn, log };
   const style = createStyleStore(db);
   if (closeInterruptedRuns(db) > 0) log("drafts: closed a run left open by a restart");
-  const draftDeps = { db, audit, gateway, runtime, queryFn, style, log };
+  const learn = () =>
+    learnFromSent({ db, style, gateway, audit, runtime, queryFn, log }).then((r) => log(`learn: ${JSON.stringify(r)}`));
+  const draftDeps = { db, audit, gateway, runtime, queryFn, style, learn, log };
   const draftsJob = (trigger: DraftTrigger) =>
     recordJob(audit, "drafts", null, () => runDrafts(draftDeps, trigger), (r) => ({
       outcome: r !== "busy" && r.status === "failed" ? "error" : "ok",

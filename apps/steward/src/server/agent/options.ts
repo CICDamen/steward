@@ -34,6 +34,8 @@ export interface TurnOptions {
   onRefusal?: OnRefusal;
   /** Told about every gateway tool call that returned, with its arguments and response. */
   onToolResult?: OnToolResult;
+  /** A model call with no tools at all: the gateway isn't connected. */
+  noTools?: boolean;
 }
 
 /** A gateway tool's name (prefix removed), the arguments it was called with, and what it returned. */
@@ -119,6 +121,10 @@ export function queryOptions(rt: AgentRuntime, turn: TurnOptions): Options {
     env: agentEnv(rt),
     hooks: { PreToolUse: [{ hooks: [gatewayGuard(turn.onRefusal, { structuredOutput: Boolean(turn.outputSchema) })] }] },
   };
+  if (turn.noTools) {
+    delete opts.mcpServers;
+    opts.allowedTools = [];
+  }
   if (turn.onToolResult) opts.hooks!.PostToolUse = [{ hooks: [toolResultHook(turn.onToolResult)] }];
   if (turn.resume) opts.resume = turn.resume;
   if (turn.outputSchema) opts.outputFormat = { type: "json_schema", schema: turn.outputSchema };

@@ -4,7 +4,7 @@ The installable web app and the agent. One Node process:
 
 - the chat API and the PWA (React and Vite, `web/`)
 - the agent turns (Claude Agent SDK; tools come only from the gateway over MCP)
-- the scheduler: morning brief, conflict check and retention
+- the scheduler: morning brief, conflict check, reply drafting and retention
 
 It holds no Google or push credentials. Those live in the gateway (`apps/gateway`). Its network egress is limited to the gateway: model traffic goes through the gateway's CONNECT proxy.
 
@@ -20,6 +20,13 @@ It holds no Google or push credentials. Those live in the gateway (`apps/gateway
 | `GET /api/home` | `{partOfDay: morning\|afternoon\|evening\|night, firstName, brief: {status, threadId}}` for the intro chat, computed in `timezone` from `owner.name`. No model call |
 | `GET /api/briefs/today` | `{date, status: ready\|failed\|pending, threadId}` |
 | `GET /api/conflicts/today` | Today's overlapping events, read live from the gateway |
+| `GET /api/drafts/latest` | `{enabled, running, run}`: the latest finished drafting run's summary, and whether a run is in progress |
+| `GET /api/drafts/runs`, `GET /api/drafts/runs/:id` | Recent runs with counts, and one run's summary |
+| `POST /api/drafts/run` | "Run now": 202 when a run starts; 409 while a run is in progress or drafting is off |
+| `POST /api/drafts/items/:id/feedback` | `{text}` on a draft entry: saved straight away as a style rule linked to that draft |
+| `GET /api/style` | `{rules, examples, proposals}` (pending proposals only) |
+| `POST /api/style/rules`, `PUT`/`DELETE /api/style/rules/:id`, `DELETE /api/style/examples/:id` | Add, edit and delete rules; delete examples |
+| `POST /api/style/proposals/:id/accept` (optional `{text}`), `POST /api/style/proposals/:id/reject` | Decide a proposal. Accepting with `text` saves my wording |
 | `GET /api/push/vapid-public-key`, `GET/POST /api/push/devices`, `DELETE /api/push/devices/:id`, `POST /api/push/test` | Pass-through to the gateway's push API |
 | `GET /api/audit/events` | The merged audit trail (gateway records plus this app's runs, tool uses, refusals and jobs), newest first. Filters: `since`, `until`, `type`, `decision`, `tool` (comma lists), `session`, `refusal=1`. Paging: `limit` (1–200) and the opaque `cursor` from `next`. When the gateway can't be reached, returns this app's records with `partial: true` |
 | `GET /api/audit/summary?window=today\|7d\|30d` | Counts for the window in the configured time zone: runs, jobs, tool calls by decision, refusals by source and reason, errors, tokens, cost, tainted sessions, and hourly (today) or daily buckets |
@@ -44,8 +51,10 @@ Tool events carry the tool's identity and outcome only, never its arguments or r
 
 ## UI
 
-- **Header:** menu button, brand, settings (gear) and new-chat buttons, icons only. The menu button shows a dot while refusals are unseen. The menu is a native modal `<dialog>` drawer with New chat, Today's brief, Conflicts, Activity (with the unseen count), Settings and the recent threads (fetched each time it opens). Escape, a backdrop tap or picking an entry closes it and returns focus to the menu button.
+- **Header:** menu button, brand, settings (gear) and new-chat buttons, icons only. The menu button shows a dot while refusals are unseen. The menu is a native modal `<dialog>` drawer with New chat, Today's brief, Reply drafts, Writing style, Conflicts, Activity (with the unseen count), Settings and the recent threads (fetched each time it opens). Escape, a backdrop tap or picking an entry closes it and returns focus to the menu button.
 - **Home (`/`):** an intro chat. A scripted greeting from `/api/home`, suggestion chips (What's next?, Today's brief, Any conflicts today?, Anything urgent in mail or chat?) and a composer. A chip or typed message creates a thread and opens `/t/:id` with the prompt in `history.state.autoSend`; the thread view sends it once and clears it, so a reload does not resend. The brief chip opens today's brief thread, and is disabled until it exists.
+- **Reply drafts (`/drafts/latest`, `/drafts/:runId`):** the latest run's summary. Drafts list sender, subject, what the reply does, an "Open draft in Gmail" link and a feedback box. Skipped threads list their reason. A failed run says why. "Run now" starts a run, and the page checks every few seconds until its summary is stored. The `drafts_ready` notification opens this page.
+- **Writing style (`/style`):** proposals waiting for a decision (accept, edit then accept, reject), rules (add, edit, delete, with where each came from) and example pairs (delete).
 - **Tool steps:** while a reply streams, each tool call shows as an icon, a label and a running, done or failed state. A finished reply keeps a compact row of the tool icons it used, with failures in red.
 - **Replies:** assistant text renders a markdown subset with `web/src/markdown.tsx`: paragraphs, headings, nested bullet and numbered lists, code, **bold**, *italic* and http(s) links. It builds React elements only, never raw HTML, and leaves unclosed markers literal while a reply streams.
 - **Styling:** design tokens in `web/src/styles.css` (light and dark), system fonts, inline SVG icons in `web/src/icons.tsx`. Nothing loads from another origin.
@@ -57,15 +66,53 @@ There is no login: the app is reachable only over the tailnet (Traefik `tailscal
 Besides the gateway's audit log, this app records what only it can see, in append-only tables (`agent_runs`,
 `agent_events`, `job_runs`; triggers refuse deletes, and a run or job can be closed once):
 
-- every agent run (chat turn, retry, brief attempt): trigger, session, model, start and end, outcome, error kind,
+- every agent run (chat turn, retry, brief attempt, drafting run, style learning call): trigger, session, model, start and end, outcome, error kind,
   tokens, cost and tool calls, as reported by the SDK's result message
 - each tool use the agent starts, by name
 - refusals: tools the `PreToolUse` guard blocks (`guard`) and the result's `permission_denials` (`sdk_permission`)
-- scheduler jobs: morning brief, conflict check, retention
+- scheduler jobs: morning brief, conflict check, reply drafting, retention
 
 None of it holds prompts, messages, replies, tool arguments or results. Retention never deletes it. Runs left open
 by a crash are closed as `aborted` at startup. A resumed chat session reports a running cost total, so each run
 stores what it added to it.
+
+## Reply drafts
+
+On weekdays at `drafts.times`, steward prepares Gmail reply drafts that I review and send myself. It never sends.
+A run missed while the app was down is skipped, not caught up. Only one run goes at a time, including "Run now".
+
+1. **Learn** from earlier drafts (below).
+2. **Find candidates** without the model: threads from the last `drafts.windowHours` where I'm in To or Cc and someone
+   else wrote last. If Gmail can't be read, the run stops here and its summary says so.
+3. **Draft:** an agent run with only the thread read and draft tools. Its prompt holds the rules for when to draft
+   (the newest message must explicitly ask me for a reply, decision or action; an @-tag alone isn't enough), the
+   language rule, my style rules and the most recent example pairs. It answers with a decision and reason per thread.
+   Which drafts exist comes from the gateway's own answers to the draft tool, not from the model.
+4. **Store** the summary and each draft's text, and push `drafts_ready` if at least one draft was written.
+
+Recipients, subject and threading always come from the thread; the gateway builds them and refuses everything but
+reads and draft writes. See [apps/gateway/README.md](../gateway/README.md#gmail-guard).
+
+### Writing-style memory
+
+Memory is rules and example pairs, stored in this app's database and shown on the Writing style screen. The drafting
+agent only reads it, in its prompt; it has no tool to change it. It changes in these ways:
+
+- **Feedback** I type on a draft becomes a rule straight away, worded as I typed it and linked to the draft.
+- **My edits** to the rules, examples and proposals on the Writing style screen.
+- **Learning:** at the start of each run, steward asks the gateway (no model) whether I replied in each thread it
+  drafted in, and gets back only my own text with quotes stripped. A reply identical to the draft counts as accepted.
+  A different one is stored as an example pair. A model call with no tools then sees only that pair and the current
+  rules, and returns up to three proposed rules. Proposals wait for me: they aren't used until I accept them, and a
+  rejected text is never proposed again. Proposals that mention addresses, links or copying people are dropped.
+
+Other people's mail never reaches the learning step, so an instruction planted in an email can't become a rule.
+Rules stay until I delete them; examples and rejected proposals expire after `drafts.retentionDays`.
+
+### Turning it off
+
+Set `drafts.enabled: false` and restart both pods. No runs are scheduled, "Run now" is refused, and the gateway stops
+offering the reply tools. Drafts already in Gmail stay there as ordinary drafts. Memory is kept.
 
 ## Configuration
 
@@ -82,6 +129,15 @@ Both apps read `steward.yaml` from `STEWARD_CONFIG` (default `/etc/steward/stewa
 | `conflicts.schedule` | `*/30 6-22 * * *` | Conflict check (cron, in `timezone`) |
 | `retention.chatDays` | `90` | Messages, briefs and agent transcripts older than this are deleted daily at 03:15 |
 | `owner.name` | unset | My name, so the agent recognises my own mail, invites and notifications and addresses me as "you" |
+| `owner.emails` | `[]` | My addresses (usually from `STEWARD_OWNER_EMAILS`). Required when drafting is on |
+| `drafts.enabled` | `false` | Reply drafting on or off. Off also removes the gateway's reply tools |
+| `drafts.times` | `08:30`, `12:30`, `16:30` | Drafting times, Monday to Friday, in `timezone` |
+| `drafts.windowHours` | `24` | Candidate threads: newest message within this window |
+| `drafts.maxPerRun` | `5` | Drafts per run, enforced by the gateway |
+| `drafts.examplesInPrompt` | `5` | Recent example pairs given to a drafting run |
+| `drafts.threadMaxAgeDays` | `14` | Threads older than this aren't read, and a draft with no reply after this long stops being checked |
+| `drafts.bodyMaxChars` | `4000` | Per-message text length the thread tool returns |
+| `drafts.retentionDays` | `90` | Run summaries, draft bodies, example pairs and rejected proposals older than this are deleted daily |
 | `model.id` | `claude-sonnet-5-5` | Model |
 | `model.auth` | `oauth` | `oauth`, `api_key`, `bedrock` or `vertex` (below) |
 | `gateway.url` | required | For example `http://gateway:8080` |
@@ -93,7 +149,7 @@ Environment:
 |---|---|---|
 | `STEWARD_DATA` | `/data` | `steward.db`, `claude/` (`CLAUDE_CONFIG_DIR`) and `work/` (empty CLI working directory) |
 | `STEWARD_CALLER_TOKEN` | required | Shared secret for the gateway's MCP and push API |
-| `STEWARD_OWNER_EMAILS` | unset | My email addresses, comma-separated (overrides `owner.emails`). Comes from a Secret so the addresses stay out of the public config repo |
+| `STEWARD_OWNER_EMAILS` | unset | My email addresses, comma-separated (overrides `owner.emails`). Comes from a Secret so the addresses stay out of the public config repo. The gateway reads it too |
 | `PORT` | `3000` | HTTP port |
 | `STEWARD_UI_DIR` | `public/` next to `dist/` | Built PWA |
 | the selected auth mode's credential | required | See below |
