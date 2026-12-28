@@ -55,7 +55,7 @@ const hdrs = (from: string, subject: string) => ({
 });
 
 export const mail: Record<string, RawMessageMeta> = {
-  m1: { id: "m1", internalDate: String(NOW - 1 * 3_600_000), snippet: "Can you review the Q1 plan before Friday?", payload: hdrs("Ana <ana@example.com>", "Q1 plan review") },
+  m1: { threadId: "t1", id: "m1", internalDate: String(NOW - 1 * 3_600_000), snippet: "Can you review the Q1 plan before Friday?", payload: hdrs("Ana <ana@example.com>", "Q1 plan review") },
   m2: { id: "m2", internalDate: String(NOW - 5 * 3_600_000), snippet: "Your invoice is attached", payload: hdrs("billing@vendor.example", "Invoice December") },
   m3: { id: "m3", internalDate: String(NOW - 30 * 3_600_000), snippet: "Old news", payload: hdrs("old@example.com", "Older than a day") },
 };
@@ -65,7 +65,7 @@ export const SELF = "users/1001";
 export const spaces: RawSpace[] = [
   { name: "spaces/dm1", spaceType: "DIRECT_MESSAGE", lastActiveTime: "2026-12-25T06:30:00Z" },
   { name: "spaces/dm2", spaceType: "DIRECT_MESSAGE", lastActiveTime: "2026-12-25T05:00:00Z" },
-  { name: "spaces/team", spaceType: "SPACE", displayName: "Team", lastActiveTime: "2026-12-25T06:00:00Z" },
+  { name: "spaces/team", spaceType: "SPACE", displayName: "Team", spaceUri: "https://chat.google.com/room/team?cls=11", lastActiveTime: "2026-12-25T06:00:00Z" },
   { name: "spaces/stale", spaceType: "SPACE", displayName: "Stale", lastActiveTime: "2026-12-01T00:00:00Z" },
 ];
 

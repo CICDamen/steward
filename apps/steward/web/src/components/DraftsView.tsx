@@ -3,6 +3,7 @@ import { api } from "../api.js";
 import { AlertIcon, MailIcon } from "../icons.js";
 import { link } from "../links.js";
 import type { DraftItem, DraftRun, DraftsLatest } from "../types.js";
+import { AppLink } from "./BriefView.js";
 import { LiveDraftsTabs } from "./DraftsTabs.js";
 
 /** What a failed run's summary says, by its error code. */
@@ -11,6 +12,8 @@ export const RUN_FAILURES: Record<NonNullable<DraftRun["error"]>, string> = {
   model_auth: "steward isn't signed in to the model. Drafts written before it stopped are listed below.",
   failed: "The run stopped before it finished. Drafts written before it stopped are listed below.",
 };
+
+export const mailThreadUrl = (threadId: string) => `https://mail.google.com/mail/u/0/#all/${encodeURIComponent(threadId)}`;
 
 /** The sender's name without the address, for a compact entry. */
 export function senderName(from: string): string {
@@ -122,7 +125,9 @@ export function DraftSummary({
           <span className="brief-section-icon">
             <MailIcon />
           </span>
-          Drafts in Gmail
+          <AppLink href="https://mail.google.com/mail/u/0/#drafts" app="Gmail">
+            Drafts in Gmail
+          </AppLink>
           <span className="brief-count">{drafts.length}</span>
         </h3>
         {drafts.length === 0 ? (
@@ -145,7 +150,10 @@ export function DraftSummary({
             {skipped.map((s) => (
               <li key={s.id}>
                 <div>
-                  <strong>{senderName(s.sender)}</strong> · {s.subject || "(no subject)"}
+                  <strong>{senderName(s.sender)}</strong> ·{" "}
+                  <AppLink href={mailThreadUrl(s.threadId)} app="Gmail">
+                    {s.subject || "(no subject)"}
+                  </AppLink>
                 </div>
                 <div className="muted">{s.reason}</div>
               </li>

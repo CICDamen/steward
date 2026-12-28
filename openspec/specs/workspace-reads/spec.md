@@ -37,7 +37,7 @@ The gateway SHALL provide a `read` tool that lists events in a time window acros
 - **THEN** the event is marked as declined in the result
 
 ### Requirement: Recent important mail tool
-The gateway SHALL provide a `read` tool that returns unread Inbox messages marked Important from a recent window (default 24 hours), capped at a configured count (default 15). It SHALL return sender, subject, received time and Gmail's snippet only, never message bodies or attachments.
+The gateway SHALL provide a `read` tool that returns unread Inbox messages marked Important from a recent window (default 24 hours), capped at a configured count (default 15). It SHALL return sender, subject, received time, Gmail's snippet and a link to the thread only, never message bodies or attachments.
 
 #### Scenario: Brief mail lookup
 - **WHEN** the tool is called with default arguments
@@ -48,7 +48,7 @@ The gateway SHALL provide a `read` tool that returns unread Inbox messages marke
 - **THEN** no message's read state or labels change
 
 ### Requirement: Recent chat mentions tool
-The gateway SHALL provide a `read` tool that returns Google Chat messages from a recent window (default 24 hours), capped at a configured count. It SHALL include unread messages in direct messages and messages that @mention me, with sender, space name, time and text truncated to a configured length.
+The gateway SHALL provide a `read` tool that returns Google Chat messages from a recent window (default 24 hours), capped at a configured count. It SHALL include unread messages in direct messages and messages that @mention me, with sender, space name, time, a link to the conversation and text truncated to a configured length.
 
 #### Scenario: Brief chat lookup
 - **WHEN** the tool is called with default arguments

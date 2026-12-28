@@ -59,6 +59,16 @@ describe("BriefView", () => {
     expect(h).toContain('<span class="agenda-title">Dentist</span>');
   });
 
+  it("opens mail and chat items, and their apps from the headings", () => {
+    const mail = [{ sender: "Alex", gist: "Contract", link: "https://mail.google.com/mail/u/0/#all/t1" }, { sender: "Sam", gist: "Slides" }];
+    const chat = [{ sender: "Jo", space: "Direct message", gist: "Lunch?", link: "https://chat.google.com/dm/x" }];
+    const h = html(<BriefView brief={{ ...BRIEF, mail, chat }} />);
+    expect(h).toMatch(/href="https:\/\/mail\.google\.com\/mail\/u\/0\/#all\/t1"[^>]*title="Open in Gmail">Alex</);
+    expect(h).toMatch(/href="https:\/\/chat\.google\.com\/dm\/x"[^>]*title="Open in Google Chat">Jo</);
+    expect(h).toContain("<strong>Sam</strong>");
+    expect(h).toMatch(/#inbox"[^>]*>Mail</);
+  });
+
   it("renders every section, events in order, conflicts marked", () => {
     const out = html(<BriefView brief={BRIEF} now={MORNING} />);
     const s = text(<BriefView brief={BRIEF} now={MORNING} />);
@@ -115,7 +125,7 @@ describe("ConflictList", () => {
   });
   it("links events that have a calendar link", () => {
     const linked = html(<ConflictList conflicts={[{ ...pair, a: { ...pair.a, link: "https://www.google.com/calendar/event?eid=a" } }]} />);
-    expect(linked.match(/class="cal-link"/g)).toHaveLength(1);
+    expect(linked.match(/class="app-link"/g)).toHaveLength(1);
   });
   it("says when there are none", () => {
     expect(text(<ConflictList conflicts={[]} />)).toBe("No overlapping events today.");
