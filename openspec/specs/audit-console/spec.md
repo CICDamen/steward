@@ -6,11 +6,11 @@ The Activity section of the steward PWA, where I review what the agent did, what
 
 ## Requirements
 ### Requirement: Activity section in the app
-The PWA SHALL have an Activity section reachable from the header navigation at `/activity`. Its routes SHALL be served by the app shell like the other client routes, and it SHALL work in the installed standalone app on phone and desktop widths.
+The PWA SHALL have an Activity section at `/activity`, reachable from an Activity entry with its own icon in the menu drawer, and from an Activity icon in each conversation's head that opens that conversation's session trace. Its routes SHALL be served by the app shell like the other client routes, and it SHALL work in the installed standalone app on phone and desktop widths.
 
 #### Scenario: Open from navigation
-- **WHEN** I tap "Activity" in the header
-- **THEN** the app shows the Activity overview without a full page reload
+- **WHEN** I open the menu and tap "Activity"
+- **THEN** the app shows the Activity overview without a full page reload, and the drawer closes
 
 #### Scenario: Deep link
 - **WHEN** I open `/activity/session/<id>` directly
@@ -109,3 +109,13 @@ The console SHALL use the app's existing design tokens (colours, spacing, radius
 - **WHEN** the device uses a dark colour scheme
 - **THEN** all Activity views render with the dark tokens and keep text contrast of at least 4.5:1
 
+### Requirement: Unseen refusal indicator
+While refusals are unseen since Activity was last opened, the menu button SHALL show a dot and the drawer's Activity entry SHALL show their count. Both SHALL name the count to screen readers. Opening any Activity page SHALL mark the refusals seen.
+
+#### Scenario: Unseen refusals
+- **WHEN** the agent was refused twice since I last opened Activity
+- **THEN** the menu button shows a dot and is announced as "Menu, 2 new refusals in Activity", and the drawer's Activity entry shows "2"
+
+#### Scenario: Seen after opening
+- **WHEN** I open `/activity`
+- **THEN** the dot and the count disappear
