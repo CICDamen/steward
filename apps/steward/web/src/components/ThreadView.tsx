@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, send } from "../api.js";
 import { ActivityIcon } from "../icons.js";
 import { link, navigate } from "../links.js";
+import { refreshThreads } from "../threads-store.js";
+import { useDocumentTitle } from "../title.js";
 import { Markdown } from "../markdown.js";
 import type { Message, Thread } from "../types.js";
 import { Composer } from "./Composer.js";
@@ -24,6 +26,7 @@ export function ThreadView({ id }: { id: string }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [todayFailed, setTodayFailed] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  useDocumentTitle(thread ? threadTitle(thread) : null, thread !== null);
 
   const run = useCallback(
     async (text: string | null) => {
@@ -41,6 +44,8 @@ export function ThreadView({ id }: { id: string }) {
             setMessages((ms) => [...ms, ev.data.message]);
             // Mirror the server, which titles a thread after its first message.
             if (text !== null) setThread((t) => (t && !t.title ? { ...t, title: text.slice(0, 80) } : t));
+            // The sidebar picks up the new title and the conversation's place at the top.
+            void refreshThreads();
           }
         }
       } catch (e) {

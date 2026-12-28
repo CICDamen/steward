@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
+import { openShortcutHelp } from "../shortcuts.js";
 import type { Device } from "../types.js";
 
 const DEVICE_KEY = "steward.pushDeviceId";
@@ -61,6 +62,21 @@ export function DeviceList({
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Where to find the keyboard shortcuts without knowing `?`. */
+export function ShortcutsSection({ onOpen = openShortcutHelp }: { onOpen?: () => void }) {
+  return (
+    <section>
+      <h3>Keyboard</h3>
+      <button type="button" className="secondary" onClick={onOpen}>
+        Keyboard shortcuts
+      </button>
+      <p className="muted">
+        Press <kbd>?</kbd> anywhere to see them.
+      </p>
+    </section>
   );
 }
 
@@ -178,6 +194,7 @@ export function Settings() {
         <h3>Devices</h3>
         <DeviceList devices={devices} thisDevice={thisDevice} loadFailed={loadFailed} onRetry={() => void refresh()} onRemove={(id) => void remove(id)} />
       </section>
+      <ShortcutsSection />
     </div>
   );
 }

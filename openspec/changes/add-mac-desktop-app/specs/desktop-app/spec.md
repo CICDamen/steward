@@ -1,0 +1,113 @@
+# Spec Delta
+
+## Purpose
+
+How steward behaves in a wide desktop window, such as the installed app on my Mac: a sidebar layout that keeps conversations and sections in reach, keyboard shortcuts that are easy to discover, and window titles. Phones and narrow windows keep the single-column layout with the menu drawer.
+
+## ADDED Requirements
+
+### Requirement: Sidebar layout in wide windows
+When the window is at least 900 CSS pixels wide, the app SHALL show a persistent sidebar beside the current view, in place of the top bar and its menu drawer. Below that width it SHALL show the top bar and drawer, with no sidebar. Resizing across the threshold SHALL switch layouts without a reload and without losing the open view or a typed message.
+
+#### Scenario: Mac window
+- **WHEN** I open steward in a 1280px-wide window
+- **THEN** the sidebar is shown on the left, the top bar is hidden, and the current view fills the rest of the window
+
+#### Scenario: Phone
+- **WHEN** I open steward on my phone at 390px wide
+- **THEN** it shows the top bar and menu button, and no sidebar
+
+#### Scenario: Window narrowed while typing
+- **WHEN** I have typed a message without sending it and narrow the window below 900px
+- **THEN** the layout switches to single column and the typed message is still in the message box
+
+### Requirement: Sidebar contents
+The sidebar SHALL hold the same destinations as the menu drawer: New chat, Today's brief, Reply drafts, Writing style, Conflicts, Activity and Settings, followed by recent conversations newest first. The Activity entry SHALL carry the unseen-refusals badge and accessible name under the same rule as the drawer.
+
+#### Scenario: Unseen refusal
+- **WHEN** something was refused since I last opened Activity
+- **THEN** the sidebar's Activity entry shows the count, and its accessible name says how many refusals are new
+
+### Requirement: Current view marked in sidebar
+The sidebar SHALL mark the entry for the current view: the open conversation, or the section I am in, including its sub-pages.
+
+#### Scenario: Open conversation
+- **WHEN** I open a conversation from the sidebar
+- **THEN** that conversation's entry is marked as current and no other entry is
+
+#### Scenario: Activity sub-page
+- **WHEN** I am on the Activity timeline
+- **THEN** the sidebar's Activity entry is marked as current
+
+### Requirement: Sidebar stays current
+The sidebar's conversation list SHALL update without a page reload when navigation happens, when a conversation gets its title, and when the window becomes visible again. A failed refresh SHALL keep the last list shown.
+
+#### Scenario: New conversation
+- **WHEN** I send a message from the intro chat, which starts a conversation
+- **THEN** the conversation appears at the top of the sidebar list
+
+#### Scenario: Title arrives
+- **WHEN** the reply to the first message in a conversation finishes
+- **THEN** the sidebar shows the conversation's title in place of "New chat"
+
+### Requirement: Readable width in the main view
+In the sidebar layout, conversations, the message box and other pages SHALL be limited to a readable column (at most 760 CSS pixels) centred in the main view, while Activity pages SHALL use the full width of the main view.
+
+#### Scenario: Wide window chat
+- **WHEN** I read a conversation in a 1600px-wide window
+- **THEN** the messages sit in a column no wider than 760px, not stretched across the window
+
+### Requirement: Keyboard shortcuts
+The app SHALL respond to these keys when focus is not in a text field, no dialog is open and no modifier key (⌘, Ctrl, Alt) is held: `n` opens a new chat, `/` focuses the message box when one is shown, `?` opens the shortcut list, and `g` followed within 1.5 seconds by `b`, `d`, `w`, `c`, `a` or `s` opens Today's brief, Reply drafts, Writing style, Conflicts, Activity or Settings.
+
+#### Scenario: New chat from keyboard
+- **WHEN** I press `n` while reading a conversation
+- **THEN** the intro chat opens with the message box focused
+
+#### Scenario: Typing is not a shortcut
+- **WHEN** I type "n" in the message box
+- **THEN** the letter goes into the message and nothing else happens
+
+#### Scenario: Browser shortcut untouched
+- **WHEN** I press ⌘N
+- **THEN** steward does not handle it, and the browser's own behaviour applies
+
+#### Scenario: Go to Activity
+- **WHEN** I press `g` and then `a`
+- **THEN** the Activity overview opens
+
+#### Scenario: Sequence times out
+- **WHEN** I press `g`, wait two seconds, and press `a`
+- **THEN** nothing happens
+
+### Requirement: Leave the message box
+Pressing `Esc` in the message box SHALL move focus out of it without clearing the typed text, so the single-key shortcuts work again.
+
+#### Scenario: Escape then shortcut
+- **WHEN** I press `Esc` in the message box and then `g` `s`
+- **THEN** Settings opens
+
+### Requirement: Shortcuts are discoverable
+Shortcuts SHALL be findable without knowing any of them, without cluttering the navigation. In the sidebar layout the sidebar SHALL end with a quiet "Keyboard shortcuts" entry showing `?`, and Settings SHALL have a "Keyboard shortcuts" button. Both SHALL open the shortcut list. Sidebar destinations SHALL show no key hints.
+
+#### Scenario: Found in the sidebar
+- **WHEN** I press "Keyboard shortcuts" at the bottom of the sidebar
+- **THEN** the shortcut list opens
+
+#### Scenario: Found from Settings
+- **WHEN** I press "Keyboard shortcuts" in Settings
+- **THEN** the shortcut list opens
+
+### Requirement: Shortcut list
+The shortcut list SHALL be a dialog listing every shortcut. `Esc` or a click outside SHALL close it and return focus to where it was.
+
+#### Scenario: Open and close
+- **WHEN** I press `?` and then `Esc`
+- **THEN** the shortcut list opens, then closes, and focus returns to the element that had it
+
+### Requirement: Window title per view
+The document title SHALL name the current view: "steward" on the intro chat, "steward · <conversation title>" in a conversation (falling back to "Morning brief" or "New chat" as the sidebar does), and "steward · <section>" in Reply drafts, Writing style, Conflicts, Activity and Settings.
+
+#### Scenario: Window menu
+- **WHEN** I open the Activity timeline in the installed Mac app
+- **THEN** the window title, and its entry in the Window menu, read "steward · Activity"
