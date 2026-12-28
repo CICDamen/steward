@@ -51,6 +51,14 @@ describe("brief helpers", () => {
 });
 
 describe("BriefView", () => {
+  it("opens events and the day in Google Calendar, and shows events stored without a link as text", () => {
+    const events = BRIEF.events.map((e) => (e.id === "a" ? { ...e, link: "https://www.google.com/calendar/event?eid=a" } : e));
+    const h = html(<BriefView brief={{ ...BRIEF, events }} />);
+    expect(h).toMatch(/href="https:\/\/calendar\.google\.com\/calendar\/r\/day\/2026\/12\/28" target="_blank" rel="noopener noreferrer"[^>]*>Today</);
+    expect(h).toMatch(/href="https:\/\/www\.google\.com\/calendar\/event\?eid=a" target="_blank" rel="noopener noreferrer"[^>]*>Standup</);
+    expect(h).toContain('<span class="agenda-title">Dentist</span>');
+  });
+
   it("renders every section, events in order, conflicts marked", () => {
     const out = html(<BriefView brief={BRIEF} now={MORNING} />);
     const s = text(<BriefView brief={BRIEF} now={MORNING} />);
@@ -104,6 +112,10 @@ describe("ConflictList", () => {
     const s = text(<ConflictList conflicts={[pair]} />);
     expect(s).toContain("09:00–09:30 Standup");
     expect(s).toContain("09:15–10:00 Dentist");
+  });
+  it("links events that have a calendar link", () => {
+    const linked = html(<ConflictList conflicts={[{ ...pair, a: { ...pair.a, link: "https://www.google.com/calendar/event?eid=a" } }]} />);
+    expect(linked.match(/class="cal-link"/g)).toHaveLength(1);
   });
   it("says when there are none", () => {
     expect(text(<ConflictList conflicts={[]} />)).toBe("No overlapping events today.");

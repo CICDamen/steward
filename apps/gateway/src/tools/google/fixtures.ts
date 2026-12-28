@@ -22,6 +22,7 @@ export const events: RawEvent[] = [
     summary: "Standup",
     start: { dateTime: "2026-12-25T08:30:00Z" },
     end: { dateTime: "2026-12-25T08:45:00Z" },
+    htmlLink: "https://www.google.com/calendar/event?eid=e1",
     hangoutLink: "https://meet.google.com/abc-defg-hij",
     description: "Agenda:\n\n" + "x".repeat(1000),
     attendees: [{ email: "me@example.com", self: true, responseStatus: "accepted" }],

@@ -37,6 +37,8 @@ export interface BriefEvent {
   conflict: boolean;
   declined: boolean;
   free: boolean;
+  /** Opens the event in Google Calendar. Not every stored brief has it. */
+  link?: string | null;
 }
 export interface Brief {
   date: string;
@@ -50,10 +52,17 @@ export interface Brief {
   suggestion: string;
   sourceErrors: ("calendar" | "mail" | "chat")[];
 }
+export interface ConflictEvent {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  link?: string | null;
+}
 export interface ConflictPair {
   pairKey: string;
-  a: { id: string; title: string; start: string; end: string };
-  b: { id: string; title: string; start: string; end: string };
+  a: ConflictEvent;
+  b: ConflictEvent;
 }
 export interface Device {
   id: string;

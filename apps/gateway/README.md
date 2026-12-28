@@ -31,7 +31,7 @@ fetched per call and never stored. The four reply-draft tools exist only while `
 
 | Tool | Returns | Google call |
 | :- | :- | :- |
-| `calendar_events` | Events in a window (default: today in `timezone`, at most `google.calendarMaxWindowDays`). Each has start/end in local time, all-day, `declined`, `free`, `videoCall`, and a truncated description | `events.list` per calendar in `google.calendars` |
+| `calendar_events` | Events in a window (default: today in `timezone`, at most `google.calendarMaxWindowDays`). Each has start/end in local time, all-day, `declined`, `free`, `videoCall`, a truncated description and a `link` to the event in Google Calendar | `events.list` per calendar in `google.calendars` |
 | `gmail_recent_important` | Unread Important Inbox mail from the window (default 24h, at most 15): sender, subject, time, Gmail snippet | `messages.list` with `is:unread is:important in:inbox newer_than:Nd`, then `messages.get` with `format=metadata` only (never `full` or `raw`) |
 | `chat_recent_mentions` | Unread direct messages and messages that @mention me, from the window | `spaces.list`, then per recently active space `users/me/spaces/*/spaceReadState` and `spaces.messages.list` |
 | `gmail_reply_candidates` | Threads from the last `drafts.windowHours` where I'm in To or Cc and the newest message isn't mine: thread and message IDs, sender, subject, time, whether I'm in To or Cc, and whether the newest message @-tags me. No bodies | `messages.list` with `newer_than:Nd {to:me cc:me} -in:sent -in:drafts -in:chats -in:spam -in:trash`, then `threads.get` with `format=metadata` |

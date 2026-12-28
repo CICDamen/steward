@@ -1,5 +1,5 @@
 import type { StewardConfig } from "@steward/config";
-import { findConflicts, localDate, zonedParts } from "@steward/shared";
+import { type CalendarEvent, findConflicts, localDate, zonedParts } from "@steward/shared";
 import { Hono } from "hono";
 import { briefStatus, clearFailedBrief, listBriefs } from "./brief.js";
 import { todaysEvents } from "./conflicts.js";
@@ -61,7 +61,7 @@ export function appRoutes(deps: RouteDeps): Hono {
   app.get("/conflicts/today", async (c) => {
     const r = await todaysEvents(deps.gateway, "ui:conflicts");
     if (!r.ok) return c.json({ error: "calendar_unavailable" }, 502);
-    const pick = (e: { id: string; title: string; start: string; end: string }) => ({ id: e.id, title: e.title, start: e.start, end: e.end });
+    const pick = (e: CalendarEvent) => ({ id: e.id, title: e.title, start: e.start, end: e.end, link: e.link ?? null });
     return c.json({
       date: localDate(now(), tz),
       conflicts: findConflicts(r.events).map((x) => ({ pairKey: x.pairKey, a: pick(x.a), b: pick(x.b) })),

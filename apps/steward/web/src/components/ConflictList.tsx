@@ -1,5 +1,5 @@
 import type { ConflictPair } from "../types.js";
-import { hhmm } from "./BriefView.js";
+import { EventTitle, hhmm } from "./BriefView.js";
 
 export function ConflictList({ conflicts }: { conflicts: ConflictPair[] }) {
   if (conflicts.length === 0) return <p className="muted">No overlapping events today.</p>;
@@ -12,7 +12,9 @@ export function ConflictList({ conflicts }: { conflicts: ConflictPair[] }) {
               <span className="time">
                 {hhmm(e.start)}–{hhmm(e.end)}
               </span>{" "}
-              <span className="title">{e.title}</span>
+              <span className="title">
+                <EventTitle e={e} />
+              </span>
             </div>
           ))}
         </li>
