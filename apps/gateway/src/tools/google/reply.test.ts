@@ -29,6 +29,7 @@ interface Msg {
   subject?: string;
   text?: string;
   draft?: boolean;
+  autoReply?: boolean;
 }
 
 function message(threadId: string, m: Msg): RawMessageMeta {
@@ -39,6 +40,7 @@ function message(threadId: string, m: Msg): RawMessageMeta {
     { name: "Subject", value: m.subject ?? "Q1 plan" },
     { name: "Message-ID", value: `<${m.id}@mail.example>` },
     ...(m.replyTo ? [{ name: "Reply-To", value: m.replyTo }] : []),
+    ...(m.autoReply ? [{ name: "Auto-Submitted", value: "auto-replied" }, { name: "X-Autoreply", value: "yes" }] : []),
   ];
   return {
     id: m.id,
@@ -102,6 +104,10 @@ describe("gmail_reply_candidates", () => {
     tList: [{ id: "d1", hoursAgo: 1, from: "news@example.com", to: "list@example.com", text: "Newsletter" }],
     tOld: [{ id: "e1", hoursAgo: 30, from: "old@example.com", to: ME, text: "Old" }],
     tTag: [{ id: "f1", hoursAgo: 1, from: "dee@example.com", to: `dee@example.com, ${ME}`, text: "Thoughts, @Casper?\n\nOn Sun, Bob wrote:\n> casper@work.example" }],
+    tOoo: [
+      { id: "h1", hoursAgo: 2, from: "Hal <hal@example.com>", to: ME, text: "Can you confirm Friday?" },
+      { id: "h2", hoursAgo: 1.99, from: ME, to: "hal@example.com", text: "I'm out of office until 4 January.", autoReply: true },
+    ],
     tDraftNewest: [
       { id: "g1", hoursAgo: 6, from: "gil@example.com", to: ME, text: "Ping" },
       { id: "g2", hoursAgo: 1, from: ME, to: "gil@example.com", text: "draft", draft: true },
@@ -111,7 +117,9 @@ describe("gmail_reply_candidates", () => {
   it("returns threads addressed to me whose newest message isn't mine, newest first, without bodies", async () => {
     const { api } = mailbox(threads);
     const r = (await replyCandidatesTool(config, api, () => NOW).handler({}, ctx)) as { items: Record<string, unknown>[] };
-    expect(r.items.map((i) => i.threadId)).toEqual(["tTag", "tTo", "tCc", "tDraftNewest"]);
+    expect(r.items.map((i) => i.threadId)).toEqual(["tTag", "tTo", "tOoo", "tCc", "tDraftNewest"]);
+    // My out-of-office reply doesn't count as answering: the question is still the newest message.
+    expect(r.items.find((i) => i.threadId === "tOoo")).toMatchObject({ newestMessageId: "h1" });
     expect(r.items.find((i) => i.threadId === "tTo")).toEqual({
       threadId: "tTo",
       newestMessageId: "a1",
@@ -135,7 +143,10 @@ describe("gmail_reply_candidates", () => {
     ["@Casper, can you check?", true],
     ["+Casper Damen please review", true],
     ["@casperx is someone else", false],
-    ["Mail casper@home.example", true],
+    ["+casper@home.example can you check?", true],
+    ["Mail casper@home.example", false],
+    ["Invitation from Google Calendar\nYou are receiving this email because you are an attendee: casper@work.example", false],
+    ["Organizer: x@casper.example", false],
     ["Casper, can you check?", false],
   ])("detects an @-tag in %j: %s", (text, expected) => {
     expect(tagsMe(text, "Casper Damen", [ME, "casper@home.example"])).toBe(expected);
@@ -170,6 +181,17 @@ describe("gmail_thread", () => {
     });
     expect(api.getThread).toHaveBeenCalledTimes(1);
     expect(api.getThread).toHaveBeenCalledWith("old", "metadata");
+  });
+
+  it("leaves automatic replies out of the thread", async () => {
+    const { api } = mailbox({
+      t2: [
+        { id: "q", hoursAgo: 2, from: "ana@example.com", to: ME, text: "Question?" },
+        { id: "a", hoursAgo: 1.99, from: ME, to: "ana@example.com", text: "Out of office", autoReply: true },
+      ],
+    });
+    const r = (await threadReadTool(config, api, () => NOW).handler({ threadId: "t2" }, ctx)) as { messages: { messageId: string }[] };
+    expect(r.messages.map((m) => m.messageId)).toEqual(["q"]);
   });
 
   it("only reads: no draft or modify call", async () => {
@@ -321,6 +343,15 @@ describe("gmail_sent_reply", () => {
     expect(r).toEqual({ replied: true, sentAt: "2026-12-28T11:00:00+01:00", text: "Cheers, confirmed." });
     expect(JSON.stringify(r)).not.toMatch(/Bob's aside|Can you confirm/);
     expect(store.get("t1")?.resolved).toBe(true);
+  });
+
+  it("doesn't take my out-of-office reply for my answer", async () => {
+    const ooo: Msg = { id: "m2", hoursAgo: 1.9, from: ME, to: "ana@example.com", text: "I'm out of office until 4 January.", autoReply: true };
+    const { store, tool } = setup({ t1: [...askThread, ooo] });
+    expect(await tool.handler({ threadId: "t1" }, ctx)).toEqual({ replied: false });
+    expect(store.get("t1")?.resolved).toBe(false);
+    const later = setup({ t1: [...askThread, ooo, { id: "m3", hoursAgo: 1, from: ME, to: "ana@example.com", text: "Confirmed." }] });
+    expect(await later.tool.handler({ threadId: "t1" }, ctx)).toMatchObject({ replied: true, text: "Confirmed." });
   });
 
   it("says when I haven't replied yet", async () => {

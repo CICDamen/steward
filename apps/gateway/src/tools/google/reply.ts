@@ -23,21 +23,31 @@ export function myAddresses(config: StewardConfig): string[] {
 const isDraft = (m: RawMessageMeta) => (m.labelIds ?? []).includes("DRAFT");
 const timeOf = (m: RawMessageMeta) => Number(m.internalDate ?? 0);
 
-/** The thread's messages without drafts, oldest first. */
+/** An automatic reply, such as an out-of-office message (RFC 3834 `Auto-Submitted: auto-replied`, or `X-Autoreply`). */
+export function isAutoReply(m: RawMessageMeta): boolean {
+  const submitted = headerOf(m.payload, "Auto-Submitted").trim().toLowerCase();
+  return submitted.startsWith("auto-replied") || headerOf(m.payload, "X-Autoreply").trim() !== "";
+}
+
+/**
+ * The thread's conversation, oldest first: no drafts and no automatic replies. An out-of-office reply
+ * is neither an answer from me nor a message that asks me anything.
+ */
 export function sentMessages(thread: RawThread): RawMessageMeta[] {
-  return (thread.messages ?? []).filter((m) => !isDraft(m)).sort((a, b) => timeOf(a) - timeOf(b));
+  return (thread.messages ?? []).filter((m) => !isDraft(m) && !isAutoReply(m)).sort((a, b) => timeOf(a) - timeOf(b));
 }
 
 const intersects = (a: string[], b: string[]) => a.some((x) => b.includes(x));
 
-/** Whether text @-tags me: "@" or "+" followed by my name or first name, or my address. */
+/**
+ * Whether text @-tags me: "@" or "+" directly before my name, first name or address, as Gmail writes
+ * a mention. A bare address doesn't count: calendar mails and signatures name it without asking anything.
+ */
 export function tagsMe(text: string, name: string | undefined, me: string[]): boolean {
-  const lower = text.toLowerCase();
-  if (me.some((a) => lower.includes(a))) return true;
   const names = name ? [name.trim(), name.trim().split(/\s+/)[0]!] : [];
-  return names.some((n) => {
+  return [...names, ...me].some((n) => {
     const escaped = n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return n.length > 0 && new RegExp(`[@+]${escaped}(?![\\p{L}\\p{N}])`, "iu").test(text);
+    return n.length > 0 && new RegExp(`(?<![\\p{L}\\p{N}._%-])[@+]${escaped}(?![\\p{L}\\p{N}])`, "iu").test(text);
   });
 }
 

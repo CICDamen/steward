@@ -48,6 +48,10 @@ the account's Google id (OpenID `sub`).
 
 Google errors are reported only as `auth_expired`, `permission_denied`, `rate_limited` or `unavailable`.
 
+Automatic replies (`Auto-Submitted: auto-replied` or `X-Autoreply`, such as an out-of-office message) are left out of
+every reply tool's view of a thread: they don't count as my answer, aren't returned as thread text, and aren't taken
+for the reply I sent after a draft.
+
 ### Gmail guard
 
 The `gmail.compose` scope can also send mail, so the gateway, not Google, makes sure steward never sends. Every
