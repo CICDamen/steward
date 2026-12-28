@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { REQUESTED_SCOPES, missingScopes, subjectOf, unexpectedScopes } from "./scopes.js";
 
+const WRITES = ["https://www.googleapis.com/auth/gmail.compose", "https://www.googleapis.com/auth/calendar.events.owned"];
+
 describe("auth:google scope checks", () => {
-  it("requests only read-only Google scopes, Gmail compose for drafts, and openid", () => {
+  it("requests only read-only Google scopes, Gmail compose, events on calendars I own, and openid", () => {
     for (const s of REQUESTED_SCOPES.filter((s) => s !== "openid")) {
-      expect(s === "https://www.googleapis.com/auth/gmail.compose" || /\.readonly$/.test(s)).toBe(true);
+      expect(WRITES.includes(s) || /\.readonly$/.test(s)).toBe(true);
     }
-    expect(REQUESTED_SCOPES).toContain("https://www.googleapis.com/auth/gmail.compose");
+    expect(REQUESTED_SCOPES).toEqual(expect.arrayContaining(WRITES));
   });
 
   it("accepts the requested grant, compose included", () => {
@@ -22,6 +24,7 @@ describe("auth:google scope checks", () => {
       "https://www.googleapis.com/auth/gmail.settings.sharing",
       "https://mail.google.com/",
       "https://www.googleapis.com/auth/calendar.events",
+      "https://www.googleapis.com/auth/calendar",
     ];
     expect(unexpectedScopes(`${REQUESTED_SCOPES.join(" ")} ${writes.join(" ")}`)).toEqual(writes);
   });

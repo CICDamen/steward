@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// One-time local helper: obtains a read-only Google refresh token with the loopback redirect flow.
+// One-time local helper: obtains a Google refresh token with the loopback redirect flow.
 // Run on your laptop, not in the cluster:
 //   GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... pnpm --filter @steward/gateway auth:google
 // The refresh token is written to a file (mode 0600) and never printed.
@@ -65,7 +65,7 @@ writeFileSync(outFile, tokens.refresh_token, { mode: 0o600 });
 
 const missing = missingScopes(granted);
 const sub = subjectOf(tokens.id_token);
-console.log(`Refresh token written to ${outFile} (mode 0600). Granted scopes: read-only, plus Gmail compose for drafts.`);
+console.log(`Refresh token written to ${outFile} (mode 0600). Granted scopes: read-only, plus Gmail compose for drafts and events on my own calendars for time blocks.`);
 if (missing.length > 0) {
   console.log(`\nNot granted (admin policy?): ${missing.join(", ")}`);
   if (missing.some((s) => s.includes("/chat."))) console.log("If Chat is blocked, set google.chat.enabled: false in steward.yaml.");

@@ -3,9 +3,9 @@
 // A surviving mutant means no contract pins that behavior. A mutant is one or more
 // [from, to] replacements, each of which must match exactly once.
 // Usage: node scripts/mutate.mjs   (needs `dafny` on PATH)
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 
 const policyMutants = [
@@ -50,20 +50,36 @@ const mailGuardMutants = [
   ["touch a thread with someone else's draft", [["if state.otherDraftInThread then", "if false then"]]],
 ];
 
+const calendarGuardMutants = [
+  ["change or delete any event", [["if !(hasBlockIdFrom(blockEventIds, eventId, 0)) then", "if false then"]]],
+  ["change or delete without sendUpdates=none", [["(url != ((eventPrefix + eventId) + \"?sendUpdates=none\"))", "(url != (eventPrefix + eventId))"]]],
+  ["create without sendUpdates=none", [["if (url == \"https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=none\") then", "if (url == \"https://www.googleapis.com/calendar/v3/calendars/primary/events\") then"]]],
+  ["create with sendUpdates=all", [["if (url == \"https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=none\") then", "if (url == \"https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=all\") then"]]],
+  ["create on another calendar", [["if (url == \"https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=none\") then", "if (url == \"https://www.googleapis.com/calendar/v3/calendars/other/events?sendUpdates=none\") then"]]],
+  ["allow PUT", [["if ((method_ == \"PATCH\") || (method_ == \"DELETE\")) then", "if ((method_ == \"PATCH\") || (method_ == \"DELETE\") || (method_ == \"PUT\")) then"]]],
+  ["report a delete as an update", [["else CalendarRoute.event_delete)", "else CalendarRoute.event_update)"]]],
+  ["accept % in an event ID", [["((c >= 97) && (c <= 118))", "((c >= 97) && (c <= 118)) || (c == 37)"]]],
+  ["accept a slash in a calendar ID", [["(c == 95)) || (c == 37))", "(c == 95)) || (c == 37)) || (c == 47)"]]],
+  ["accept dot segments in a calendar ID", [["((calendarId == \"\") || isPathTrick(calendarId))", "(calendarId == \"\")"]]],
+  ["read any path below a calendar", [["+ \"/events?\"))) then", "+ \"/\"))) then"], ["|((calendarPrefix + calendarId) + \"/events?\")|]", "|((calendarPrefix + calendarId) + \"/\")|]"], ["(|url| >= |((calendarPrefix + calendarId) + \"/events?\")|", "(|url| >= |((calendarPrefix + calendarId) + \"/\")|"]]],
+  ["read one event with a trailing path", [["(url == (eventPrefix + eventId))", "true"]]],
+];
+
 const targets = [
   ["policy.dfy", policyMutants],
   ["mail-guard.dfy", mailGuardMutants],
+  ["calendar-guard.dfy", calendarGuardMutants],
 ];
 
 const dir = mkdtempSync(join(tmpdir(), "policy-mutants-"));
 const env = { ...process.env, DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1" };
 let survivors = 0;
 let killed = 0;
-let total = 0;
+
+const jobs = [];
 for (const [fileName, mutants] of targets) {
   const src = readFileSync(new URL(`../src/${fileName}`, import.meta.url), "utf8");
   for (const [name, edits] of mutants) {
-    total++;
     let mutated = src;
     let ok = true;
     for (const [from, to] of edits) {
@@ -76,23 +92,41 @@ for (const [fileName, mutants] of targets) {
       }
       mutated = mutated.replace(from, to);
     }
-    if (!ok) continue;
-    const file = join(dir, "mutant.dfy");
-    writeFileSync(file, mutated);
-    const r = spawnSync("dafny", ["verify", file], { encoding: "utf8", env });
-    const out = `${r.stdout}${r.stderr}`;
-    if (r.status === 0) {
-      survivors++;
-      console.log(`SURVIVED  ${fileName}: ${name}`);
-    } else if (!/verifier finished with \d+ verified, [1-9]\d* error/.test(out)) {
-      // Killed by a parse or resolution error, not by a proof: the mutant is invalid.
-      console.error(`INVALID   ${fileName}: ${name}\n${out}`);
-      process.exitCode = 2;
-    } else {
-      killed++;
-      console.log(`killed    ${fileName}: ${name}`);
-    }
+    jobs.push({ fileName, name, mutated: ok ? mutated : null });
   }
 }
-console.log(`${killed}/${total} mutants killed`);
+
+async function check({ fileName, name, mutated }, index) {
+  if (mutated === null) return;
+  const file = join(dir, `mutant-${index}.dfy`);
+  writeFileSync(file, mutated);
+  const { code, out } = await new Promise((resolve, reject) => {
+    const p = spawn("dafny", ["verify", "--cores", "1", file], { env });
+    let text = "";
+    p.stdout.on("data", (d) => (text += d));
+    p.stderr.on("data", (d) => (text += d));
+    p.on("error", reject);
+    p.on("close", (c) => resolve({ code: c, out: text }));
+  });
+  if (code === 0) {
+    survivors++;
+    console.log(`SURVIVED  ${fileName}: ${name}`);
+  } else if (!/verifier finished with \d+ verified, [1-9]\d* error/.test(out)) {
+    // Killed by a parse or resolution error, not by a proof: the mutant is invalid.
+    console.error(`INVALID   ${fileName}: ${name}\n${out}`);
+    process.exitCode = 2;
+  } else {
+    killed++;
+    console.log(`killed    ${fileName}: ${name}`);
+  }
+}
+
+// A few at a time: each Dafny run keeps about one core busy.
+const queue = jobs.entries();
+await Promise.all(
+  Array.from({ length: Math.min(4, availableParallelism()) }, async () => {
+    for (const [index, job] of queue) await check(job, index);
+  }),
+);
+console.log(`${killed}/${jobs.length} mutants killed`);
 if (survivors > 0) process.exitCode = 1;

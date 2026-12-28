@@ -35,6 +35,11 @@ describe("findConflicts", () => {
     expect(keys([base, ev("f", "09:15", "09:45", { free: true })])).toEqual([]);
     expect(keys([base, allDay("h")])).toEqual([]);
   });
+  it("ignores steward's own time blocks, which still take up time", () => {
+    const block = ev("b", "09:15", "09:45", { timeBlock: "block-1" });
+    expect(keys([ev("a", "09:00", "10:00"), block])).toEqual([]);
+    expect(firstFreeBlock([block], at("09:15"), at("10:15"), 30)).toMatchObject({ start: at("09:45") });
+  });
   it("finds every pair among three mutually overlapping events, and a contained event", () => {
     expect(keys([ev("a", "09:00", "12:00"), ev("b", "10:00", "11:00"), ev("c", "10:30", "13:00")])).toEqual(["a|b", "a|c", "b|c"]);
   });

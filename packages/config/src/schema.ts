@@ -111,6 +111,8 @@ export const configSchema = z
         retentionDays: z.number().int().min(1).default(90),
       })
       .prefault({}),
+    /** Where I open steward, e.g. https://steward.example.com. Used in links back to it, such as in a time block. */
+    publicUrl: z.url({ protocol: /^https?$/ }).optional(),
     /** Private calendar events for tasks I choose (add-task-management). Off: no calendar write tool exists. */
     timeBlocks: z
       .object({

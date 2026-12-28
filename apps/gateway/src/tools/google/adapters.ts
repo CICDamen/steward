@@ -1,6 +1,6 @@
 // Thin adapters over the Google client libraries: the only code that talks to Google.
 // Tools depend on these interfaces, so tests can replay recorded fixtures.
-import { calendar_v3 } from "@googleapis/calendar";
+import type { calendar_v3 } from "@googleapis/calendar";
 import { chat_v1 } from "@googleapis/chat";
 import { gmail_v1 } from "@googleapis/gmail";
 import { OAuth2Client } from "google-auth-library";
@@ -19,8 +19,17 @@ export interface DraftRef {
 export type RawSpace = chat_v1.Schema$Space;
 export type RawChatMessage = chat_v1.Schema$Message;
 
+/** The fields steward sets on an event. No guests, meeting link, attachment or recurrence. */
+export type EventTimes = Required<Pick<RawEvent, "summary" | "start" | "end">>;
+export type NewEvent = EventTimes & Required<Pick<RawEvent, "id" | "visibility" | "transparency" | "description" | "extendedProperties">>;
+
+/** Reads of any calendar, and writes to my primary one that never notify anyone. */
 export interface CalendarApi {
   listEvents(calendarId: string, timeMin: string, timeMax: string, timeZone: string): Promise<RawEvent[]>;
+  getEvent(eventId: string): Promise<RawEvent>;
+  createEvent(event: NewEvent): Promise<void>;
+  updateEvent(eventId: string, patch: EventTimes): Promise<void>;
+  deleteEvent(eventId: string): Promise<void>;
 }
 
 export interface GmailApi {
@@ -55,6 +64,9 @@ export interface ChatApi {
 export const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/calendar.events.readonly",
   "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+  // Creates steward's time blocks. It covers every event on calendars I own, so every Calendar request
+  // goes through the calendar guard (calendar-transport.ts), which allows changes only to steward's own events.
+  "https://www.googleapis.com/auth/calendar.events.owned",
   "https://www.googleapis.com/auth/gmail.readonly",
   // Creates and updates reply drafts. It can also send, so every Gmail request goes through the
   // mail guard (gmail-transport.ts), which never allows a send.
@@ -70,8 +82,9 @@ export function oauthClient(clientId: string, clientSecret: string, refreshToken
   return c;
 }
 
-export function calendarApi(auth: OAuth2Client): CalendarApi {
-  const cal = new calendar_v3.Calendar({ auth });
+/** Calendar access over a client from `calendarClient` (calendar-transport.ts), which routes every request through the calendar guard. */
+export function calendarApi(cal: calendar_v3.Calendar): CalendarApi {
+  const mine = { calendarId: "primary", sendUpdates: "none" } as const;
   return {
     async listEvents(calendarId, timeMin, timeMax, timeZone) {
       const out: RawEvent[] = [];
@@ -91,6 +104,16 @@ export function calendarApi(auth: OAuth2Client): CalendarApi {
         pageToken = res.data.nextPageToken ?? undefined;
       } while (pageToken && out.length < 1000);
       return out;
+    },
+    getEvent: async (eventId) => (await cal.events.get({ calendarId: "primary", eventId })).data,
+    async createEvent(event) {
+      await cal.events.insert({ ...mine, requestBody: event });
+    },
+    async updateEvent(eventId, patch) {
+      await cal.events.patch({ ...mine, eventId, requestBody: patch });
+    },
+    async deleteEvent(eventId) {
+      await cal.events.delete({ ...mine, eventId });
     },
   };
 }

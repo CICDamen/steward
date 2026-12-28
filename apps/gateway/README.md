@@ -27,12 +27,12 @@ reach them.
 
 ## Tools
 
-Every tool except `gmail_draft_reply` is `read` and `untrusted`, so using it taints the session. Google content is
+Every tool except `gmail_draft_reply` and the time block tools is `read` and `untrusted`, so using it taints the session. Google content is
 fetched per call and never stored. The reply-draft tools exist only while `drafts.enabled` is on, and `chat_reply_candidates` also needs `drafts.chat`.
 
 | Tool | Returns | Google call |
 | :- | :- | :- |
-| `calendar_events` | Events in a window (default: today in `timezone`, at most `google.calendarMaxWindowDays`). Each has start/end in local time, all-day, `declined`, `free`, `videoCall`, a truncated description and a `link` to the event in Google Calendar | `events.list` per calendar in `google.calendars` |
+| `calendar_events` | Events in a window (default: today in `timezone`, at most `google.calendarMaxWindowDays`). Each has start/end in local time, all-day, `declined`, `free`, `videoCall`, a truncated description, a `link` to the event in Google Calendar and, for steward's own time blocks, `timeBlock` with the block's ID | `events.list` per calendar in `google.calendars` |
 | `gmail_recent_important` | Unread Important Inbox mail from the window (default 24h, at most 15): sender, subject, time, Gmail snippet, `ref` and a `link` to the thread | `messages.list` with `is:unread is:important in:inbox newer_than:Nd`, then `messages.get` with `format=metadata` only (never `full` or `raw`) |
 | `chat_recent_mentions` | Unread direct messages and messages that @mention me, from the window, each with a `ref` and a `link` to the conversation | `spaces.list`, then per recently active space `users/me/spaces/*/spaceReadState` and `spaces.messages.list` |
 | `gmail_reply_candidates` | Threads from the last `drafts.windowHours` where I'm in To or Cc and the newest message isn't mine: thread and message IDs, sender, subject, time, whether I'm in To or Cc, and whether the newest message @-tags me. No bodies | `messages.list` with `newer_than:Nd {to:me cc:me} -in:sent -in:drafts -in:chats -in:spam -in:trash`, then `threads.get` with `format=metadata` |
@@ -40,6 +40,15 @@ fetched per call and never stored. The reply-draft tools exist only while `draft
 | `chat_reply_candidates` | Conversations from the last `drafts.windowHours` that may need a reply from me: direct messages where someone else wrote last, and threads in shared spaces that @mention me after my own last message. Each has its latest 10 messages of at most 1,000 characters. Messages from apps don't count. Without `google.chat.selfUserId` it returns `selfKnown: false` and no items | `spaces.list`, then `spaces.messages.list` per recently active space |
 | `gmail_draft_reply` | `write_internal`, trusted, not outbound-capable. Takes `{threadId, answersMessageId, body}` only (strict). Puts a reply-all draft in the thread, or replaces steward's own untouched draft there. Recipients, subject and threading headers come from the thread, never from the arguments. Returns `{outcome, link}` or `{outcome: "skipped", reason}`; reasons are `thread changed`, `already drafted`, `you're editing a draft`, `another draft exists in this thread`, `no one to reply to` and `cap reached` (more than `drafts.maxPerRun` drafts in one session) | `threads.get`, `drafts.list`, `drafts.get`, then `drafts.create` or `drafts.update` |
 | `gmail_sent_reply` | Whether I replied in a thread steward drafted in, and if so the text of my first reply after the answered message, quotes stripped. Other people's messages are never returned. Marks the draft record resolved | `threads.get` with `format=full` |
+
+The time block tools have `audience: "app"`, so they are served only on `/app/mcp`, and only while `timeBlocks.enabled`
+is on:
+
+| Tool | What it does | Google call |
+| :- | :- | :- |
+| `time_block_put` | `write_internal`. Takes `{blockId, taskId, title, start, end}` only (strict). Creates the block's event, or moves or renames it. The event is private, busy and without guests; its description links to the task when `publicUrl` is set. Returns `{outcome}`: `placed`, `deleted` (I deleted it) or `not_steward` (it has guests or lost steward's marker; nothing is changed). Safe to repeat: the event ID comes from the block ID | `events.get`, `events.insert`, `events.patch` |
+| `time_block_remove` | `write_internal`. Deletes the block's event. Returns `removed` or `not_steward` | `events.get`, `events.delete` |
+| `time_blocks_state` | `read`, trusted: no text from the event. For up to 100 blocks: `active` with its time, `deleted`, `not_steward` or `absent` | `events.get` |
 
 **"Unread" in Chat (design open question, resolved):** a message counts as unread when it is newer than the
 space's `lastReadTime` from the read-state API (scope `chat.users.readstate.readonly`). Mentions are
@@ -71,13 +80,28 @@ fails the tool call with `mail_guard_denied` and appends an `egress_refused` aud
 [packages/policy/README.md](../../packages/policy/README.md#mail-guard). A test (`src/guard-paths.test.ts`) fails
 if any other file constructs a Gmail client, imports `googleapis` for Gmail, or names a send method.
 
+### Calendar guard
+
+The `calendar.events.owned` scope covers every event on calendars I own, so the gateway limits steward to its own time
+blocks. Every Calendar request, reads included, goes through one client, built in
+`src/tools/google/calendar-transport.ts`. It shares its `fetch` wrapper (`guarded-fetch.ts`) with Gmail and asks
+`gateCalendarRequest` first:
+
+- `GET` on a calendar's event list, and on one event of my primary calendar.
+- `POST` to create an event on my primary calendar.
+- `PATCH` and `DELETE` only for an event recorded in `time_blocks`.
+- Every write must carry exactly `sendUpdates=none`, so nobody gets an invitation or update.
+
+A refusal fails the tool call with `calendar_guard_denied` and appends an `egress_refused` audit record with that
+reason, without the URL. See [packages/policy/README.md](../../packages/policy/README.md#calendar-guard).
+
 To check edit detection against real drafts, run `node dist/cli/check-drafts.js` in the gateway pod. It prints each
 open draft record's thread ID with `match`, `differs`, `gone` or `error`, and no mail content. `--fixture <threadId>`
 prints that draft's content hash and MIME structure with body data, without addresses, subject or other headers, as a
 test fixture. It reads drafts through the guarded client, so it can only do what the guard allows.
 
-The Google OAuth scopes are `calendar.events.readonly`, `calendar.calendarlist.readonly`, `gmail.readonly`,
-`gmail.compose`, `chat.spaces.readonly`, `chat.messages.readonly` and `chat.users.readstate.readonly`.
+The Google OAuth scopes are `calendar.events.readonly`, `calendar.calendarlist.readonly`,
+`calendar.events.owned`, `gmail.readonly`, `gmail.compose`, `chat.spaces.readonly`, `chat.messages.readonly` and `chat.users.readstate.readonly`.
 The `auth:google` helper flags any broader grant.
 
 ### Tool calls
@@ -104,7 +128,7 @@ the chat thread id.
 ## Configuration
 
 `steward.yaml` (path from `STEWARD_CONFIG`, default `/etc/steward/steward.yaml`) is shared with the app.
-See `packages/config/src/schema.ts`. The gateway uses `model`, `google`, `timezone`, `approvals` and `timeBlocks`.
+See `packages/config/src/schema.ts`. The gateway uses `model`, `google`, `timezone`, `approvals`, `timeBlocks` and `publicUrl`.
 
 | Env var | Default | Purpose |
 | :- | :- | :- |
@@ -121,7 +145,7 @@ environment and never logged or returned.
 | :- | :- | :- |
 | `STEWARD_CALLER_TOKEN` | `steward-caller` | Authenticating steward's MCP calls (shared with the app) |
 | `STEWARD_APP_TOKEN` | `steward-app` | Authenticating the app on `/app/mcp`. Never given to the agent, and refused when it equals the caller token. Required only while `timeBlocks.enabled` is on |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | `gateway-google` | Google Workspace reads, and Gmail drafts through the guard |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | `gateway-google` | Google Workspace reads, and Gmail drafts and time blocks through their guards |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | `gateway-vapid` | Web push |
 
 If a required one is missing, the gateway still starts but is not ready. Without a caller token, every MCP
@@ -137,6 +161,7 @@ request is rejected.
 | `approvals` | Single-use exact-action approvals: `session_id`, `tool`, `args_hash`, `expires_at` (epoch ms), `consumed`. Empty in milestone 1 |
 | `push_subscriptions` | Browser push endpoints and keys |
 | `reply_drafts` | One row per thread steward drafted in: `thread_id`, `answered_message_id`, `draft_id`, `content_hash` (SHA-256 of the normalised body), `created_at`, `resolved`. No bodies, subjects or addresses |
+| `time_blocks` | One row per calendar event steward created: `block_id`, `event_id`, `placed`, `created_at`. The calendar guard allows changes to these events only. No titles or times |
 
 `audit_log` columns:
 
@@ -147,7 +172,7 @@ request is rejected.
 | `session_id`, `tool` | Who and what (the tool is null when unknown) |
 | `args_hash` | SHA-256 of the canonical `{tool, args}`. Arguments themselves are never stored |
 | `decision` | `allow`, `deny`, `needs_approval` or `reject` |
-| `reason` | The policy reason (`allowed`, `unknown_tool`, `invalid_arguments`, `approval_required`, `approved`) or the rejection reason (`unauthenticated`, `missing_session`, `host_not_allowed`, `port_not_allowed`, `bad_target`, `not_connect`, `mail_guard_denied`) |
+| `reason` | The policy reason (`allowed`, `unknown_tool`, `invalid_arguments`, `approval_required`, `approved`) or the rejection reason (`unauthenticated`, `missing_session`, `host_not_allowed`, `port_not_allowed`, `bad_target`, `not_connect`, `mail_guard_denied`, `calendar_guard_denied`) |
 | `tainted` | The session's taint after the decision |
 | `outcome` | `ok` or `error:<category>` |
 | `detail` | Non-sensitive detail, e.g. the refused egress target |

@@ -15,7 +15,7 @@ const config = parseConfig({ ...base, google: { chat: { selfUserId: fx.SELF } } 
 const ctx = { sessionId: "test" };
 const now = () => fx.NOW;
 
-const fakeCalendar = (): CalendarApi & { listEvents: ReturnType<typeof vi.fn> } => ({
+const fakeCalendar = (): Pick<CalendarApi, "listEvents"> & { listEvents: ReturnType<typeof vi.fn> } => ({
   listEvents: vi.fn(async () => fx.events),
 });
 const fakeGmail = (): GmailApi =>
@@ -57,7 +57,7 @@ describe("calendar_events", () => {
   });
 
   it("maps Google failures to safe categories", async () => {
-    const api: CalendarApi = { listEvents: async () => Promise.reject({ response: { status: 401, data: { error: "invalid_grant" } } }) };
+    const api: Pick<CalendarApi, "listEvents"> = { listEvents: async () => Promise.reject({ response: { status: 401, data: { error: "invalid_grant" } } }) };
     await expect(calendarTool(config, api, now).handler({}, ctx)).rejects.toMatchObject({ category: "auth_expired" });
   });
 });
