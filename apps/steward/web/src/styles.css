@@ -79,12 +79,13 @@ h3 { font-size: var(--text-xs); margin: var(--space-5) 0 var(--space-2); color: 
 ul { padding-left: 20px; }
 
 /* Header */
-.topbar { position: sticky; top: 0; z-index: 10; display: grid; grid-template-columns: var(--tap) 1fr var(--tap); align-items: center;
+.topbar { position: sticky; top: 0; z-index: 10; display: grid; grid-template-columns: calc(var(--tap) * 2) 1fr calc(var(--tap) * 2); align-items: center;
   gap: var(--space-2); padding: calc(var(--space-2) + env(safe-area-inset-top)) var(--space-3) var(--space-2);
   background: var(--surface-0); border-bottom: 1px solid var(--line); }
 @supports ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {
   .topbar { background: var(--header-bg); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px); }
 }
+.topbar-actions { display: flex; justify-content: flex-end; }
 .brand { justify-self: center; font-weight: 700; font-size: 1.05rem; letter-spacing: -0.01em; color: var(--text); }
 .icon-btn { display: inline-grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; border-radius: var(--radius-pill);
   background: transparent; color: var(--text); }

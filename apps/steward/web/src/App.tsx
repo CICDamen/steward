@@ -5,7 +5,7 @@ import { IntroChat } from "./components/IntroChat.js";
 import { Menu } from "./components/Menu.js";
 import { Settings } from "./components/Settings.js";
 import { ThreadView } from "./components/ThreadView.js";
-import { MenuIcon, PlusIcon } from "./icons.js";
+import { MenuIcon, PlusIcon, SettingsIcon } from "./icons.js";
 import { link, navigate } from "./nav.js";
 import type { ConflictPair } from "./types.js";
 
@@ -55,7 +55,7 @@ function Conflicts() {
   );
 }
 
-/** Top bar: menu button, brand, new chat. */
+/** Top bar: menu button, brand, settings and new chat. */
 export function Header({ menuOpen, onMenu, menuButton }: { menuOpen: boolean; onMenu: () => void; menuButton?: React.Ref<HTMLButtonElement> }) {
   return (
     <header className="topbar">
@@ -65,9 +65,14 @@ export function Header({ menuOpen, onMenu, menuButton }: { menuOpen: boolean; on
       <a href="/" onClick={link} className="brand">
         steward
       </a>
-      <button type="button" className="icon-btn" aria-label="New chat" onClick={() => navigate("/")}>
-        <PlusIcon />
-      </button>
+      <div className="topbar-actions">
+        <a href="/settings" onClick={link} className="icon-btn" aria-label="Settings">
+          <SettingsIcon />
+        </a>
+        <button type="button" className="icon-btn" aria-label="New chat" onClick={() => navigate("/")}>
+          <PlusIcon />
+        </button>
+      </div>
     </header>
   );
 }

@@ -83,10 +83,8 @@ export const ConflictIcon = () => (
 );
 export const SettingsIcon = () => (
   <Svg>
-    <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" />
-    <circle cx="16" cy="6" r="2" />
-    <circle cx="10" cy="12" r="2" />
-    <circle cx="18" cy="18" r="2" />
+    <path d="M18.9 10L21.4 10.4L21.4 13.6L18.9 14L18.3 15.5L19.8 17.4L17.4 19.8L15.5 18.3L14 18.9L13.6 21.4L10.4 21.4L10 18.9L8.5 18.3L6.6 19.8L4.2 17.4L5.7 15.5L5.1 14L2.6 13.6L2.6 10.4L5.1 10L5.7 8.5L4.2 6.6L6.6 4.2L8.5 5.7L10 5.1L10.4 2.6L13.6 2.6L14 5.1L15.5 5.7L17.4 4.2L19.8 6.6L18.3 8.5Z" />
+    <circle cx="12" cy="12" r="3" />
   </Svg>
 );
 export const BriefIcon = () => (

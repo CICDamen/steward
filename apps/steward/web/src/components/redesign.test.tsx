@@ -13,14 +13,14 @@ const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 const text = (s: string) => s.replace(/<[^>]+>/g, " ").replaceAll("&#x27;", "'").replace(/\s+/g, " ").trim();
 
 describe("Header", () => {
-  it("shows only a labelled menu button, the brand and a new-chat button", () => {
+  it("shows only icon buttons for menu, settings and new chat around the brand", () => {
     const h = html(<Header menuOpen={false} onMenu={noop} />);
     expect(h).toContain('aria-label="Menu"');
     expect(h).toContain('aria-expanded="false"');
     expect(h).toContain('aria-label="New chat"');
     expect(text(h)).toBe("steward");
     expect(h).not.toContain("Conflicts");
-    expect(h).not.toContain("Settings");
+    expect(h).toMatch(/<a href="\/settings"[^>]*aria-label="Settings"/);
     expect(html(<Header menuOpen onMenu={noop} />)).toContain('aria-expanded="true"');
   });
 });

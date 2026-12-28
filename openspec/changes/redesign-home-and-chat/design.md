@@ -139,7 +139,7 @@ How it behaves:
 - On close, focus returns to the menu button (native `<dialog>` behaviour).
 - It loads `api.threads()` each time it opens, so it is always fresh. The list is small and local.
 
-Header: `[☰ Menu] steward [+ New chat]`. The new-chat button goes to `/`, the intro chat, and does not create an empty thread.
+Header: `[☰ Menu] steward [⚙ Settings] [+ New chat]`, icons only, each with an `aria-label`. The settings button links to `/settings`. The new-chat button goes to `/`, the intro chat, and does not create an empty thread.
 
 ### D9. Tool step rendering
 

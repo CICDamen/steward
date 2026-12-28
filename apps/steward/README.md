@@ -37,7 +37,7 @@ Tool events carry the tool's identity and outcome only, never its arguments or r
 
 ## UI
 
-- **Header:** menu button, brand, new-chat button. The menu is a native modal `<dialog>` drawer with New chat, Today's brief, Conflicts, Settings and the recent threads (fetched each time it opens). Escape, a backdrop tap or picking an entry closes it and returns focus to the menu button.
+- **Header:** menu button, brand, settings (gear) and new-chat buttons, icons only. The menu is a native modal `<dialog>` drawer with New chat, Today's brief, Conflicts, Settings and the recent threads (fetched each time it opens). Escape, a backdrop tap or picking an entry closes it and returns focus to the menu button.
 - **Home (`/`):** an intro chat. A scripted greeting from `/api/home`, suggestion chips (What's next?, Today's brief, Any conflicts today?, Anything urgent in mail or chat?) and a composer. A chip or typed message creates a thread and opens `/t/:id` with the prompt in `history.state.autoSend`; the thread view sends it once and clears it, so a reload does not resend. The brief chip opens today's brief thread, and is disabled until it exists.
 - **Tool steps:** while a reply streams, each tool call shows as an icon, a label and a running, done or failed state. A finished reply keeps a compact row of the tool icons it used, with failures in red.
 - **Styling:** design tokens in `web/src/styles.css` (light and dark), system fonts, inline SVG icons in `web/src/icons.tsx`. Nothing loads from another origin.

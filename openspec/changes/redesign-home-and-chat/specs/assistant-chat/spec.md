@@ -46,7 +46,7 @@ A finished assistant reply SHALL keep a compact row of icons for the tools used 
 - **THEN** no tool row is shown
 
 ### Requirement: Hamburger navigation
-The header SHALL show only a menu button, the steward brand and a new-chat button. The menu button SHALL open a drawer that holds New chat, Today's brief, Conflicts, Settings and the recent conversations. The drawer SHALL close when I pick an entry, tap outside it, or press Escape.
+The header SHALL show only a menu button, the steward brand, a settings button with a gear icon and a new-chat button, with no text links. The menu button SHALL open a drawer that holds New chat, Today's brief, Conflicts, Settings and the recent conversations. The drawer SHALL close when I pick an entry, tap outside it, or press Escape.
 
 #### Scenario: Open a recent conversation
 - **WHEN** I tap the menu button and then a recent conversation

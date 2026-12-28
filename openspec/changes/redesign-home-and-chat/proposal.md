@@ -7,7 +7,7 @@ The milestone 1 UI works, but it feels like a prototype. The home page is one ov
 ## What Changes
 
 - **Modern visual refresh** of the whole PWA: a design token set (colour, spacing, radius, elevation, type scale) in light and dark, softer message bubbles, and a sticky, rounded composer. It keeps system fonts and makes no third-party requests.
-- **Hamburger menu**: the header shows only a menu button, the brand and a "new chat" button. The menu opens a slide-in drawer with New chat, Today's brief, Conflicts, Settings and the recent conversations list. The recent list moves off the home page.
+- **Hamburger menu**: the header shows only a menu button, the brand, a gear button for Settings and a "new chat" button, all as icons. The menu opens a slide-in drawer with New chat, Today's brief, Conflicts, Settings and the recent conversations list. The recent list moves off the home page.
 - **Intro chat replaces the "What's next?" button**:
   - The home page opens with a greeting from steward that fits the time of day, followed by a few tappable suggestion chips: "What's next?", "Today's brief" (or "Brief not ready yet", disabled), "Any conflicts today?" and "Anything urgent in mail or chat?".
   - Tapping a chip starts a new conversation and sends that prompt. A composer under the greeting lets me type my own question instead.
