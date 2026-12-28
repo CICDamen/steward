@@ -23,6 +23,7 @@ export interface CalendarGateDecision {
  * Checks one HTTP request to Google Calendar, given exactly as it will be sent: the method and the
  * full URL. `blockEventIds` are the events steward created, the only ones it may change or delete.
  */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- the gate denies everything while its contracts are in review
 export function gateCalendarRequest(method: string, url: string, blockEventIds: string[]): CalendarGateDecision {
   // C1: an allowed request matched one allowlisted route, and "allowed" is the reason of exactly those.
   //@ ensures \result.verdict === "allow" ==> \result.route !== "unmatched"
