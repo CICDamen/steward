@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { acceptFiles, base64Of, bookingUrl, dueText, emptyDraft, filterQuery, fitWithin, groupByWhen, groupTasks, minutesText, parseFilters, pasteForCapture } from "../tasks.js";
+import { acceptFiles, base64Of, bookingUrl, dropTarget, dueText, emptyDraft, filterQuery, fitWithin, groupByWhen, groupTasks, minutesText, parseFilters, pasteForCapture } from "../tasks.js";
 import type { Label, PlannedTime, Project, Task } from "../types.js";
 import { PlanForMe, SlotList } from "./BookTime.js";
 import { TimeBlocksSection } from "./Settings.js";
@@ -204,6 +204,15 @@ describe("pasting on the page", () => {
     expect(pasteForCapture(el("BODY"), true, data("notes"))).toBeNull();
     expect(pasteForCapture(el("BODY"), false, data("  "))).toBeNull();
     expect(pasteForCapture(el("BODY"), false, null)).toBeNull();
+  });
+});
+
+describe("dropping on the page", () => {
+  it("captures files, keeps them off the page while a dialog is open, and leaves other drags alone", () => {
+    expect(dropTarget(false, ["Files"])).toBe("capture");
+    expect(dropTarget(true, ["Files"])).toBe("block");
+    expect(dropTarget(false, ["text/plain"])).toBe("ignore");
+    expect(dropTarget(false, undefined)).toBe("ignore");
   });
 });
 
