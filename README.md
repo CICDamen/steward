@@ -42,10 +42,11 @@ The agent's only tools are the ones the gateway serves. Every tool call goes thr
 | `chat_recent_mentions` | Unread Google Chat DMs and messages that @mention me | `read` | yes |
 | `gmail_reply_candidates` | Recent threads where I'm in To or Cc and someone else wrote last. No bodies | `read` | yes |
 | `gmail_thread` | One recent thread as plain text, quotes stripped | `read` | yes |
+| `chat_reply_candidates` | Recent Chat conversations where someone else wrote last and I'm addressed, with their latest messages | `read` | yes |
 | `gmail_draft_reply` | Puts a reply draft in a thread for me to review and send. Recipients come from the thread, never from the agent | `write_internal` | no |
 | `gmail_sent_reply` | The text of my own reply in a thread steward drafted in | `read` | yes |
 
-The four `gmail_*` reply tools exist only while `drafts.enabled` is on.
+The four `gmail_*` reply tools and `chat_reply_candidates` exist only while `drafts.enabled` is on.
 
 Details per tool, including the exact Google API calls: [apps/gateway/README.md](apps/gateway/README.md#tools).
 

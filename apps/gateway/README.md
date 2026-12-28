@@ -28,7 +28,7 @@ reach them.
 ## Tools
 
 Every tool except `gmail_draft_reply` is `read` and `untrusted`, so using it taints the session. Google content is
-fetched per call and never stored. The four reply-draft tools exist only while `drafts.enabled` is on.
+fetched per call and never stored. The reply-draft tools exist only while `drafts.enabled` is on, and `chat_reply_candidates` also needs `drafts.chat`.
 
 | Tool | Returns | Google call |
 | :- | :- | :- |
@@ -37,6 +37,7 @@ fetched per call and never stored. The four reply-draft tools exist only while `
 | `chat_recent_mentions` | Unread direct messages and messages that @mention me, from the window, each with a `ref` and a `link` to the conversation | `spaces.list`, then per recently active space `users/me/spaces/*/spaceReadState` and `spaces.messages.list` |
 | `gmail_reply_candidates` | Threads from the last `drafts.windowHours` where I'm in To or Cc and the newest message isn't mine: thread and message IDs, sender, subject, time, whether I'm in To or Cc, and whether the newest message @-tags me. No bodies | `messages.list` with `newer_than:Nd {to:me cc:me} -in:sent -in:drafts -in:chats -in:spam -in:trash`, then `threads.get` with `format=metadata` |
 | `gmail_thread` | One thread as plain text, oldest first, with quoted history and drafts removed and each body truncated to `drafts.bodyMaxChars`. No attachments. Threads whose newest message is older than `drafts.threadMaxAgeDays` are refused with `thread_too_old` | `threads.get` with `format=metadata`, then (only inside the age limit) `format=full` |
+| `chat_reply_candidates` | Conversations from the last `drafts.windowHours` that may need a reply from me: direct messages where someone else wrote last, and threads in shared spaces that @mention me after my own last message. Each has its latest 10 messages of at most 1,000 characters. Messages from apps don't count. Without `google.chat.selfUserId` it returns `selfKnown: false` and no items | `spaces.list`, then `spaces.messages.list` per recently active space |
 | `gmail_draft_reply` | `write_internal`, trusted, not outbound-capable. Takes `{threadId, answersMessageId, body}` only (strict). Puts a reply-all draft in the thread, or replaces steward's own untouched draft there. Recipients, subject and threading headers come from the thread, never from the arguments. Returns `{outcome, link}` or `{outcome: "skipped", reason}`; reasons are `thread changed`, `already drafted`, `you're editing a draft`, `another draft exists in this thread`, `no one to reply to` and `cap reached` (more than `drafts.maxPerRun` drafts in one session) | `threads.get`, `drafts.list`, `drafts.get`, then `drafts.create` or `drafts.update` |
 | `gmail_sent_reply` | Whether I replied in a thread steward drafted in, and if so the text of my first reply after the answered message, quotes stripped. Other people's messages are never returned. Marks the draft record resolved | `threads.get` with `format=full` |
 

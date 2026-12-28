@@ -124,7 +124,10 @@ A run missed while the app was down is skipped, not caught up. Only one run goes
    (the newest message must explicitly ask me for a reply, decision or action; an @-tag alone isn't enough), the
    language rule, my style rules and the most recent example pairs. It answers with a decision and reason per thread.
    Which drafts exist comes from the gateway's own answers to the draft tool, not from the model.
-4. **Store** the summary and each draft's text, and push `drafts_ready` if at least one draft was written.
+4. **Google Chat:** Chat has no drafts, so steward writes the reply text and keeps it. The gateway finds conversations that
+   address me, and one model call without tools decides and writes, at most `drafts.maxPerRun` replies. I copy a reply and
+   paste it in Chat. A problem here is shown on the page and doesn't fail the run. Learning from sent replies covers mail only.
+5. **Store** the summary and each draft's text, and push `drafts_ready` if at least one draft was written.
 
 Recipients, subject and threading always come from the thread; the gateway builds them and refuses everything but
 reads and draft writes. See [apps/gateway/README.md](../gateway/README.md#gmail-guard).
@@ -166,10 +169,14 @@ Both apps read `steward.yaml` from `STEWARD_CONFIG` (default `/etc/steward/stewa
 | `retention.chatDays` | `90` | Messages, briefs and agent transcripts older than this are deleted daily at 03:15 |
 | `owner.name` | unset | My name, so the agent recognises my own mail, invites and notifications and addresses me as "you" |
 | `owner.emails` | `[]` | My addresses (usually from `STEWARD_OWNER_EMAILS`). Required when drafting is on |
+<<<<<<< HEAD
 | `timeBlocks.enabled` | `false` | Calendar time for tasks. While on, both pods need `STEWARD_APP_TOKEN` |
 | `timeBlocks.days`, `.start`, `.end` | `[1, 2, 3, 4, 5]`, `09:00`, `17:30` | Working days (1 is Monday) and hours, in `timezone`, that blocks stay inside |
 | `timeBlocks.horizonDays` | `10` | How many working days ahead blocks may be placed |
 | `timeBlocks.maxBlockMinutes` | `120` | Longer tasks are split into blocks of at most this length |
+=======
+| `drafts.chat` | `true` | Also write replies for Google Chat while drafting is on. Needs `google.chat.enabled` and `google.chat.selfUserId` |
+>>>>>>> origin/main
 | `drafts.enabled` | `false` | Reply drafting on or off. Off also removes the gateway's reply tools |
 | `drafts.times` | `08:30`, `12:30`, `16:30` | Drafting times, Monday to Friday, in `timezone` |
 | `drafts.windowHours` | `24` | Candidate threads: newest message within this window |

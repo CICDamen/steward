@@ -79,6 +79,7 @@ gateway:
   it("applies reply-drafting defaults, off by default", () => {
     expect(parseConfig({ gateway }).drafts).toEqual({
       enabled: false,
+      chat: true,
       times: ["08:30", "12:30", "16:30"],
       windowHours: 24,
       maxPerRun: 5,

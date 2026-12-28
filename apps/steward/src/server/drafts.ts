@@ -4,6 +4,7 @@ import { type AgentRuntime, queryOptions } from "./agent/options.js";
 import { type QueryFn, runTurn } from "./agent/runner.js";
 import type { AuditLog } from "./audit/log.js";
 import { recordRun } from "./audit/record.js";
+import { type ChatState, draftChatReplies } from "./chat-drafts.js";
 import type { DB } from "./db.js";
 import type { GatewayClient } from "./gateway.js";
 import { draftsSystemPrompt } from "./prompts.js";
@@ -80,9 +81,12 @@ export type DraftTrigger = "schedule" | "manual";
 
 export interface DraftItem {
   id: number;
+  channel: "mail" | "chat";
+  /** The mail thread, or the Chat conversation. */
   threadId: string;
   messageId: string;
   sender: string;
+  /** The mail's subject, or the Chat space. */
   subject: string;
   receivedAt: string;
   outcome: DraftOutcome;
@@ -98,6 +102,8 @@ export interface DraftRunSummary {
   finishedAt: number | null;
   status: "running" | "ok" | "failed";
   error: RunError | null;
+  /** How the Google Chat part went; null when the run left it out. */
+  chat: ChatState | null;
   items: DraftItem[];
 }
 
@@ -131,7 +137,7 @@ interface Captured {
 
 /**
  * One drafting run: learn from sent replies, fetch candidates without the model, let the agent read
- * threads and write drafts, then store the summary. Pushes `drafts_ready` only when a draft was written.
+ * threads and write drafts, write replies for Google Chat, then store the summary. Pushes `drafts_ready` only when a draft was written.
  * Returns "busy" without doing anything while another run is in progress.
  */
 export async function runDrafts(deps: DraftDeps, trigger: DraftTrigger): Promise<DraftRunSummary | "busy"> {
@@ -158,12 +164,15 @@ export async function runDrafts(deps: DraftDeps, trigger: DraftTrigger): Promise
       return finish(deps, runId, "failed", "mail_unreadable", []);
     }
     const candidates = parsed.data.items;
-    if (candidates.length === 0) return finish(deps, runId, "ok", null, []);
-
-    const { captured, decisions, error } = await agentRun(deps, session, candidates);
-    const items = summarise(candidates, captured, decisions);
+    const mail = candidates.length > 0 ? await agentRun(deps, session, candidates) : null;
+    const error = mail?.error ?? null;
+    const items = mail ? summarise(candidates, mail.captured, mail.decisions) : [];
+    const { drafts, google } = deps.runtime.config;
+    // Without a model sign-in, a second call would fail the same way.
+    const chat = drafts.chat && google.chat.enabled && error !== "model_auth" ? await draftChatReplies(deps, session) : null;
+    items.push(...(chat?.items ?? []));
     const drafted = items.some((i) => i.outcome !== "skipped");
-    const summary = finish(deps, runId, error ? "failed" : "ok", error, items);
+    const summary = finish(deps, runId, error ? "failed" : "ok", error, items, chat?.state ?? null);
     if (drafted && !(await gateway.sendPush("drafts_ready"))) log(`drafts ${runId}: push failed`);
     return summary;
   } finally {
@@ -229,7 +238,7 @@ ${JSON.stringify(candidates)}`;
   return { captured, decisions: [], error: "failed" };
 }
 
-type NewItem = Omit<DraftItem, "id">;
+export type NewItem = Omit<DraftItem, "id">;
 
 /**
  * One entry per candidate. Whether a draft exists comes from the gateway's answers; the model only
@@ -239,7 +248,7 @@ export function summarise(candidates: Candidate[], captured: Map<string, Capture
   const reasons = new Map(decisions.map((d) => [d.threadId, d.reason]));
   const items: NewItem[] = candidates.map((c) => {
     const got = captured.get(c.threadId);
-    const base = { threadId: c.threadId, sender: c.from, subject: c.subject, receivedAt: c.receivedAt };
+    const base = { channel: "mail" as const, threadId: c.threadId, sender: c.from, subject: c.subject, receivedAt: c.receivedAt };
     if (got && got.outcome !== "skipped") {
       return { ...base, messageId: got.messageId, outcome: got.outcome, reason: reasons.get(c.threadId) ?? "", link: got.link, body: got.body };
     }
@@ -250,6 +259,7 @@ export function summarise(candidates: Candidate[], captured: Map<string, Capture
   for (const [threadId, got] of captured) {
     if (known.has(threadId) || got.outcome === "skipped") continue;
     items.push({
+      channel: "mail",
       threadId,
       messageId: got.messageId,
       sender: "",
@@ -264,14 +274,14 @@ export function summarise(candidates: Candidate[], captured: Map<string, Capture
   return items;
 }
 
-function finish(deps: DraftDeps, runId: string, status: "ok" | "failed", error: RunError | null, items: NewItem[]): DraftRunSummary {
+function finish(deps: DraftDeps, runId: string, status: "ok" | "failed", error: RunError | null, items: NewItem[], chat: ChatState | null = null): DraftRunSummary {
   const { db } = deps;
   const now = deps.now ?? Date.now;
   db.transaction(() => {
     const t = now();
     const insert = db.prepare(
-      `INSERT INTO draft_items (run_id, thread_id, message_id, sender, subject, received_at, outcome, reason, link, body, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO draft_items (run_id, channel, thread_id, message_id, sender, subject, received_at, outcome, reason, link, body, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     for (const i of items) {
       if (i.outcome !== "skipped") {
@@ -280,15 +290,16 @@ function finish(deps: DraftDeps, runId: string, status: "ok" | "failed", error: 
           "UPDATE draft_items SET sent_state = 'superseded' WHERE thread_id = ? AND outcome <> 'skipped' AND sent_state IS NULL",
         ).run(i.threadId);
       }
-      insert.run(runId, i.threadId, i.messageId, i.sender, i.subject, i.receivedAt, i.outcome, i.reason, i.link, i.body, t);
+      insert.run(runId, i.channel, i.threadId, i.messageId, i.sender, i.subject, i.receivedAt, i.outcome, i.reason, i.link, i.body, t);
     }
-    db.prepare("UPDATE draft_runs SET status = ?, error = ?, finished_at = ? WHERE id = ?").run(status, error, t, runId);
+    db.prepare("UPDATE draft_runs SET status = ?, error = ?, chat_state = ?, finished_at = ? WHERE id = ?").run(status, error, chat, t, runId);
   })();
   return draftRun(db, runId)!;
 }
 
 const itemRow = (r: Record<string, unknown>): DraftItem => ({
   id: r.id as number,
+  channel: r.channel as DraftItem["channel"],
   threadId: r.thread_id as string,
   messageId: r.message_id as string,
   sender: r.sender as string,
@@ -313,6 +324,7 @@ export function draftRun(db: DB, id: string): DraftRunSummary | null {
     finishedAt: (r.finished_at as number | null) ?? null,
     status: r.status as DraftRunSummary["status"],
     error: (r.error as RunError | null) ?? null,
+    chat: (r.chat_state as ChatState | null) ?? null,
     items,
   };
 }
