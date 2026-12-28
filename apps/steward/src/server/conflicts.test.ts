@@ -10,7 +10,7 @@ const config = parseConfig({ gateway: { url: "http://gateway:8080", proxyUrl: "h
 const NOW = Date.parse("2026-12-28T08:00:00+01:00");
 const ev = (id: string, s: string, e: string): CalendarEvent => ({
   id, calendarId: "primary", title: `Secret meeting ${id}`, start: `2026-12-28T${s}:00+01:00`, end: `2026-12-28T${e}:00+01:00`,
-  allDay: false, location: "", myResponse: "accepted", declined: false, free: false, videoCall: false, description: "",
+  allDay: false, location: "", myResponse: "accepted", declined: false, free: false, videoCall: false, description: "", link: null,
 });
 
 let gw: FakeGateway | undefined;

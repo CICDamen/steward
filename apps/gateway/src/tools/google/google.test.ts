@@ -37,7 +37,8 @@ describe("calendar_events", () => {
     expect(r.start).toBe("2026-12-25T00:00:00+01:00");
     expect(r.events.map((e) => e.id)).toEqual(["e0", "e1", "e2", "e3"]); // cancelled dropped
     expect(r.events[0]).toMatchObject({ allDay: true, start: "2026-12-25", end: "2026-12-26" });
-    expect(r.events[1]).toMatchObject({ title: "Standup", start: "2026-12-25T09:30:00+01:00", videoCall: true, myResponse: "accepted" });
+    expect(r.events[1]).toMatchObject({ title: "Standup", start: "2026-12-25T09:30:00+01:00", videoCall: true, myResponse: "accepted", link: "https://www.google.com/calendar/event?eid=e1" });
+    expect(r.events[2]!.link).toBeNull();
     expect((r.events[1]!.description as string).length).toBeLessThanOrEqual(500);
     expect(r.events[2]).toMatchObject({ title: "Vendor pitch", declined: true, location: "Room 4" });
     expect(r.events[3]).toMatchObject({ free: true, myResponse: "tentative" });

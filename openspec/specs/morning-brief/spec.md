@@ -48,6 +48,17 @@ The brief SHALL contain these sections:
 - **WHEN** one source's tool returns an error
 - **THEN** the brief is still produced, and that section says the source could not be read
 
+### Requirement: Open events in Google Calendar
+Each event in the brief SHALL link to that event in Google Calendar, and the calendar section's heading SHALL link to the brief's day there. The Conflicts page SHALL link its events the same way. Links SHALL come from Google's calendar data, never from the model. An event without a link SHALL show as plain text.
+
+#### Scenario: Open a meeting
+- **WHEN** I press a meeting's title in the brief
+- **THEN** that meeting opens in Google Calendar, and the brief stays open
+
+#### Scenario: Brief stored without links
+- **WHEN** I open a brief whose events were stored without links
+- **THEN** its titles are plain text, and the heading still opens that day
+
 ### Requirement: Delivery in app with content-free push
 The brief SHALL appear in the app as a dedicated brief message. After it is stored, the system SHALL send the `brief_ready` push template, which contains no brief content.
 

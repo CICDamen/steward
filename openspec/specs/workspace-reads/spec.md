@@ -22,7 +22,7 @@ The gateway SHALL request only these Google scopes: calendar event read, calenda
 - **THEN** it refuses to store the grant and names the unexpected scope
 
 ### Requirement: Calendar events tool
-The gateway SHALL provide a `read` tool that lists events in a time window across my selected calendars. Each event SHALL include its start, end, all-day flag, title, location, my response status and whether it is a video call. Descriptions SHALL be truncated to a configured length.
+The gateway SHALL provide a `read` tool that lists events in a time window across my selected calendars. Each event SHALL include its start, end, all-day flag, title, location, my response status, whether it is a video call, and a link that opens it in Google Calendar. Descriptions SHALL be truncated to a configured length.
 
 #### Scenario: Today's events
 - **WHEN** the tool is called for today in Europe/Amsterdam

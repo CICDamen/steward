@@ -14,6 +14,8 @@ export interface CalendarEvent {
   free: boolean;
   videoCall: boolean;
   description: string;
+  /** Opens the event in Google Calendar; null when Google gives none. */
+  link: string | null;
 }
 
 export interface Conflict {

@@ -17,6 +17,7 @@ const NOW = Date.parse("2026-12-28T08:00:00+01:00");
 const e = (id: string, s: string, en: string) => ({
   id, calendarId: "primary", title: `T${id}`, start: `2026-12-28T${s}:00+01:00`, end: `2026-12-28T${en}:00+01:00`,
   allDay: false, location: "Room 1", myResponse: "accepted", declined: false, free: false, videoCall: false, description: "secret notes",
+  ...(id === "a" ? { link: "https://www.google.com/calendar/event?eid=a" } : {}),
 });
 
 let gw: FakeGateway | undefined;
@@ -56,7 +57,7 @@ describe("steward server", () => {
     expect(await res.json()).toEqual({ ready: false, missing: ["CLAUDE_CODE_OAUTH_TOKEN"] });
   });
 
-  it("lists today's conflicts with times and titles only", async () => {
+  it("lists today's conflicts with times, titles and calendar links only", async () => {
     const { app, gw } = await setup();
     const body = (await (await app.request("/api/conflicts/today")).json()) as { conflicts: { a: object }[] };
     expect(body).toEqual({
@@ -64,8 +65,8 @@ describe("steward server", () => {
       conflicts: [
         {
           pairKey: "a|b",
-          a: { id: "a", title: "Ta", start: "2026-12-28T09:00:00+01:00", end: "2026-12-28T10:00:00+01:00" },
-          b: { id: "b", title: "Tb", start: "2026-12-28T09:30:00+01:00", end: "2026-12-28T11:00:00+01:00" },
+          a: { id: "a", title: "Ta", start: "2026-12-28T09:00:00+01:00", end: "2026-12-28T10:00:00+01:00", link: "https://www.google.com/calendar/event?eid=a" },
+          b: { id: "b", title: "Tb", start: "2026-12-28T09:30:00+01:00", end: "2026-12-28T11:00:00+01:00", link: null },
         },
       ],
     });

@@ -46,6 +46,7 @@ export function mapEvent(e: RawEvent, calendarId: string, tz: string, descMax: n
     free: e.transparency === "transparent",
     videoCall: !!e.hangoutLink || !!e.conferenceData?.entryPoints?.some((p) => p.entryPointType === "video"),
     description: truncate(e.description, descMax),
+    link: e.htmlLink?.startsWith("https://") ? e.htmlLink : null,
   };
 }
 

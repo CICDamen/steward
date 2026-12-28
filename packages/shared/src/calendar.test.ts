@@ -15,6 +15,7 @@ const ev = (id: string, start: string, end: string, extra: Partial<CalendarEvent
   free: false,
   videoCall: false,
   description: "",
+  link: null,
   ...extra,
 });
 const allDay = (id: string): CalendarEvent => ({ ...ev(id, "00:00", "00:00"), start: D, end: "2026-12-29", allDay: true });

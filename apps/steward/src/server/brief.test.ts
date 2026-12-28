@@ -19,6 +19,7 @@ const at = (hhmm: string, date = DATE) => Date.parse(`${date}T${hhmm}:00+01:00`)
 const ev = (id: string, s: string, e: string): CalendarEvent => ({
   id, calendarId: "primary", title: `Meeting ${id}`, start: `${DATE}T${s}:00+01:00`, end: `${DATE}T${e}:00+01:00`,
   allDay: false, location: "", myResponse: "accepted", declined: false, free: false, videoCall: false, description: "",
+  link: `https://www.google.com/calendar/event?eid=${id}`,
 });
 const EVENTS = [ev("a", "09:00", "10:00"), ev("b", "09:30", "10:30"), ev("c", "13:00", "14:00")];
 const MODEL_OUT = {
@@ -94,6 +95,9 @@ describe("morning brief", () => {
     expect(gw.calls[0]).toMatchObject({ session: thread.id, tool: "calendar_events" });
     expect(queryFn.calls[0]!.options.outputFormat).toEqual({ type: "json_schema", schema: briefOutputSchema });
     expect(queryFn.calls[0]!.prompt).toContain('"firstFreeBlock"');
+    // Links come from the calendar and stay out of the prompt.
+    expect(brief.events[0]!.link).toBe("https://www.google.com/calendar/event?eid=a");
+    expect(queryFn.calls[0]!.prompt).not.toContain("https://");
     expect(db.prepare("SELECT trigger, session_id, outcome FROM agent_runs").all()).toEqual([
       { trigger: "brief", session_id: thread.id, outcome: "ok" },
     ]);

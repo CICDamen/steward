@@ -239,6 +239,8 @@ dialog.drawer::backdrop { background: var(--backdrop); }
 .agenda-time .start { font-weight: 600; font-size: var(--text-s); }
 .agenda-time .end { color: var(--text-muted); font-size: var(--text-xs); }
 .agenda-body { display: flex; flex-direction: column; min-width: 0; padding: 6px var(--space-3); border-left: 3px solid var(--accent); border-radius: 0 var(--radius-s) var(--radius-s) 0; background: var(--surface-0); }
+.cal-link { color: inherit; text-decoration: underline; text-decoration-color: var(--text-muted); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.cal-link:hover { color: var(--accent); text-decoration-color: currentColor; }
 .agenda-title { font-weight: 500; overflow-wrap: anywhere; }
 .agenda-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: var(--text-muted); font-size: var(--text-xs); }
 .agenda-item[data-state="conflict"] .agenda-body { border-left-color: var(--danger); background: var(--danger-soft); }

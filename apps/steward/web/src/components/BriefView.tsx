@@ -26,6 +26,19 @@ const localDay = (ms: number, tz: string) => new Intl.DateTimeFormat("en-CA", { 
 
 const minutesBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 60_000);
 
+/** The day view in Google Calendar for "2026-12-28". */
+export const calendarDayUrl = (date: string) => `https://calendar.google.com/calendar/r/day/${date.replaceAll("-", "/")}`;
+
+/** An event's title, opening the event in Google Calendar when it has a link. */
+export function EventTitle({ e }: { e: { title: string; link?: string | null } }) {
+  if (!e.link) return <>{e.title}</>;
+  return (
+    <a className="cal-link" href={e.link} target="_blank" rel="noopener noreferrer" title="Open in Google Calendar">
+      {e.title}
+    </a>
+  );
+}
+
 type Row =
   | { kind: "event"; e: BriefEvent; at: number }
   | { kind: "free"; start: string; end: string; minutes: number; at: number }
@@ -68,7 +81,9 @@ function EventRow({ e, date, past, today }: { e: BriefEvent; date: string; past:
         </time>
       </div>
       <div className="agenda-body">
-        <span className="agenda-title">{e.title}</span>
+        <span className="agenda-title">
+          <EventTitle e={e} />
+        </span>
         <span className="agenda-meta">
           {meta}
           {/* The conflicts page always shows today, so an older brief has nothing to link to. */}
@@ -88,7 +103,7 @@ function EventRow({ e, date, past, today }: { e: BriefEvent; date: string; past:
   );
 }
 
-function Section({ icon, title, count, children }: { icon: ReactNode; title: string; count?: number; children: ReactNode }) {
+function Section({ icon, title, count, children }: { icon: ReactNode; title: ReactNode; count?: number; children: ReactNode }) {
   return (
     <section className="brief-section">
       <h3>
@@ -146,7 +161,15 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
         <p>{brief.suggestion}</p>
       </section>
 
-      <Section icon={<CalendarIcon />} title="Today" count={failed.has("calendar") ? 0 : brief.events.length}>
+      <Section
+        icon={<CalendarIcon />}
+        title={
+          <a className="cal-link" href={calendarDayUrl(brief.date)} target="_blank" rel="noopener noreferrer" title="Open this day in Google Calendar">
+            Today
+          </a>
+        }
+        count={failed.has("calendar") ? 0 : brief.events.length}
+      >
         {failed.has("calendar") ? (
           <Unavailable source="calendar" />
         ) : brief.events.length === 0 ? (
@@ -157,7 +180,7 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
               <ul className="all-day" aria-label="All day">
                 {allDay.map((e) => (
                   <li key={e.id} data-state={e.declined ? "declined" : undefined}>
-                    <span className="muted">All day</span> {e.title}
+                    <span className="muted">All day</span> <EventTitle e={e} />
                   </li>
                 ))}
               </ul>
