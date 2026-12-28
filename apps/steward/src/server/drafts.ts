@@ -49,8 +49,8 @@ const DraftAnswer = z.union([
   z.object({ outcome: z.literal("skipped"), reason: z.string() }),
 ]);
 
-/** Finds the tool's JSON answer in a PostToolUse `tool_response`, whatever wrapping the SDK uses. */
-export function toolJson(response: unknown): unknown {
+/** Finds the tool's JSON answer, the object with `key`, in a PostToolUse `tool_response`, whatever wrapping the SDK uses. */
+export function toolJson(response: unknown, key: "outcome" | "items" = "outcome"): unknown {
   if (typeof response === "string") {
     try {
       return JSON.parse(response) as unknown;
@@ -60,16 +60,16 @@ export function toolJson(response: unknown): unknown {
   }
   if (Array.isArray(response)) {
     for (const block of response) {
-      const found = toolJson(block);
+      const found = toolJson(block, key);
       if (found !== undefined) return found;
     }
     return undefined;
   }
   if (response && typeof response === "object") {
     const r = response as Record<string, unknown>;
-    if ("outcome" in r) return r;
-    if (typeof r.text === "string") return toolJson(r.text);
-    if ("content" in r) return toolJson(r.content);
+    if (key in r) return r;
+    if (typeof r.text === "string") return toolJson(r.text, key);
+    if ("content" in r) return toolJson(r.content, key);
   }
   return undefined;
 }

@@ -68,8 +68,8 @@ describe("gmail_recent_important", () => {
     const r = (await mailTool(config, api, now).handler({}, ctx)) as { items: Record<string, unknown>[] };
     expect(api.searchIds).toHaveBeenCalledWith("is:unread is:important in:inbox newer_than:1d", 15);
     expect(r.items).toEqual([
-      { from: "Ana <ana@example.com>", subject: "Q1 plan review", receivedAt: "2026-12-25T07:00:00+01:00", snippet: "Can you review the Q1 plan before Friday?" },
-      { from: "billing@vendor.example", subject: "Invoice December", receivedAt: "2026-12-25T03:00:00+01:00", snippet: "Your invoice is attached" },
+      { from: "Ana <ana@example.com>", subject: "Q1 plan review", receivedAt: "2026-12-25T07:00:00+01:00", snippet: "Can you review the Q1 plan before Friday?", ref: "t1", link: "https://mail.google.com/mail/u/0/#all/t1" },
+      { from: "billing@vendor.example", subject: "Invoice December", receivedAt: "2026-12-25T03:00:00+01:00", snippet: "Your invoice is attached", ref: "", link: null },
     ]);
   });
 
@@ -91,8 +91,8 @@ describe("chat_recent_mentions", () => {
     const api = fakeChat();
     const r = (await chatTool(config, api, now).handler({}, ctx)) as { items: Record<string, unknown>[]; mentionDetection: string };
     expect(r.items).toEqual([
-      { sender: "Jo", space: "Direct message", direct: true, time: "2026-12-25T07:30:00+01:00", text: "Are we still on for 10?", unread: true, mentionsMe: false },
-      { sender: "Lee", space: "Team", direct: false, time: "2026-12-25T07:00:00+01:00", text: "@Me can you check the deploy?", unread: false, mentionsMe: true },
+      { sender: "Jo", space: "Direct message", direct: true, time: "2026-12-25T07:30:00+01:00", text: "Are we still on for 10?", unread: true, mentionsMe: false, ref: "spaces/dm1/messages/a", link: "https://chat.google.com/dm/dm1" },
+      { sender: "Lee", space: "Team", direct: false, time: "2026-12-25T07:00:00+01:00", text: "@Me can you check the deploy?", unread: false, mentionsMe: true, ref: expect.stringMatching(/^spaces\/team\/messages\//), link: "https://chat.google.com/room/team?cls=11" },
     ]);
     expect(r.mentionDetection).toBe("on");
     expect(api.listMessagesSince).not.toHaveBeenCalledWith("spaces/stale", expect.anything(), expect.anything());
