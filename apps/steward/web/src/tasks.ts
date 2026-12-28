@@ -1,4 +1,4 @@
-import type { Label, Project, Slot, Task, TaskDraft } from "./types.js";
+import type { Label, PlannedTime, Project, Slot, Task, TaskDraft } from "./types.js";
 import { isTypingTarget } from "./shortcuts.js";
 
 /** The list's filters, kept in the page's address. */
@@ -187,3 +187,21 @@ export async function prepareImage(file: File): Promise<CaptureImage> {
 }
 
 export const base64Of = (dataUrl: string) => dataUrl.slice(dataUrl.indexOf(",") + 1);
+
+const NOTES = {
+  late: "Doesn't fit before the due date",
+  no_slot: "No free time found in the next working days",
+  used_up: "Planned time used",
+} as const;
+
+/** What steward planned for a task, in words: its next time, how many more there are, and what needs attention. */
+export function plannedText(p: PlannedTime | undefined, today: string): { time: string | null; note: string | null } {
+  const [next, ...rest] = p?.blocks ?? [];
+  const t = next && slotText(next, today);
+  return { time: t ? `Planned: ${t.day} ${t.time}${rest.length > 0 ? ` and ${rest.length} more` : ""}` : null, note: p?.note ? NOTES[p.note] : null };
+}
+
+export const BLOCKS_PROBLEM = {
+  calendar_error: "Your calendar couldn't be read, so planned times may be out of date. steward tries again at the next check.",
+  write_error: "Some planned times didn't reach your calendar. steward tries again at the next check. If this stays, sign in to Google again.",
+} as const;

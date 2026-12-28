@@ -20,6 +20,7 @@ import { startScheduler } from "./scheduler.js";
 import { learnFromSent } from "./learn.js";
 import { createStore } from "./store.js";
 import { createTaskStore } from "./tasks.js";
+import { BLOCKS_SESSION, createTimeBlocks, debounce } from "./time-blocks.js";
 import { createStyleStore, pruneStyle } from "./style.js";
 
 function main(): void {
@@ -69,7 +70,12 @@ function main(): void {
     }), log);
   const captureDir = `${dataDir}/capture`;
   sweepCaptureDir(captureDir);
-  const captureDeps = { tasks: createTaskStore(db), audit, runtime, queryFn, captureDir, log };
+  const tasks = createTaskStore(db);
+  const blocks = config.timeBlocks.enabled ? createTimeBlocks({ db, config, tasks, gateway }) : null;
+  const blocksJob = blocks
+    ? () => recordJob(audit, "time_blocks", BLOCKS_SESSION, blocks.sync, (r) => ({ outcome: r === "ok" ? "ok" : "error", detail: r === "ok" ? null : r }), log)
+    : undefined;
+  const captureDeps = { tasks, audit, runtime, queryFn, captureDir, log };
   const app = createServer({
     db,
     store,
@@ -81,6 +87,10 @@ function main(): void {
     briefJob,
     style,
     draftsJob,
+    timeBlocks:
+      blocks && blocksJob
+        ? { blocks, sync: blocksJob, changed: debounce(() => void blocksJob().catch((e: unknown) => log(`time blocks job failed: ${String(e)}`)), 5000) }
+        : undefined,
     capture: (input, abort) => runCapture(captureDeps, input, abort),
     log,
     readinessProblems: () => [...missing],
@@ -96,6 +106,7 @@ function main(): void {
     {
       brief: briefJob,
       drafts: () => draftsJob("schedule"),
+      ...(blocksJob ? { timeBlocks: blocksJob } : {}),
       conflicts: () =>
         recordJob(audit, "conflict_check", CONFLICT_SESSION, () => checkConflicts({ db, gateway, config }), (r) => ({
           outcome: r.status === "ok" ? "ok" : "error",

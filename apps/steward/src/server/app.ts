@@ -20,6 +20,8 @@ export interface ServerDeps extends ChatDeps, RouteDeps {
   draftsJob?: (trigger: DraftTrigger) => Promise<unknown>;
   /** Turns a capture into draft tasks; absent in tests that don't capture. */
   capture?: TaskRouteDeps["capture"];
+  /** Calendar time for tasks; absent while it is off. */
+  timeBlocks?: TaskRouteDeps["timeBlocks"];
   /** Built UI (vite output); omitted in API-only tests. */
   uiDir?: string | undefined;
 }
@@ -54,6 +56,7 @@ export function createServer(deps: ServerDeps): Hono {
       config: deps.config,
       tasks: createTaskStore(deps.db, deps.now),
       gateway: deps.gateway,
+      timeBlocks: deps.timeBlocks,
       capture: deps.capture ?? (async () => ({ ok: false, kind: "failed" })),
       ...(deps.now ? { now: deps.now } : {}),
     }),

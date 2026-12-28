@@ -23,6 +23,7 @@ export function TaskFields<T extends TaskDraft>({
   projects,
   labels,
   suggested = false,
+  canBlock = false,
 }: {
   value: T;
   onChange: (next: T) => void;
@@ -30,6 +31,8 @@ export function TaskFields<T extends TaskDraft>({
   labels: Label[];
   /** The values come from a capture, so the estimate is marked as a suggestion. */
   suggested?: boolean;
+  /** Time blocking is on. */
+  canBlock?: boolean;
 }) {
   const set = (change: Partial<TaskDraft>) => onChange({ ...value, ...change });
   return (
@@ -85,6 +88,19 @@ export function TaskFields<T extends TaskDraft>({
         </label>
         <EstimateChips value={value.estimateMinutes} onChange={(estimateMinutes) => set({ estimateMinutes })} />
       </div>
+      {canBlock && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={value.blockTime ?? false}
+            onChange={(e) => set({ blockTime: e.target.checked, ...(e.target.checked && value.estimateMinutes === null ? { estimateMinutes: 30 } : {}) })}
+          />
+          <span>
+            Block time
+            <span className="muted small">steward plans this time in your calendar and moves it when a meeting lands on it.</span>
+          </span>
+        </label>
+      )}
       {labels.length > 0 && (
         <fieldset className="label-picker">
           <legend>Labels</legend>
@@ -119,6 +135,7 @@ const draftOf = (t: Task): TaskDraft & Pick<Task, "status"> => ({
   dueDate: t.dueDate,
   priority: t.priority,
   estimateMinutes: t.estimateMinutes,
+  blockTime: t.blockTime ?? false,
   status: t.status,
 });
 
@@ -128,6 +145,7 @@ export function TaskForm({
   projectId = null,
   projects,
   labels,
+  canBlock = false,
   onSave,
   onDelete,
   onClose,
@@ -137,6 +155,7 @@ export function TaskForm({
   projectId?: number | null;
   projects: Project[];
   labels: Label[];
+  canBlock?: boolean;
   onSave: (value: TaskDraft & Pick<Task, "status">) => Promise<void>;
   onDelete: () => Promise<void>;
   onClose: () => void;
@@ -161,7 +180,7 @@ export function TaskForm({
           run(() => onSave(value));
         }}
       >
-        <TaskFields value={value} onChange={setValue} projects={projects} labels={labels} />
+        <TaskFields value={value} onChange={setValue} projects={projects} labels={labels} canBlock={canBlock} />
         {task && (
           <label className="field" style={{ marginTop: "var(--space-3)" }}>
             Status

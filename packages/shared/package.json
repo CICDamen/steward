@@ -22,5 +22,8 @@
       "types": "./dist/tools.d.ts",
       "default": "./dist/tools.js"
     }
+  },
+  "devDependencies": {
+    "fast-check": "5.0.1"
   }
 }

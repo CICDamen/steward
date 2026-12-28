@@ -3,6 +3,7 @@ import { api } from "../api.js";
 import { CalendarIcon, CheckIcon } from "../icons.js";
 import { navigate } from "../links.js";
 import {
+  BLOCKS_PROBLEM,
   PRIORITY_LABEL,
   STATUS_LABEL,
   type TaskFilters,
@@ -16,9 +17,10 @@ import {
   minutesText,
   parseFilters,
   pasteForCapture,
+  plannedText,
   taskErrorText,
 } from "../tasks.js";
-import type { Label, Project, Task } from "../types.js";
+import type { Label, PlannedTime, Project, Task, TimeBlockStatus } from "../types.js";
 import { BookTime } from "./BookTime.js";
 import { CaptureDialog } from "./Capture.js";
 import { TaskForm } from "./TaskForm.js";
@@ -29,6 +31,7 @@ function TaskItem({
   today,
   labels,
   project,
+  planned,
   onToggle,
   onOpen,
   onBook,
@@ -38,12 +41,14 @@ function TaskItem({
   labels: Label[];
   /** Named on the row when the list isn't grouped by project. */
   project: string | undefined;
+  planned: PlannedTime | undefined;
   onToggle: () => void;
   onOpen: () => void;
   onBook: () => void;
 }) {
   const done = task.status === "done";
   const due = task.dueDate ? dueText(task.dueDate, today) : null;
+  const plan = plannedText(done ? undefined : planned, today);
   return (
     <li className="task">
       <button type="button" className={`task-check${done ? " done" : ""}`} aria-label={`${done ? "Reopen" : "Finish"} ${task.title}`} onClick={onToggle}>
@@ -59,6 +64,8 @@ function TaskItem({
           {due && <span className={due.overdue && !done ? "overdue" : undefined}>{done ? `Due ${task.dueDate}` : due.text}</span>}
           {task.priority && <span>{PRIORITY_LABEL[task.priority]}</span>}
           {task.estimateMinutes !== null && <span>{minutesText(task.estimateMinutes)}</span>}
+          {plan.time && <span className="planned">{plan.time}</span>}
+          {plan.note && <span className="overdue">{plan.note}</span>}
           {labelsOf(task.labelIds, labels).map((l) => (
             <span key={l.id} className="label-chip">
               <span className="label-dot" data-color={l.color} />
@@ -84,6 +91,7 @@ export function TaskGroups({
   labels,
   filtered,
   byProject = false,
+  timeBlocks = null,
   onToggle,
   onOpen,
   onBook,
@@ -94,6 +102,7 @@ export function TaskGroups({
   labels: Label[];
   filtered: boolean;
   byProject?: boolean;
+  timeBlocks?: TimeBlockStatus;
   onToggle: (t: Task) => void;
   onOpen: (t: Task) => void;
   onBook: (t: Task) => void;
@@ -110,7 +119,7 @@ export function TaskGroups({
           </h3>
           <ul className="task-list">
             {g.tasks.map((t) => (
-              <TaskItem key={t.id} task={t} today={today} labels={labels} project={projectName(t)} onToggle={() => onToggle(t)} onOpen={() => onOpen(t)} onBook={() => onBook(t)} />
+              <TaskItem key={t.id} task={t} today={today} labels={labels} project={projectName(t)} planned={timeBlocks?.tasks[t.id]} onToggle={() => onToggle(t)} onOpen={() => onOpen(t)} onBook={() => onBook(t)} />
             ))}
           </ul>
         </section>
@@ -180,7 +189,7 @@ export function TasksPage({ search }: { search: string }) {
   const filters = parseFilters(search);
   // Grouping happens here, so it neither reloads the list nor counts as a filter.
   const query = filterQuery({ ...filters, group: "" });
-  const [data, setData] = useState<{ today: string; tasks: Task[]; projects: Project[]; labels: Label[] } | null>(null);
+  const [data, setData] = useState<{ today: string; tasks: Task[]; timeBlocks: TimeBlockStatus; projects: Project[]; labels: Label[] } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   /** Adding a task by hand on top of the capture box, which keeps its input. */
@@ -219,6 +228,26 @@ export function TasksPage({ search }: { search: string }) {
     document.addEventListener("paste", onPaste);
     return () => document.removeEventListener("paste", onPaste);
   }, []);
+
+  // A link from a calendar event names its task.
+  const linked = new URLSearchParams(search).get("task");
+  useEffect(() => {
+    if (!linked) return;
+    // Asked for by ID, because a finished task isn't in the list.
+    api.task(linked).then(
+      (task) => setDialog({ kind: "task", task }),
+      (e: Error) => setErr(taskErrorText(e.message)),
+    );
+    navigate(`/tasks${query}`, true);
+  }, [linked, query]);
+
+  // Planned times arrive a few seconds after a change.
+  const waiting = data?.timeBlocks?.outcome === "ok" && data.tasks.some((t) => t.blockTime && !data.timeBlocks!.tasks[t.id]);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => void load(), 4000);
+    return () => clearTimeout(timer);
+  }, [waiting, data, load]);
 
   /** Runs a change, then reloads; failures go to the caller. */
   const change = async (fn: () => Promise<unknown>) => {
@@ -269,6 +298,7 @@ export function TasksPage({ search }: { search: string }) {
       {data ? (
         <>
           <TaskFilterBar filters={filters} projects={data.projects} labels={data.labels} onChange={(f) => navigate(`/tasks${filterQuery(f)}`)} />
+          {data.timeBlocks && data.timeBlocks.outcome !== "ok" && <p className="notice">{BLOCKS_PROBLEM[data.timeBlocks.outcome]}</p>}
           <QuickAdd onAdd={quickAdd} />
           <TaskGroups
             {...data}
@@ -304,13 +334,22 @@ export function TasksPage({ search }: { search: string }) {
           </div>
         )}
       </div>
-      {data && dialog?.kind === "book" && <BookTime task={dialog.task} today={data.today} onClose={close} />}
+      {data && dialog?.kind === "book" && (
+        <BookTime
+          task={data.tasks.find((t) => t.id === dialog.task.id) ?? dialog.task}
+          today={data.today}
+          planned={data.timeBlocks?.tasks[dialog.task.id]}
+          onPlan={data.timeBlocks ? (c) => change(() => api.updateTask(dialog.task.id, c)) : undefined}
+          onClose={close}
+        />
+      )}
       {data && dialog?.kind === "task" && (
         <TaskForm
           task={dialog.task}
           projectId={Number(filters.project) || null}
           projects={data.projects}
           labels={data.labels}
+          canBlock={!!data.timeBlocks}
           onSave={(v) => change(() => (dialog.task ? api.updateTask(dialog.task.id, v) : api.addTask(v)))}
           onDelete={() => change(() => api.deleteTask(dialog.task!.id))}
           onClose={close}

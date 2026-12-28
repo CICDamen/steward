@@ -34,6 +34,8 @@ export interface Task {
   dueDate: string | null;
   priority: Priority | null;
   estimateMinutes: number | null;
+  /** steward plans calendar time for it. */
+  blockTime: boolean;
   createdAt: number;
   updatedAt: number;
   doneAt: number | null;
@@ -67,6 +69,7 @@ interface TaskRow {
   due_date: string | null;
   priority: Priority | null;
   estimate_min: number | null;
+  block_time: number;
   created_at: number;
   updated_at: number;
   done_at: number | null;
@@ -82,6 +85,7 @@ const toTask = (r: TaskRow): Task => ({
   dueDate: r.due_date,
   priority: r.priority,
   estimateMinutes: r.estimate_min,
+  blockTime: r.block_time === 1,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
   doneAt: r.done_at,
@@ -122,17 +126,19 @@ export function createTaskStore(db: DB, now: () => number = Date.now) {
       project: t.projectId,
       due: t.dueDate,
       priority: t.priority,
-      estimate: t.estimateMinutes,
+      // Calendar time needs a length.
+      estimate: t.estimateMinutes ?? (t.blockTime ? 30 : null),
+      blockTime: t.blockTime ? 1 : 0,
       created: t.createdAt,
       updated: t.updatedAt,
       done: t.doneAt,
     };
     db.prepare(
       isNew
-        ? `INSERT INTO tasks (id, title, notes, status, project_id, due_date, priority, estimate_min, created_at, updated_at, done_at)
-           VALUES (@id, @title, @notes, @status, @project, @due, @priority, @estimate, @created, @updated, @done)`
+        ? `INSERT INTO tasks (id, title, notes, status, project_id, due_date, priority, estimate_min, block_time, created_at, updated_at, done_at)
+           VALUES (@id, @title, @notes, @status, @project, @due, @priority, @estimate, @blockTime, @created, @updated, @done)`
         : `UPDATE tasks SET title = @title, notes = @notes, status = @status, project_id = @project, due_date = @due, priority = @priority,
-           estimate_min = @estimate, created_at = @created, updated_at = @updated, done_at = @done WHERE id = @id`,
+           estimate_min = @estimate, block_time = @blockTime, created_at = @created, updated_at = @updated, done_at = @done WHERE id = @id`,
     ).run(row);
     db.prepare("DELETE FROM task_labels WHERE task_id = ?").run(t.id);
     for (const l of labels) db.prepare("INSERT INTO task_labels (task_id, label_id) VALUES (?, ?)").run(t.id, l);
@@ -149,6 +155,7 @@ export function createTaskStore(db: DB, now: () => number = Date.now) {
         dueDate: null,
         priority: null,
         estimateMinutes: null,
+        blockTime: false,
         ...input,
         id: randomUUID(),
         status,

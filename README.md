@@ -29,6 +29,16 @@ steward is an installable web app, reachable only over my tailnet, so Tailscale 
 - **Keyboard:** press `?` for the shortcut list. `n` starts a new chat, `/` jumps to the message box, `b` hides or shows the
   sidebar, and `g` then a letter opens a section (`g a` for Activity, `g s` for Settings).
 
+## Time for tasks
+
+Switch on "Block time" for a task and steward reserves private time for it in my calendar, and moves it when a meeting
+lands on it. It's off by default. To turn it on:
+
+1. Run the Google sign-in again (`auth:google`, see [apps/gateway/README.md](apps/gateway/README.md)), which asks for access to
+   events on calendars I own.
+2. Give both pods the same `STEWARD_APP_TOKEN`, different from the caller token.
+3. Set `timeBlocks.enabled: true` and `publicUrl` in `steward.yaml`, and restart both pods.
+
 ## Capabilities
 
 ### What the agent can use

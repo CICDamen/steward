@@ -27,8 +27,9 @@ It holds no Google or push credentials. Those live in the gateway (`apps/gateway
 | `GET /api/style` | `{rules, examples, proposals}` (pending proposals only) |
 | `POST /api/style/rules`, `PUT`/`DELETE /api/style/rules/:id`, `DELETE /api/style/examples/:id` | Add, edit and delete rules; delete examples |
 | `POST /api/style/proposals/:id/accept` (optional `{text}`), `POST /api/style/proposals/:id/reject` | Decide a proposal. Accepting with `text` saves my wording |
-| `GET /api/tasks` | `{today, tasks}`: open tasks by due date, priority and age. Filters: `project` (an ID or `none`), `label`, `status` (`open`, `todo`, `in_progress`, `done`). Tasks of an archived project show only when it is asked for |
-| `POST /api/tasks`, `PATCH`/`DELETE /api/tasks/:id` | Add, edit (only the given fields change) and delete a task |
+| `GET /api/tasks` | `{today, tasks, timeBlocks}`: open tasks by due date, priority and age. Filters: `project` (an ID or `none`), `label`, `status` (`open`, `todo`, `in_progress`, `done`). Tasks of an archived project show only when it is asked for. `timeBlocks` is null while time blocking is off, otherwise `{outcome, tasks}` with the planned times and a note per task |
+| `POST /api/tasks`, `GET`/`PATCH`/`DELETE /api/tasks/:id` | Add, read, edit (only the given fields change) and delete a task |
+| `GET /api/time-blocks`, `DELETE /api/time-blocks` | `{enabled, upcoming}`; and remove every future time block and switch "Block time" off for its task. 502 when some are still in the calendar |
 | `GET /api/tasks/slots?minutes=N` | `{slots: [{start, end}]}`: up to 4 free times of that length (5 to 480 minutes) in the next two weeks, on weekdays within `brief.workdayStart` and `brief.workdayEnd`. 502 when the calendar can't be read |
 | `POST /api/tasks/capture` | `{text, images}` (base64) to `{drafts}`. Stores nothing. 400 names the limit that was hit; 502 has the kind and a message when the model run fails |
 | `POST /api/tasks/batch` | Saves up to 20 reviewed drafts, or none if one is invalid |
@@ -68,7 +69,7 @@ Tool events carry the tool's identity and outcome only, never its arguments or r
 - **Links to Google:** in the brief, event titles, mail and chat senders and the section headings open Google Calendar, Gmail and Google Chat. So do events on the Conflicts page and skipped threads on Reply drafts. The addresses come from the tools: for mail and chat the model only copies an item's `ref`, and an unknown one gets no link. In chat replies the model writes links itself, from the `link` field of tool results.
 - **Morning briefs (`/briefs`):** every kept brief, newest first, linked as "Previous briefs" from each brief.
 - **Conflicts (`/conflicts`):** today's overlapping events, read live. The conflict badges on today's brief, the conflict notification and `g` `c` open it.
-- **Book time:** the calendar button on a task lists free times that fit its estimate. Each opens Google Calendar with the title and time filled in, and I save the event there. steward writes nothing and doesn't know whether I saved it.
+- **Book time:** the calendar button on a task lists free times that fit its estimate. Each opens Google Calendar with the title and time filled in, and I save the event there. steward writes nothing and doesn't know whether I saved it. While time blocking is on, the same dialog offers "Plan it for me" (see [Time blocks](#time-blocks)).
 - **Reply drafts (`/drafts/latest`, `/drafts/:runId`):** the latest run's summary. Drafts list sender, subject, what the reply does, an "Open draft in Gmail" link and a feedback box. Skipped threads list their reason. A failed run says why. "Run now" starts a run, and the page checks every few seconds until its summary is stored. The `drafts_ready` notification opens this page.
 - **Writing style (`/style`):** a tab next to the drafts, with a count of proposals waiting. It shows proposals waiting for a decision (accept, edit then accept, reject), rules (add, edit, delete, with where each came from) and example pairs (delete).
 - **Tool steps:** while a reply streams, each tool call shows as an icon, a label and a running, done or failed state. A finished reply keeps a compact row of the tool icons it used, with failures in red.
@@ -98,6 +99,23 @@ Tasks live in this app's database: `tasks`, `projects`, `labels` and `task_label
 ignoring case. The agent has no tool that reads or changes them. Retention never deletes them; they stay until I do.
 
 **There is no backup.** Losing the `STEWARD_DATA` volume loses every task.
+
+### Time blocks
+
+With `timeBlocks.enabled` on, a task with "Block time" gets private, busy events in my primary calendar that add up to its
+estimate (30 minutes when it has none). The planner is plain code (`planBlocks` in `packages/shared`), no model.
+
+- **When:** every 15 minutes in working hours, at startup, and 5 seconds after a task or project changes.
+- **Where:** the earliest free time within my working hours, by due date, priority and age. A block stays where it is until
+  a meeting lands on it. One that has started, or starts within 15 minutes, never moves.
+- **My changes win:** a block I drag stays at my time, and the estimate follows its new length. Deleting a block, or
+  adding a guest, switches "Block time" off for its task.
+- **Notes on the task:** it doesn't fit before the due date, no free time was found, or the planned time is used.
+- **Turning it off:** "Remove all future blocks" in Settings clears the calendar. Do that before setting
+  `timeBlocks.enabled: false`, which stops the job and leaves the events where they are.
+
+The table `task_blocks` holds each block's task, time and title, and whether the calendar has confirmed it. Changes are
+stored before they are sent, so a restart finishes the plan. A failed calendar read changes nothing.
 
 ### Capture
 

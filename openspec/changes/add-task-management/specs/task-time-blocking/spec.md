@@ -69,11 +69,15 @@ steward SHALL check the blocks every 15 minutes during working hours and after e
 - **THEN** the block stays
 
 ### Requirement: My changes in Google Calendar win
-If I move or resize a block in Google Calendar, steward SHALL keep my time for it. If I delete a block, steward SHALL switch off "Block time" for that task and remove its other future blocks.
+If I move or resize a block in Google Calendar, steward SHALL keep my time for it, and the task's estimate SHALL change by the difference in length. If I delete a block, or add a guest to it, steward SHALL switch off "Block time" for that task and remove its other future blocks.
 
 #### Scenario: Moved by hand
 - **WHEN** I drag a block from 10:00 to 16:00
 - **THEN** the next check keeps it at 16:00, and the task shows 16:00
+
+#### Scenario: Made longer by hand
+- **WHEN** I stretch the only block of a 60-minute task to 90 minutes
+- **THEN** the block stays 90 minutes, and the task's estimate is 90 minutes
 
 #### Scenario: Deleted by hand
 - **WHEN** I delete a block in Google Calendar

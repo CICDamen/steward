@@ -6,6 +6,7 @@ import { z } from "zod";
 import { CAPTURE_LIMITS, type CaptureInput, type CaptureResult, isRealDate, sniffImage } from "./capture.js";
 import type { GatewayClient } from "./gateway.js";
 import { turnErrorText } from "./chat.js";
+import type { TimeBlocks } from "./time-blocks.js";
 import { ESTIMATE_MAX, LABEL_COLORS, NAME_MAX, NOTES_MAX, PRIORITIES, STATUSES, TITLE_MAX, TaskError, type TaskInput, type TaskStore } from "./tasks.js";
 
 export interface TaskRouteDeps {
@@ -13,6 +14,8 @@ export interface TaskRouteDeps {
   tasks: TaskStore;
   gateway: GatewayClient;
   capture: (input: CaptureInput, abort: AbortController) => Promise<CaptureResult>;
+  /** Absent while time blocking is off. */
+  timeBlocks?: { blocks: TimeBlocks; /** Runs a check now. */ sync: () => Promise<unknown>; /** Runs one shortly after the last change. */ changed: () => void } | undefined;
   now?: () => number;
 }
 
@@ -24,6 +27,7 @@ const fields = {
   dueDate: z.string().refine(isRealDate).nullable().optional(),
   priority: z.enum(PRIORITIES).nullable().optional(),
   estimateMinutes: z.number().int().min(1).max(ESTIMATE_MAX).nullable().optional(),
+  blockTime: z.boolean().optional(),
 };
 const NewTask = z.strictObject({ title: z.string().max(TITLE_MAX), ...fields });
 const TaskPatch = z.strictObject({ title: z.string().max(TITLE_MAX).optional(), ...fields });
@@ -84,6 +88,12 @@ export function taskRoutes(deps: TaskRouteDeps): Hono {
     throw e;
   });
 
+  app.use("*", async (c, next) => {
+    await next();
+    // Tasks and projects decide what gets calendar time.
+    if (c.req.method !== "GET" && c.res.ok && /\/(tasks|projects)(\/|$)/.test(c.req.path) && !c.req.path.endsWith("/capture")) deps.timeBlocks?.changed();
+  });
+
   /** Parses the body, runs `fn` on it and answers with its result; 400 when the body doesn't fit the schema. */
   const withBody = async <S extends z.ZodType>(c: Context, schema: S, status: 200 | 201, fn: (b: z.output<S>) => unknown) => {
     const parsed = schema.safeParse(await c.req.json().catch(() => null));
@@ -98,7 +108,7 @@ export function taskRoutes(deps: TaskRouteDeps): Hono {
   app.get("/tasks", (c) => {
     const f = Filter.safeParse(c.req.query());
     if (!f.success) return c.json({ error: "invalid" }, 400);
-    return c.json({ today: localDate(now(), deps.config.timezone), tasks: tasks.list(f.data) });
+    return c.json({ today: localDate(now(), deps.config.timezone), tasks: tasks.list(f.data), timeBlocks: deps.timeBlocks?.blocks.status() ?? null });
   });
   app.post("/tasks", (c) => withBody(c, NewTask, 201, (b) => tasks.add(b as TaskInput)));
   app.post("/tasks/batch", (c) => withBody(c, Batch, 201, (b) => ({ tasks: tasks.addAll(b.tasks as TaskInput[]) })));
@@ -136,8 +146,22 @@ export function taskRoutes(deps: TaskRouteDeps): Hono {
     });
     return c.json({ slots: slots.map((s) => ({ start: formatInZone(s.start, timezone), end: formatInZone(s.end, timezone) })) });
   });
+  app.get("/tasks/:id", (c) => {
+    const task = tasks.get(c.req.param("id"));
+    return task ? c.json(task) : c.json({ error: "not_found" }, 404);
+  });
   app.patch("/tasks/:id", (c) => withBody(c, TaskPatch, 200, (b) => tasks.update(c.req.param("id"), b as Partial<TaskInput>)));
   app.delete("/tasks/:id", (c) => (tasks.remove(c.req.param("id")) ? c.body(null, 204) : c.json({ error: "not_found" }, 404)));
+
+  app.get("/time-blocks", (c) => c.json({ enabled: !!deps.timeBlocks, upcoming: deps.timeBlocks?.blocks.upcoming() ?? 0 }));
+  /** Takes every future block out of my calendar and switches "Block time" off for their tasks. */
+  app.delete("/time-blocks", async (c) => {
+    if (!deps.timeBlocks) return c.json({ error: "not_found" }, 404);
+    deps.timeBlocks.blocks.switchAllOff();
+    await deps.timeBlocks.sync();
+    const upcoming = deps.timeBlocks.blocks.upcoming();
+    return upcoming === 0 ? c.body(null, 204) : c.json({ error: "calendar_unavailable" }, 502);
+  });
 
   app.get("/projects", (c) => c.json({ projects: tasks.projects() }));
   app.post("/projects", (c) => withBody(c, NewProject, 201, (b) => tasks.addProject(b.name)));

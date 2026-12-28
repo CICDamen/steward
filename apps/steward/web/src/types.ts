@@ -154,6 +154,8 @@ export interface TaskDraft {
   dueDate: string | null;
   priority: "low" | "medium" | "high" | "urgent" | null;
   estimateMinutes: number | null;
+  /** steward plans calendar time for it. */
+  blockTime?: boolean;
 }
 
 /** A free time, ISO 8601 in the configured zone. */
@@ -169,3 +171,12 @@ export interface Task extends TaskDraft {
   updatedAt: number;
   doneAt: number | null;
 }
+
+/** Calendar time steward planned for a task. */
+export interface PlannedTime {
+  blocks: Slot[];
+  note: "late" | "no_slot" | "used_up" | null;
+}
+
+/** Null while time blocking is off. */
+export type TimeBlockStatus = { outcome: "ok" | "calendar_error" | "write_error"; tasks: Record<string, PlannedTime> } | null;
