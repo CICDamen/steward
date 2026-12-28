@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { draftRoute } from "../App.js";
 import type { DraftItem, DraftRun, StyleMemory } from "../types.js";
 import { DraftSummary, DraftsToolbar, RUN_FAILURES, senderName } from "./DraftsView.js";
+import { DraftsTabs } from "./DraftsTabs.js";
 import { type StyleActions, StyleMemoryView } from "./StyleMemory.js";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
@@ -126,5 +127,14 @@ describe("style memory screen", () => {
     expect(t).not.toContain("Proposed rules");
     expect(t).toContain("No rules yet");
     expect(t).toContain("No examples yet");
+  });
+});
+
+describe("drafts tabs", () => {
+  it("marks the open tab and counts proposed rules", () => {
+    const h = html(<DraftsTabs current="drafts" pending={1} />);
+    expect(h).toMatch(/href="\/drafts\/latest" aria-current="page"/);
+    expect(h).toContain('aria-label="Writing style, 1 proposed rule"');
+    expect(html(<DraftsTabs current="style" pending={0} />)).toMatch(/href="\/style" aria-current="page">Writing style<\/a>/);
   });
 });

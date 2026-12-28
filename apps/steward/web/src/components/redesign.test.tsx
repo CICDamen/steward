@@ -35,17 +35,17 @@ describe("Header", () => {
 describe("MenuPanel", () => {
   const threads: Thread[] = [
     { id: "t1", kind: "chat", title: "Am I free at 3?", updatedAt: 0 },
-    { id: "b1", kind: "brief", title: "", updatedAt: 0 },
   ];
 
   it("lists the destinations and recent conversations", () => {
-    const t = text(html(<MenuPanel threads={threads} path="/t/t1" go={noop} onClose={noop} />));
-    for (const label of ["New chat", "Today's brief", "Conflicts", "Activity", "Settings", "Am I free at 3?", "Morning brief"]) expect(t).toContain(label);
+    const h = html(<MenuPanel threads={threads} path="/t/t1" go={noop} onClose={noop} />);
+    for (const label of ["Today's brief", "Tasks", "Reply drafts", "Am I free at 3?"]) expect(text(h)).toContain(label);
+    for (const label of ["New chat", "Activity", "Settings"]) expect(h).toContain(`aria-label="${label}"`);
   });
 
   it("badges Activity with unseen refusals and marks it current on any Activity page", () => {
     const h = html(<MenuPanel threads={[]} path="/activity/refusals" go={noop} onClose={noop} unseen={1} />);
-    expect(h).toMatch(/href="\/activity" aria-current="page" aria-label="Activity, 1 new refusal"/);
+    expect(h).toMatch(/href="\/activity" class="icon-btn" aria-current="page" aria-label="Activity, 1 new refusal"/);
     expect(h).toContain('<span class="drawer-badge" aria-hidden="true">1</span>');
     expect(html(<MenuPanel threads={[]} path="/" go={noop} onClose={noop} />)).not.toContain("drawer-badge");
   });

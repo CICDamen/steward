@@ -21,6 +21,12 @@ export interface HomeContext {
   firstName: string | null;
   brief: { status: "ready" | "failed" | "pending"; threadId: string | null };
 }
+export interface BriefEntry {
+  /** YYYY-MM-DD */
+  date: string;
+  status: "ready" | "failed";
+  threadId: string;
+}
 export interface BriefEvent {
   id: string;
   title: string;

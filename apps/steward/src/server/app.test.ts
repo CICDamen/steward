@@ -77,6 +77,27 @@ describe("steward server", () => {
     expect(await (await app.request("/api/briefs/today")).json()).toEqual({ date: "2026-12-28", status: "pending", threadId: null });
   });
 
+  it("lists kept briefs newest first, apart from the chats", async () => {
+    const { app, db } = await setup();
+    const store = createStore(db);
+    const chat = store.createThread("chat", "Am I free?");
+    const add = (date: string, status: string, threadId: string | null) =>
+      db.prepare("INSERT INTO briefs (local_date, thread_id, status, created_at) VALUES (?, ?, ?, ?)").run(date, threadId, status, NOW);
+    const a = store.createThread("brief", "Morning brief 2026-12-26");
+    const b = store.createThread("brief", "Morning brief 2026-12-27");
+    add("2026-12-26", "ready", a.id);
+    add("2026-12-27", "failed", b.id);
+    add("2026-12-20", "ready", null);
+    expect(await (await app.request("/api/briefs")).json()).toEqual({
+      briefs: [
+        { date: "2026-12-27", status: "failed", threadId: b.id },
+        { date: "2026-12-26", status: "ready", threadId: a.id },
+      ],
+    });
+    const { threads } = (await (await app.request("/api/threads")).json()) as { threads: { id: string }[] };
+    expect(threads.map((t) => t.id)).toEqual([chat.id]);
+  });
+
   it("reruns today's brief only after it failed", async () => {
     const { app, db, briefRuns } = await setup();
     const store = createStore(db);

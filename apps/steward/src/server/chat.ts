@@ -45,7 +45,8 @@ export function chatRoutes(deps: ChatDeps): Hono {
   const mode = deps.runtime.config.model.auth;
   const app = new Hono();
 
-  app.get("/threads", (c) => c.json({ threads: store.listThreads() }));
+  /** Recent chats. Briefs have their own list at /briefs. */
+  app.get("/threads", (c) => c.json({ threads: store.listThreads("chat") }));
   app.post("/threads", (c) => c.json({ thread: store.createThread("chat") }, 201));
   app.get("/threads/:id", (c) => {
     const thread = store.getThread(c.req.param("id"));

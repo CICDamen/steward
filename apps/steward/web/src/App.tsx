@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import { ConflictList } from "./components/ConflictList.js";
+import { BriefsPage } from "./components/Briefs.js";
 import { DraftsPage } from "./components/DraftsView.js";
 import { StylePage } from "./components/StyleMemory.js";
 import { Activity } from "./components/activity/Activity.js";
@@ -14,17 +15,23 @@ import { MenuIcon, PlusIcon, SettingsIcon, SidebarIcon } from "./icons.js";
 import { link, navigate } from "./links.js";
 import { SHORTCUT_HELP_EVENT, type ShortcutAction, focusComposer, initialShortcutState, isTypingTarget, nextShortcut, openShortcutHelp } from "./shortcuts.js";
 import { refreshThreads, useThreads } from "./threads-store.js";
+import { refreshPendingRules, usePendingRules } from "./style-pending.js";
 import { useDocumentTitle } from "./title.js";
-import type { ConflictPair } from "./types.js";
+import type { ConflictPair, Thread } from "./types.js";
 import { setPref, togglePref, usePref } from "./ui-prefs.js";
+
+function refreshNav() {
+  void refreshThreads();
+  void refreshPendingRules();
+}
 
 function usePath(): { path: string; search: string } {
   const [loc, setLoc] = useState({ path: location.pathname, search: location.search });
   useEffect(() => {
-    // Every navigation refreshes the recent conversations, which covers a chat just started.
+    // Every navigation refreshes the lists and counts in the navigation, which covers a chat just started.
     const on = () => {
       setLoc({ path: location.pathname, search: location.search });
-      void refreshThreads();
+      refreshNav();
     };
     addEventListener("popstate", on);
     // The service worker asks an open window to navigate when a notification is tapped.
@@ -55,11 +62,11 @@ function useUnseenRefusals(path: string): number {
   return n;
 }
 
-/** Refreshes the recent conversations on start and whenever the window comes back into view. */
-function useThreadsRefresh() {
+/** Refreshes the navigation on start and whenever the window comes back into view. */
+function useNavRefresh() {
   useEffect(() => {
-    void refreshThreads();
-    const onVisible = () => document.visibilityState === "visible" && void refreshThreads();
+    refreshNav();
+    const onVisible = () => document.visibilityState === "visible" && refreshNav();
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
@@ -69,6 +76,7 @@ function useThreadsRefresh() {
 export function sectionLabel(path: string): string | null {
   if (path.startsWith("/drafts")) return "Reply drafts";
   if (path === "/brief/today") return "Today's brief";
+  if (path === "/briefs") return "Morning briefs";
   if (path === "/tasks") return "Tasks";
   if (path === "/style") return "Writing style";
   if (path === "/conflicts") return "Conflicts";
@@ -126,10 +134,32 @@ function useShortcutHelp(): [boolean, () => void] {
 }
 
 /** Persistent navigation for wide windows; CSS hides it on narrow ones, where the drawer takes over. */
-export function Sidebar({ threads, path, unseen }: { threads: ReturnType<typeof useThreads>; path: string; unseen: number }) {
+export function Sidebar({
+  threads,
+  path,
+  unseen,
+  pendingRules = 0,
+  openThread = null,
+}: {
+  threads: ReturnType<typeof useThreads>;
+  path: string;
+  unseen: number;
+  pendingRules?: number;
+  openThread?: Thread | null;
+}) {
   return (
     <aside className="sidebar" aria-label="Sidebar">
-      <MenuPanel variant="sidebar" threads={threads} path={path} go={(href) => navigate(href)} unseen={unseen} onHelp={openShortcutHelp} onHide={() => setSidebarHidden(true)} />
+      <MenuPanel
+        variant="sidebar"
+        threads={threads}
+        path={path}
+        go={(href) => navigate(href)}
+        unseen={unseen}
+        pendingRules={pendingRules}
+        openThread={openThread}
+        onHelp={openShortcutHelp}
+        onHide={() => setSidebarHidden(true)}
+      />
     </aside>
   );
 }
@@ -156,7 +186,14 @@ function TodayBrief() {
       clearTimeout(timer);
     };
   }, []);
-  return <p className="page muted">{state}</p>;
+  return (
+    <div className="page">
+      <p className="muted">{state}</p>
+      <a href="/briefs" onClick={link}>
+        Previous briefs
+      </a>
+    </div>
+  );
 }
 
 /** `/drafts/latest` (where the drafts_ready notification opens) or `/drafts/<run id>`. */
@@ -233,27 +270,31 @@ export function App() {
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const focusMenuButton = useCallback(() => menuButton.current?.focus(), []);
   const threads = useThreads();
+  const pendingRules = usePendingRules();
+  const [openThread, setOpenThread] = useState<Thread | null>(null);
   const sidebarHidden = usePref("sidebar-hidden");
   const [helpOpen, closeHelp] = useShortcutHelp();
-  useThreadsRefresh();
+  useNavRefresh();
   useShortcuts();
   // A conversation titles the window itself once it has loaded.
   useDocumentTitle(sectionLabel(path), !thread);
   return (
     <AppShell
       header={<Header menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} menuButton={menuButton} unseen={unseen} />}
-      sidebar={<Sidebar threads={threads} path={path} unseen={unseen} />}
+      sidebar={<Sidebar threads={threads} path={path} unseen={unseen} pendingRules={pendingRules} openThread={openThread} />}
       sidebarHidden={sidebarHidden}
       onShowSidebar={() => setSidebarHidden(false)}
       unseen={unseen}
     >
-      <Menu open={menuOpen} path={path} unseen={unseen} onClose={closeMenu} returnFocus={focusMenuButton} />
+      <Menu open={menuOpen} path={path} unseen={unseen} pendingRules={pendingRules} openThread={openThread} onClose={closeMenu} returnFocus={focusMenuButton} />
       <ShortcutHelp open={helpOpen} onClose={closeHelp} />
       <main>
         {thread ? (
-          <ThreadView key={thread} id={thread} />
+          <ThreadView key={thread} id={thread} onOpen={setOpenThread} />
         ) : path === "/brief/today" ? (
           <TodayBrief />
+        ) : path === "/briefs" ? (
+          <BriefsPage />
         ) : draftRoute(path) ? (
           <DraftsPage key={path} runId={draftRoute(path)!.runId} />
         ) : path === "/tasks" ? (

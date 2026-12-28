@@ -24,6 +24,7 @@ export const api = {
   threads: () => fetch("/api/threads").then((r) => json<{ threads: Thread[] }>(r)),
   thread: (id: string) => fetch(`/api/threads/${id}`).then((r) => json<{ thread: Thread; messages: Message[] }>(r)),
   newThread: () => post("/api/threads").then((r) => json<{ thread: Thread }>(r)),
+  briefs: () => fetch("/api/briefs").then((r) => json<{ briefs: import("./types.js").BriefEntry[] }>(r)),
   briefToday: () => fetch("/api/briefs/today").then((r) => json<{ date: string; status: string; threadId: string | null }>(r)),
   retryBrief: () => post("/api/briefs/today/retry").then((r) => json<{ date: string; status: string; threadId: string | null }>(r)),
   conflictsToday: () => fetch("/api/conflicts/today").then((r) => json<{ date: string; conflicts: import("./types.js").ConflictPair[] }>(r)),
@@ -44,6 +45,7 @@ export const api = {
   runDraftsNow: () => post("/api/drafts/run").then((r) => json<{ started: boolean }>(r)),
   draftFeedback: (itemId: number, text: string) => post(`/api/drafts/items/${itemId}/feedback`, { text }).then((r) => json<StyleRule>(r)),
   style: () => fetch("/api/style").then((r) => json<StyleMemory>(r)),
+  stylePending: () => fetch("/api/style/pending").then((r) => json<{ count: number }>(r)),
   addRule: (text: string) => post("/api/style/rules", { text }).then((r) => json<StyleRule>(r)),
   updateRule: (id: number, text: string) =>
     fetch(`/api/style/rules/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) }).then((r) =>

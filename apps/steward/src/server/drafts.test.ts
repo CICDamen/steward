@@ -342,6 +342,7 @@ describe("draft routes", () => {
     const draft = latest.run.items[0]!;
     const res = await call("POST", `/drafts/items/${draft.id}/feedback`, { text: "too formal, drop the greeting" });
     expect(res.status).toBe(201);
+    expect(await (await call("GET", "/style/pending")).json()).toEqual({ count: 0 });
     const style = (await (await call("GET", "/style")).json()) as { rules: { text: string; source: string; draftItemId: number }[] };
     expect(style.rules).toEqual([expect.objectContaining({ text: "too formal, drop the greeting", source: "feedback", draftItemId: draft.id })]);
     // Feedback goes on drafts only, and only as plain text.

@@ -66,8 +66,9 @@ export function createStore(db: DB, now: () => number = Date.now) {
       const r = db.prepare("SELECT * FROM threads WHERE id = ?").get(id) as ThreadRow | undefined;
       return r ? toThread(r) : null;
     },
-    listThreads(limit = 50): Thread[] {
-      return (db.prepare("SELECT * FROM threads ORDER BY updated_at DESC LIMIT ?").all(limit) as ThreadRow[]).map(toThread);
+    /** Most recently used first. */
+    listThreads(kind: ThreadKind, limit = 50): Thread[] {
+      return (db.prepare("SELECT * FROM threads WHERE kind = ? ORDER BY updated_at DESC LIMIT ?").all(kind, limit) as ThreadRow[]).map(toThread);
     },
     setSdkSession(threadId: string, sessionId: string): void {
       db.prepare("UPDATE threads SET sdk_session_id = ?, updated_at = ? WHERE id = ?").run(sessionId, now(), threadId);
