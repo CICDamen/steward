@@ -24,6 +24,7 @@ describe("nextShortcut", () => {
   it("maps every g sequence", () => {
     const go = (k: string) => press(key("g"), key(k, { now: 500 }))[1];
     expect(go("b")).toBe("go:/brief/today");
+    expect(go("t")).toBe("go:/tasks");
     expect(go("d")).toBe("go:/drafts/latest");
     expect(go("w")).toBe("go:/style");
     expect(go("c")).toBe("go:/conflicts");

@@ -1,0 +1,156 @@
+import type { Label, Project, Task, TaskDraft } from "./types.js";
+import { isTypingTarget } from "./shortcuts.js";
+
+/** The list's filters, kept in the page's address. */
+export interface TaskFilters {
+  project: string;
+  label: string;
+  status: string;
+}
+
+export const STATUS_LABEL = { todo: "To do", in_progress: "In progress", done: "Done" } as const;
+export const PRIORITY_LABEL = { low: "Low", medium: "Medium", high: "High", urgent: "Urgent" } as const;
+export const LABEL_COLORS = ["gray", "blue", "purple", "green", "red", "orange", "yellow", "teal", "indigo", "pink", "navy", "magenta"] as const;
+
+export function parseFilters(search: string): TaskFilters {
+  const q = new URLSearchParams(search);
+  const id = (v: string | null) => (v && /^[1-9]\d*$/.test(v) ? v : "");
+  const project = q.get("project");
+  const status = q.get("status");
+  return {
+    project: project === "none" ? "none" : id(project),
+    label: id(q.get("label")),
+    status: status && status in STATUS_LABEL ? status : "",
+  };
+}
+
+/** The query string for the filters that are set, with its "?", or "" for none. */
+export function filterQuery(f: TaskFilters): string {
+  const set = Object.entries(f).filter(([, v]) => v !== "") as [string, string][];
+  return set.length > 0 ? `?${new URLSearchParams(set).toString()}` : "";
+}
+
+export interface TaskGroup {
+  /** null: tasks without a project. */
+  project: Project | null;
+  tasks: Task[];
+}
+
+/** Groups tasks by project in name order, with "No project" last. The order inside a group is the server's. */
+export function groupTasks(tasks: readonly Task[], projects: readonly Project[]): TaskGroup[] {
+  const groups: TaskGroup[] = [...projects, null].map((project) => ({ project, tasks: tasks.filter((t) => t.projectId === (project?.id ?? null)) }));
+  return groups.filter((g) => g.tasks.length > 0);
+}
+
+const DAY = 86_400_000;
+const utc = (date: string) => Date.parse(`${date}T00:00:00Z`);
+
+/** A due date in words. `today` is the server's date in the configured time zone. */
+export function dueText(due: string, today: string): { text: string; overdue: boolean } {
+  const days = Math.round((utc(due) - utc(today)) / DAY);
+  if (days === 0) return { text: "Today", overdue: false };
+  if (days === 1) return { text: "Tomorrow", overdue: false };
+  const sameYear = due.slice(0, 4) === today.slice(0, 4);
+  const day = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }), timeZone: "UTC" }).format(utc(due));
+  return days < 0 ? { text: `Overdue, ${day}`, overdue: true } : { text: day, overdue: false };
+}
+
+export function minutesText(min: number): string {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return [h > 0 ? `${h} h` : "", m > 0 ? `${m} min` : ""].filter(Boolean).join(" ");
+}
+
+export const emptyDraft = (): TaskDraft => ({ title: "", notes: "", projectId: null, labelIds: [], dueDate: null, priority: null, estimateMinutes: null });
+
+/** Projects to choose from: the active ones, plus the one already chosen. */
+export const choosableProjects = (projects: readonly Project[], chosen: number | null) => projects.filter((p) => !p.archived || p.id === chosen);
+
+export const labelsOf = (ids: readonly number[], labels: readonly Label[]) => labels.filter((l) => ids.includes(l.id));
+
+/* Capture */
+
+export const CAPTURE = { images: 5, textChars: 20_000, imageBytes: 5 * 1024 * 1024, maxEdge: 2576 } as const;
+export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+
+const ERRORS: Record<string, string> = {
+  empty_title: "A task needs a title.",
+  empty_name: "A name is needed.",
+  name_taken: "That name is taken.",
+  unknown_project: "That project no longer exists.",
+  unknown_label: "That label no longer exists.",
+  not_found: "That no longer exists.",
+  empty: "Paste some text or an image first.",
+  text_too_long: "The text is longer than 20,000 characters.",
+  too_many_images: "The limit is 5 images.",
+  image_too_large: "An image is larger than 5 MB.",
+  unsupported_image: "Only JPEG, PNG, GIF and WebP images work here.",
+  unreadable_image: "That image could not be read.",
+};
+export const taskErrorText = (code: string, fallback = "That wasn't saved. Try again.") => ERRORS[code] ?? fallback;
+
+/** What a paste on the page puts in the capture box, or null when the paste belongs to a field or an open dialog. */
+export function pasteForCapture(
+  focused: Element | null,
+  dialogOpen: boolean,
+  data: Pick<DataTransfer, "files" | "getData"> | null,
+): { text: string; files: File[] } | null {
+  if (!data || isTypingTarget(focused, dialogOpen)) return null;
+  const files = [...data.files];
+  // A copied image often comes with its file name or HTML as text; the image is what I meant.
+  const text = files.length > 0 ? "" : data.getData("text/plain");
+  return files.length > 0 || text.trim() ? { text, files } : null;
+}
+
+/** Splits picked files into the ones that fit and the error for the rest. */
+export function acceptFiles<T extends { type: string }>(files: readonly T[], already: number): { accepted: T[]; error: string | null } {
+  const images = files.filter((f) => IMAGE_TYPES.includes(f.type));
+  const accepted = images.slice(0, Math.max(0, CAPTURE.images - already));
+  const code = images.length > accepted.length ? "too_many_images" : files.length > images.length ? "unsupported_image" : null;
+  return { accepted, error: code && taskErrorText(code) };
+}
+
+/** Size that fits the model's largest useful edge, keeping the proportions. */
+export function fitWithin(width: number, height: number, maxEdge: number = CAPTURE.maxEdge): { width: number; height: number } {
+  const scale = Math.min(1, maxEdge / Math.max(width, height));
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+export interface CaptureImage {
+  id: string;
+  name: string;
+  dataUrl: string;
+}
+
+const readDataUrl = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result as string);
+    r.onerror = () => reject(new Error("unreadable_image"));
+    r.readAsDataURL(blob);
+  });
+
+/** Scales an image down in the browser when it is larger than the model uses, or than the size limit. */
+export async function prepareImage(file: File): Promise<CaptureImage> {
+  const bitmap = await createImageBitmap(file).catch(() => {
+    throw new Error("unreadable_image");
+  });
+  const size = fitWithin(bitmap.width, bitmap.height);
+  let blob: Blob = file;
+  if (size.width !== bitmap.width || size.height !== bitmap.height || file.size > CAPTURE.imageBytes) {
+    const canvas = document.createElement("canvas");
+    canvas.width = size.width;
+    canvas.height = size.height;
+    canvas.getContext("2d")!.drawImage(bitmap, 0, 0, size.width, size.height);
+    const encode = (type: string) =>
+      new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("unreadable_image"))), type, 0.9));
+    // PNG keeps screenshot text sharp; JPEG is the fallback when that is too large.
+    blob = file.type === "image/jpeg" ? await encode("image/jpeg") : await encode("image/png");
+    if (blob.size > CAPTURE.imageBytes) blob = await encode("image/jpeg");
+  }
+  bitmap.close();
+  if (blob.size > CAPTURE.imageBytes) throw new Error("image_too_large");
+  return { id: crypto.randomUUID(), name: file.name || "Image", dataUrl: await readDataUrl(blob) };
+}
+
+export const base64Of = (dataUrl: string) => dataUrl.slice(dataUrl.indexOf(",") + 1);

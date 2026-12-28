@@ -143,7 +143,7 @@ Atlas gives no change time, so `atlas_links` keeps the field values from the las
 - One new entry in `MenuPanel` covers the drawer and the sidebar. `g` then `t` is one row in `SHORTCUTS`, and the title is one line in `sectionLabel`.
 - The page keeps the 760px column and needs no wide variant. Its layout has to follow the main view's width, not the window's: a 900px window leaves only 620px beside the sidebar.
 - A page-level paste listener starts a capture only when `isTypingTarget` is false, the same test the shortcuts use. The capture box handles its own pastes.
-- The task form and the capture review are native `<dialog>`s, so single-key shortcuts are off while one is open.
+- The task form, the capture box and the capture review are native `<dialog>`s, so single-key shortcuts are off while one is open, wherever the focus is. Losing focus halfway through typing can't turn letters into shortcuts.
 
 ### D11. Atlas connection
 

@@ -8,6 +8,7 @@ import { IntroChat } from "./components/IntroChat.js";
 import { Menu, MenuPanel } from "./components/Menu.js";
 import { Settings } from "./components/Settings.js";
 import { ShortcutHelp } from "./components/ShortcutHelp.js";
+import { TasksPage } from "./components/Tasks.js";
 import { ThreadView } from "./components/ThreadView.js";
 import { MenuIcon, PlusIcon, SettingsIcon } from "./icons.js";
 import { link, navigate } from "./links.js";
@@ -67,6 +68,7 @@ function useThreadsRefresh() {
 export function sectionLabel(path: string): string | null {
   if (path.startsWith("/drafts")) return "Reply drafts";
   if (path === "/brief/today") return "Today's brief";
+  if (path === "/tasks") return "Tasks";
   if (path === "/style") return "Writing style";
   if (path === "/conflicts") return "Conflicts";
   if (path === "/activity" || path.startsWith("/activity/")) return "Activity";
@@ -240,6 +242,8 @@ export function App() {
           <TodayBrief />
         ) : draftRoute(path) ? (
           <DraftsPage key={path} runId={draftRoute(path)!.runId} />
+        ) : path === "/tasks" ? (
+          <TasksPage search={search} />
         ) : path === "/style" ? (
           <StylePage />
         ) : path === "/conflicts" ? (

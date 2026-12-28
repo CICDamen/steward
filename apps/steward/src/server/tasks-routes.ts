@@ -1,0 +1,125 @@
+import type { StewardConfig } from "@steward/config";
+import { localDate } from "@steward/shared";
+import { type Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { z } from "zod";
+import { CAPTURE_LIMITS, type CaptureInput, type CaptureResult, isRealDate, sniffImage } from "./capture.js";
+import { turnErrorText } from "./chat.js";
+import { ESTIMATE_MAX, LABEL_COLORS, NAME_MAX, NOTES_MAX, PRIORITIES, STATUSES, TITLE_MAX, TaskError, type TaskInput, type TaskStore } from "./tasks.js";
+
+export interface TaskRouteDeps {
+  config: StewardConfig;
+  tasks: TaskStore;
+  capture: (input: CaptureInput, abort: AbortController) => Promise<CaptureResult>;
+  now?: () => number;
+}
+
+const fields = {
+  notes: z.string().max(NOTES_MAX).optional(),
+  status: z.enum(STATUSES).optional(),
+  projectId: z.number().int().positive().nullable().optional(),
+  labelIds: z.array(z.number().int().positive()).max(20).optional(),
+  dueDate: z.string().refine(isRealDate).nullable().optional(),
+  priority: z.enum(PRIORITIES).nullable().optional(),
+  estimateMinutes: z.number().int().min(1).max(ESTIMATE_MAX).nullable().optional(),
+};
+const NewTask = z.strictObject({ title: z.string().max(TITLE_MAX), ...fields });
+const TaskPatch = z.strictObject({ title: z.string().max(TITLE_MAX).optional(), ...fields });
+const Batch = z.strictObject({ tasks: z.array(NewTask).min(1).max(CAPTURE_LIMITS.drafts) });
+const Name = z.string().max(NAME_MAX);
+const NewProject = z.strictObject({ name: Name });
+const ProjectPatch = z.strictObject({ name: Name.optional(), archived: z.boolean().optional() });
+const NewLabel = z.strictObject({ name: Name, color: z.enum(LABEL_COLORS).default("gray") });
+const LabelPatch = z.strictObject({ name: Name.optional(), color: z.enum(LABEL_COLORS).optional() });
+const rowId = z.coerce.number().int().positive();
+const Filter = z.object({
+  project: z.union([z.literal("none"), rowId]).optional(),
+  label: rowId.optional(),
+  status: z.enum(["open", ...STATUSES]).optional(),
+});
+const CaptureBody = z.strictObject({ text: z.string().default(""), images: z.array(z.string()).default([]) });
+
+/** Base64 images plus JSON around them. */
+const MAX_BODY = Math.ceil((CAPTURE_LIMITS.images * CAPTURE_LIMITS.imageBytes * 4) / 3) + 256 * 1024;
+
+const STATUS: Record<TaskError["code"], 400 | 404 | 409> = {
+  empty_title: 400,
+  empty_name: 400,
+  name_taken: 409,
+  not_found: 404,
+  unknown_project: 400,
+  unknown_label: 400,
+};
+
+/** Checks a capture against the limits; an error names the limit that was hit. */
+export function captureInput(body: z.output<typeof CaptureBody>): CaptureInput | { error: string } {
+  const text = body.text.trim();
+  if (text.length > CAPTURE_LIMITS.textChars) return { error: "text_too_long" };
+  if (body.images.length > CAPTURE_LIMITS.images) return { error: "too_many_images" };
+  if (!text && body.images.length === 0) return { error: "empty" };
+  const images: CaptureInput["images"] = [];
+  for (const base64 of body.images) {
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return { error: "unsupported_image" };
+    const bytes = Buffer.from(base64, "base64");
+    if (bytes.length > CAPTURE_LIMITS.imageBytes) return { error: "image_too_large" };
+    const type = sniffImage(bytes);
+    if (!type) return { error: "unsupported_image" };
+    images.push({ type, base64 });
+  }
+  return { text, images };
+}
+
+/** Tasks, projects, labels and capture (mounted under /api). */
+export function taskRoutes(deps: TaskRouteDeps): Hono {
+  const { tasks } = deps;
+  const now = deps.now ?? Date.now;
+  const app = new Hono();
+  app.onError((e, c) => {
+    if (e instanceof TaskError) return c.json({ error: e.code }, STATUS[e.code]);
+    throw e;
+  });
+
+  /** Parses the body, runs `fn` on it and answers with its result; 400 when the body doesn't fit the schema. */
+  const withBody = async <S extends z.ZodType>(c: Context, schema: S, status: 200 | 201, fn: (b: z.output<S>) => unknown) => {
+    const parsed = schema.safeParse(await c.req.json().catch(() => null));
+    return parsed.success ? c.json(fn(parsed.data) as object, status) : c.json({ error: "invalid" }, 400);
+  };
+  const id = (c: Context) => {
+    const parsed = rowId.safeParse(c.req.param("id"));
+    if (!parsed.success) throw new TaskError("not_found");
+    return parsed.data;
+  };
+
+  app.get("/tasks", (c) => {
+    const f = Filter.safeParse(c.req.query());
+    if (!f.success) return c.json({ error: "invalid" }, 400);
+    return c.json({ today: localDate(now(), deps.config.timezone), tasks: tasks.list(f.data) });
+  });
+  app.post("/tasks", (c) => withBody(c, NewTask, 201, (b) => tasks.add(b as TaskInput)));
+  app.post("/tasks/batch", (c) => withBody(c, Batch, 201, (b) => ({ tasks: tasks.addAll(b.tasks as TaskInput[]) })));
+  app.post("/tasks/capture", bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.json({ error: "image_too_large" }, 413) }), async (c) => {
+    const parsed = CaptureBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid" }, 400);
+    const input = captureInput(parsed.data);
+    if ("error" in input) return c.json(input, 400);
+    const abort = new AbortController();
+    c.req.raw.signal.addEventListener("abort", () => abort.abort(), { once: true });
+    const r = await deps.capture(input, abort);
+    if (r.ok) return c.json({ drafts: r.drafts });
+    const message = r.kind === "failed" ? "Steward could not turn this into tasks." : turnErrorText(r.kind, deps.config.model.auth);
+    return c.json({ error: r.kind, message }, 502);
+  });
+  app.patch("/tasks/:id", (c) => withBody(c, TaskPatch, 200, (b) => tasks.update(c.req.param("id"), b as Partial<TaskInput>)));
+  app.delete("/tasks/:id", (c) => (tasks.remove(c.req.param("id")) ? c.body(null, 204) : c.json({ error: "not_found" }, 404)));
+
+  app.get("/projects", (c) => c.json({ projects: tasks.projects() }));
+  app.post("/projects", (c) => withBody(c, NewProject, 201, (b) => tasks.addProject(b.name)));
+  app.patch("/projects/:id", (c) => withBody(c, ProjectPatch, 200, (b) => tasks.updateProject(id(c), b)));
+
+  app.get("/labels", (c) => c.json({ labels: tasks.labels() }));
+  app.post("/labels", (c) => withBody(c, NewLabel, 201, (b) => tasks.addLabel(b.name, b.color)));
+  app.patch("/labels/:id", (c) => withBody(c, LabelPatch, 200, (b) => tasks.updateLabel(id(c), b)));
+  app.delete("/labels/:id", (c) => (tasks.removeLabel(id(c)) ? c.body(null, 204) : c.json({ error: "not_found" }, 404)));
+
+  return app;
+}

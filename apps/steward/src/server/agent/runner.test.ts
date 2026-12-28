@@ -1,4 +1,4 @@
-import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it } from "vitest";
 import { type QueryFn, type TurnEvent, classifyError, runTurn } from "./runner.js";
 
@@ -126,5 +126,27 @@ describe("runTurn tool events", () => {
       done,
     ]);
     expect(out.map((e) => e.type)).toEqual(["done"]);
+  });
+});
+
+describe("runTurn prompts", () => {
+  it("passes a stream of user messages with a text and an image block to the SDK", async () => {
+    const content = [
+      { type: "image" as const, source: { type: "base64" as const, media_type: "image/png" as const, data: "AAAA" } },
+      { type: "text" as const, text: "what is this?" },
+    ];
+    const seen: unknown[] = [];
+    const queryFn: QueryFn = ({ prompt }) =>
+      (async function* () {
+        for await (const m of prompt as AsyncIterable<SDKUserMessage>) seen.push(m.message.content);
+        yield resultMsg({});
+      })();
+    async function* messages(): AsyncGenerator<SDKUserMessage> {
+      yield { type: "user", parent_tool_use_id: null, message: { role: "user", content } };
+    }
+    const events = [];
+    for await (const e of runTurn(queryFn, messages(), {})) events.push(e.type);
+    expect(seen).toEqual([content]);
+    expect(events).toEqual(["done"]);
   });
 });

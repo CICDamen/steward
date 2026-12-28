@@ -1,3 +1,4 @@
+import type { AuthMode } from "@steward/config";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -5,18 +6,25 @@ import { toolMeta } from "@steward/shared";
 import { z } from "zod";
 import { credentialNames } from "./agent/credentials.js";
 import { type AgentRuntime, queryOptions } from "./agent/options.js";
-import { type QueryFn, type TurnEvent, runTurn } from "./agent/runner.js";
+import { type ErrorKind, type QueryFn, type TurnEvent, runTurn } from "./agent/runner.js";
 import type { AuditLog, RunTrigger } from "./audit/log.js";
 import { recordRun } from "./audit/record.js";
 import { chatSystemPrompt } from "./prompts.js";
 import type { Store, ToolUse } from "./store.js";
 
-const ERROR_TEXT: Record<string, string> = {
+const ERROR_TEXT: Record<ErrorKind, string> = {
   model_auth: "Steward isn't signed in to the model.",
   model_unreachable: "Steward could not reach the model.",
   gateway_unreachable: "Steward could not reach its gateway.",
   failed: "Steward could not answer this time.",
 };
+
+/** What I'm told when a turn fails; a sign-in failure names the setting to fix (never its value). */
+export function turnErrorText(kind: ErrorKind, mode: AuthMode): string {
+  return kind === "model_auth"
+    ? `${ERROR_TEXT.model_auth} Set ${credentialNames(mode).join(" and ")} (model.auth: ${mode}) and restart steward.`
+    : ERROR_TEXT[kind];
+}
 
 export interface ChatDeps {
   store: Store;
@@ -35,11 +43,6 @@ export function chatRoutes(deps: ChatDeps): Hono {
   const log = deps.log ?? console.error;
   const busy = new Set<string>();
   const mode = deps.runtime.config.model.auth;
-  /** The message shown in the thread; a sign-in failure names the setting to fix (never its value). */
-  const errorText = (kind: string) =>
-    kind === "model_auth"
-      ? `${ERROR_TEXT.model_auth} Set ${credentialNames(mode).join(" and ")} (model.auth: ${mode}) and restart steward.`
-      : ERROR_TEXT[kind]!;
   const app = new Hono();
 
   app.get("/threads", (c) => c.json({ threads: store.listThreads() }));
@@ -95,7 +98,7 @@ export function chatRoutes(deps: ChatDeps): Hono {
           } else {
             if (ev.sessionId) store.setSdkSession(threadId, ev.sessionId);
             log(`turn failed in thread ${threadId}: ${ev.kind}`);
-            const msg = store.addMessage(threadId, "error", errorText(ev.kind));
+            const msg = store.addMessage(threadId, "error", turnErrorText(ev.kind, mode));
             await sse.writeSSE({
               event: "error",
               data: JSON.stringify({ kind: ev.kind, retryable: ev.kind !== "model_auth", message: msg }),

@@ -2,24 +2,24 @@
 
 ## 1. Task storage and API
 
-- [ ] 1.1 Add the app migration for `projects`, `labels`, `task_labels` and `tasks` (design D1). Verify with migration tests on an empty and an existing database, including case-insensitive unique names.
-- [ ] 1.2 Implement the task store: create, edit, finish, reopen and delete tasks; create, rename and archive projects; create, edit and delete labels. Verify with tests for each scenario in `task-management` that isn't about the page, including that `runRetention` leaves old tasks alone.
-- [ ] 1.3 Add `/api/tasks`, `/api/projects` and `/api/labels` with strict input schemas and filters for project, label and status. Verify with route tests for valid input, an empty title, a duplicate project name and an unknown ID.
-- [ ] 1.4 Document the tables, the routes and the missing backup in `apps/steward/README.md`. Verify that the documented routes match `routes.ts`.
+- [x] 1.1 Add the app migration for `projects`, `labels`, `task_labels` and `tasks` (design D1). Verify with migration tests on an empty and an existing database, including case-insensitive unique names.
+- [x] 1.2 Implement the task store: create, edit, finish, reopen and delete tasks; create, rename and archive projects; create, edit and delete labels. Verify with tests for each scenario in `task-management` that isn't about the page, including that `runRetention` leaves old tasks alone.
+- [x] 1.3 Add `/api/tasks`, `/api/projects` and `/api/labels` with strict input schemas and filters for project, label and status. Verify with route tests for valid input, an empty title, a duplicate project name and an unknown ID.
+- [x] 1.4 Document the tables, the routes and the missing backup in `apps/steward/README.md`. Verify that the documented routes match `routes.ts`.
 
 ## 2. Tasks page
 
-- [ ] 2.1 Add the `/tasks` route, a Tasks entry with its own icon in `MenuPanel`, `g` then `t` in `SHORTCUTS`, and "Tasks" in `sectionLabel` (design D10). Verify with tests for the entry in the drawer and the sidebar, the shortcut, the title, and a deep link to `/tasks` returning the app shell.
-- [ ] 2.2 Build the grouped list with ordering, the overdue mark, finish with Undo, and filters kept in the address. Verify with component tests for grouping, ordering, overdue in the configured time zone, and filters after a reload.
+- [x] 2.1 Add the `/tasks` route, a Tasks entry with its own icon in `MenuPanel`, `g` then `t` in `SHORTCUTS`, and "Tasks" in `sectionLabel` (design D10). Verify with tests for the entry in the drawer and the sidebar, the shortcut, the title, and a deep link to `/tasks` returning the app shell.
+- [x] 2.2 Build the grouped list with ordering, the overdue mark, finish with Undo, and filters kept in the address. Verify with component tests for grouping, ordering, overdue in the configured time zone, and filters after a reload.
 - [ ] 2.3 Build the task form (all fields, project and label pickers, delete with confirmation) and project and label management. Verify with component tests, and by hand at 360, 900 and 1280 px in light and dark mode, and in the installed Mac app.
 
 ## 3. Capture
 
-- [ ] 3.1 Let `runTurn` and `QueryFn` take an async iterable of user messages as well as a string. Verify that existing runner tests pass and a new one sends a text and an image block.
-- [ ] 3.2 Add `capture` to the run triggers and `time_blocks` and `atlas_sync` to the job names, rebuilding `agent_runs` and `job_runs`. Verify with a migration test that existing rows survive and the append-only triggers still refuse updates and deletes.
-- [ ] 3.3 Implement the capture run (design D5): prompt, output schema, no tools, `persistSession: false`, temporary config directory removed afterwards and at startup, and checks on projects, labels, dates and count. Verify with stubbed runs for messy notes, no tasks, an unknown project, a relative date, over 20 drafts and an embedded instruction.
-- [ ] 3.4 Add `POST /api/tasks/capture` with limits on size, count and image signature, and `POST /api/tasks/batch` to save reviewed drafts in one transaction. Verify with route tests for each limit, each error kind, and a failed save that stores nothing.
-- [ ] 3.5 Add a test that searches the data directory, database and logs for the text and image bytes of a capture, after both a success and a failure. Verify that it finds nothing.
+- [x] 3.1 Let `runTurn` and `QueryFn` take an async iterable of user messages as well as a string. Verify that existing runner tests pass and a new one sends a text and an image block.
+- [x] 3.2 Add `capture` to the run triggers and `time_blocks` and `atlas_sync` to the job names, rebuilding `agent_runs` and `job_runs`. Verify with a migration test that existing rows survive and the append-only triggers still refuse updates and deletes.
+- [x] 3.3 Implement the capture run (design D5): prompt, output schema, no tools, `persistSession: false`, temporary config directory removed afterwards and at startup, and checks on projects, labels, dates and count. Verify with stubbed runs for messy notes, no tasks, an unknown project, a relative date, over 20 drafts and an embedded instruction.
+- [x] 3.4 Add `POST /api/tasks/capture` with limits on size, count and image signature, and `POST /api/tasks/batch` to save reviewed drafts in one transaction. Verify with route tests for each limit, each error kind, and a failed save that stores nothing.
+- [x] 3.5 Add a test that searches the data directory, database and logs for the text and image bytes of a capture, after both a success and a failure. Verify that it finds nothing.
 - [ ] 3.6 Build the capture box (paste, drop, file and camera picker, scaling in the browser) and the review list. Verify with component tests that failed captures keep the input and both switches start off, with a unit test that a paste into a field starts no capture, and by hand with a real screenshot on a phone and in the installed Mac app.
 - [ ] 3.7 Run ten real captures (Dutch and English, text and screenshots) and tune the prompt. Verify that no draft has an invented due date or project, and document capture in `apps/steward/README.md`.
 
