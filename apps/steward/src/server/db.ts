@@ -354,6 +354,12 @@ export const MIGRATIONS: readonly string[] = [
       OR NEW.session_id IS NOT OLD.session_id OR NEW.started_at IS NOT OLD.started_at
     BEGIN SELECT RAISE(ABORT, 'job_runs is append-only'); END;
   `,
+  `
+  -- Google Chat replies are stored next to the mail drafts. chat_state is NULL when a run left Chat out.
+  ALTER TABLE draft_items ADD COLUMN channel TEXT NOT NULL DEFAULT 'mail' CHECK (channel IN ('mail', 'chat'));
+  ALTER TABLE draft_runs ADD COLUMN chat_state TEXT CHECK (chat_state IN ('ok', 'unreadable', 'no_self', 'failed'));
+  CREATE INDEX draft_items_message ON draft_items (channel, message_id);
+  `,
 ];
 
 export function migrate(db: DB): void {

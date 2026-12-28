@@ -77,7 +77,7 @@ export async function learnFromSent(deps: LearnDeps): Promise<LearnResult> {
   const config = deps.runtime.config;
   const result: LearnResult = { checked: 0, accepted: 0, edited: 0, expired: 0, proposals: 0 };
   const open = db
-    .prepare("SELECT id, thread_id, body, created_at FROM draft_items WHERE outcome <> 'skipped' AND sent_state IS NULL ORDER BY id")
+    .prepare("SELECT id, thread_id, body, created_at FROM draft_items WHERE channel = 'mail' AND outcome <> 'skipped' AND sent_state IS NULL ORDER BY id")
     .all() as OpenDraft[];
   const setState = db.prepare("UPDATE draft_items SET sent_state = ? WHERE id = ?");
   const maxAge = config.drafts.threadMaxAgeDays * 86_400_000;

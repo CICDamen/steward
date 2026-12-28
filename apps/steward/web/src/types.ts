@@ -74,6 +74,7 @@ export { type ToolIcon, toolMeta } from "@steward/shared/tools";
 
 export interface DraftItem {
   id: number;
+  channel: "mail" | "chat";
   threadId: string;
   sender: string;
   subject: string;
@@ -91,6 +92,7 @@ export interface DraftRun {
   finishedAt: number | null;
   status: "running" | "ok" | "failed";
   error: "mail_unreadable" | "model_auth" | "failed" | null;
+  chat: "ok" | "unreadable" | "no_self" | "failed" | null;
   items: DraftItem[];
 }
 

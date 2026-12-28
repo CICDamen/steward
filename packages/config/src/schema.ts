@@ -94,6 +94,8 @@ export const configSchema = z
     drafts: z
       .object({
         enabled: z.boolean().default(false),
+        /** Also write replies for Google Chat, kept in steward for me to paste. Needs google.chat. */
+        chat: z.boolean().default(true),
         /** Local times on weekdays (Mon–Fri) in `timezone`. */
         times: z.array(hhmm).min(1).default(["08:30", "12:30", "16:30"]),
         /** Candidate threads: newest message within this window. */
