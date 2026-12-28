@@ -24,6 +24,8 @@ export interface ToolDef<S extends z.ZodType = z.ZodType> {
   /** Results contain third-party text: reading them taints the session. */
   untrusted: boolean;
   outboundCapable?: boolean;
+  /** Who may call it. The agent's endpoint doesn't register `app` tools, so there they are unknown tools. Default: `agent`. */
+  audience?: "agent" | "app";
   input: S;
   handler: (args: z.output<S>, ctx: ToolContext) => Promise<unknown>;
 }
@@ -38,6 +40,9 @@ export interface McpToolListing {
   description: string;
   inputSchema: { type: "object"; [k: string]: unknown };
 }
+
+/** The tools the agent's endpoint serves. The app's endpoint serves all of them. */
+export const agentTools = (defs: readonly ToolDef[]): ToolDef[] => defs.filter((d) => d.audience !== "app");
 
 /**
  * The one place tools are declared. Both the MCP tool list and the policy

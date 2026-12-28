@@ -12,6 +12,8 @@ export interface AppDeps {
   registry: ToolRegistry;
   executor: Executor;
   callerToken: string;
+  /** Serves every tool, app-only ones included, on `/app/mcp`. Without a token of its own, the route doesn't exist. */
+  appOnly?: { registry: ToolRegistry; executor: Executor; token: string } | undefined;
   version: string;
   /** Names of missing settings; empty when ready. Never values. */
   readinessProblems: () => string[];
@@ -34,6 +36,13 @@ export function createApp(deps: AppDeps): Hono {
   const mcp = mcpHandler(deps);
   app.post("/mcp", (c) => mcp(c));
   app.on(["GET", "DELETE"], "/mcp", (c) => c.json({ error: "method not allowed (stateless server)" }, 405));
+
+  if (deps.appOnly) {
+    const { registry, executor, token } = deps.appOnly;
+    const appMcp = mcpHandler({ db: deps.db, registry, executor, callerToken: token, version: deps.version });
+    app.post("/app/mcp", (c) => appMcp(c));
+    app.on(["GET", "DELETE"], "/app/mcp", (c) => c.json({ error: "method not allowed (stateless server)" }, 405));
+  }
 
   app.route("/audit", auditRoutes(deps));
 

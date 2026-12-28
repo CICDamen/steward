@@ -4,9 +4,10 @@ import type { AddressInfo } from "node:net";
 import { createApp } from "./app.js";
 import { type DB, openDb } from "./db.js";
 import { createExecutor } from "./executor.js";
-import { type ToolDef, ToolRegistry } from "./registry.js";
+import { type ToolDef, ToolRegistry, agentTools } from "./registry.js";
 
 export const TEST_TOKEN = "test-caller-token";
+export const TEST_APP_TOKEN = "test-app-token";
 
 export interface TestGateway {
   url: string;
@@ -19,13 +20,15 @@ export async function startTestGateway(
   opts: { now?: () => number; readinessProblems?: () => string[] } = {},
 ): Promise<TestGateway> {
   const db = openDb(":memory:");
-  const registry = new ToolRegistry(tools);
-  const executor = createExecutor({ db, registry, ...(opts.now ? { now: opts.now } : {}), log: () => {} });
+  const registry = new ToolRegistry(agentTools(tools));
+  const fullRegistry = new ToolRegistry(tools);
+  const executorFor = (r: ToolRegistry) => createExecutor({ db, registry: r, ...(opts.now ? { now: opts.now } : {}), log: () => {} });
   const app = createApp({
     db,
     registry,
-    executor,
+    executor: executorFor(registry),
     callerToken: TEST_TOKEN,
+    appOnly: { registry: fullRegistry, executor: executorFor(fullRegistry), token: TEST_APP_TOKEN },
     version: "test",
     readinessProblems: opts.readinessProblems ?? (() => []),
   });

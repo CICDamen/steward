@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { readSecrets } from "./secrets.js";
+import { readAppToken, readSecrets } from "./secrets.js";
 import { type TestGateway, startTestGateway } from "./test-helpers.js";
 
 let gw: TestGateway | undefined;
@@ -40,6 +40,16 @@ describe("readiness", () => {
   it("names missing VAPID secrets and treats blank values as missing", async () => {
     const { missing } = readSecrets({ ...FULL, VAPID_PRIVATE_KEY: "  ", VAPID_PUBLIC_KEY: "" });
     expect(missing).toEqual(["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY"]);
+  });
+
+  it("needs an app token of its own only while a feature uses it", () => {
+    expect(readAppToken(false, FULL)).toEqual({ token: undefined, problem: undefined });
+    expect(readAppToken(true, FULL).problem).toBe("STEWARD_APP_TOKEN");
+    expect(readAppToken(true, { ...FULL, STEWARD_APP_TOKEN: "app-1" })).toEqual({ token: "app-1", problem: undefined });
+    const same = readAppToken(false, { ...FULL, STEWARD_APP_TOKEN: FULL.STEWARD_CALLER_TOKEN });
+    expect(same.token).toBeUndefined();
+    expect(same.problem).toMatch(/must differ/);
+    expect(same.problem).not.toContain(FULL.STEWARD_CALLER_TOKEN);
   });
 
   it("keeps liveness up while not ready", async () => {
