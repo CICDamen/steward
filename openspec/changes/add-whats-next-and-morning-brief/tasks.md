@@ -68,7 +68,7 @@
 
 - [x] 9.1 Define the brief JSON schema (draft-07, via `z.toJSONSchema(..., {target: "draft-07"})`) and deterministic pre-computation of conflicts and the first ≥60-minute free block; verify unit tests for the free-block calculation including a full day and an empty day
 - [x] 9.2 Implement the brief job (croner at the configured time and zone; unique local date; missed-run catch-up on startup before the cutoff; retries with backoff; failure note without push; `brief_ready` push after storing); verify tests for normal run, restart after brief, catch-up at 08:15, no catch-up after 12:00, DST day scheduling and persistent failure
-- [ ] 9.3 Write the brief prompt (sections per spec, ≤5 mail items, "nothing important" for empty sections, source-error notes, one suggestion); verify a live run on my account produces a valid structured brief and replying to it continues the thread
+- [x] 9.3 Write the brief prompt (sections per spec, ≤5 mail items, "nothing important" for empty sections, source-error notes, one suggestion); verify a live run on my account produces a valid structured brief and replying to it continues the thread
 
 ## 10. Homelab deployment (PR to cicdamen-infra/homelab-k3s)
 
