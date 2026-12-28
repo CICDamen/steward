@@ -341,7 +341,11 @@ importers:
         specifier: 0.6.24
         version: 0.6.24(zod@4.6.7)
 
-  packages/shared: {}
+  packages/shared:
+    devDependencies:
+      fast-check:
+        specifier: 5.0.1
+        version: 5.0.1
 
 packages:
 

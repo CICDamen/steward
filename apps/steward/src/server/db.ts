@@ -360,6 +360,19 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE draft_runs ADD COLUMN chat_state TEXT CHECK (chat_state IN ('ok', 'unreadable', 'no_self', 'failed'));
   CREATE INDEX draft_items_message ON draft_items (channel, message_id);
   `,
+  `
+  -- Calendar time for tasks. No foreign key: a deleted task's blocks still have to leave the calendar.
+  CREATE TABLE task_blocks (
+    id            TEXT    PRIMARY KEY,        -- UUID, also the gateway's block ID
+    task_id       TEXT    NOT NULL,
+    start_at      INTEGER NOT NULL,           -- epoch ms
+    end_at        INTEGER NOT NULL CHECK (end_at > start_at),
+    title         TEXT    NOT NULL,           -- the event's title
+    pinned        INTEGER NOT NULL DEFAULT 0, -- 1: I chose this time in Google Calendar
+    state         TEXT    NOT NULL CHECK (state IN ('pending', 'placed', 'removing'))
+  );
+  CREATE INDEX task_blocks_task ON task_blocks (task_id);
+  `,
 ];
 
 export function migrate(db: DB): void {

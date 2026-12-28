@@ -1,8 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { acceptFiles, base64Of, bookingUrl, dueText, emptyDraft, filterQuery, fitWithin, groupByWhen, groupTasks, minutesText, parseFilters, pasteForCapture } from "../tasks.js";
-import type { Label, Project, Task } from "../types.js";
-import { SlotList } from "./BookTime.js";
+import type { Label, PlannedTime, Project, Task } from "../types.js";
+import { PlanForMe, SlotList } from "./BookTime.js";
+import { TimeBlocksSection } from "./Settings.js";
 import { CaptureDialog, CaptureInputView, CaptureReview } from "./Capture.js";
 import { TaskForm } from "./TaskForm.js";
 import { TaskManage } from "./TaskManage.js";
@@ -125,6 +126,58 @@ describe("task form", () => {
 
   it("is a dialog, so single-key shortcuts are off while it is open", () => {
     expect(form(null)).toMatch(/^<dialog class="modal"/);
+  });
+});
+
+describe("block time", () => {
+  const slot = (start: string, end: string) => ({ start: `2027-01-${start}:00+01:00`, end: `2027-01-${end}:00+01:00` });
+  const row = (planned: PlannedTime, extra: Partial<Task> = {}) =>
+    text(
+      html(
+        <TaskGroups
+          tasks={[task("a", { blockTime: true, ...extra })]}
+          today={TODAY}
+          projects={projects}
+          labels={labels}
+          filtered={false}
+          timeBlocks={{ outcome: "ok", tasks: { a: planned } }}
+          onToggle={noop}
+          onOpen={noop}
+          onBook={noop}
+        />,
+      ),
+    );
+  const plan = (t: Task, planned?: PlannedTime) => text(html(<PlanForMe task={t} planned={planned} today={TODAY} onPlan={later} />));
+
+  it("shows the next planned time and how many more there are", () => {
+    const blocks = [slot("05T09:00", "05T11:00"), slot("06T09:00", "06T11:00"), slot("07T09:00", "07T11:00")];
+    expect(row({ blocks, note: null })).toMatch(/Planned: \S.* 09:00.*11:00 and 2 more/);
+    expect(row({ blocks, note: null }, { status: "done" })).not.toContain("Planned");
+  });
+
+  it("says what is wrong with a plan", () => {
+    expect(row({ blocks: [slot("05T09:00", "05T10:00")], note: "late" })).toContain("Doesn't fit before the due date");
+    expect(row({ blocks: [], note: "no_slot" })).toContain("No free time found");
+    expect(row({ blocks: [], note: "used_up" })).toContain("Planned time used");
+  });
+
+  it("offers the switch only while time blocking is on", () => {
+    const form = (canBlock: boolean) => html(<TaskForm task={task("a")} projectId={null} projects={projects} labels={labels} canBlock={canBlock} onSave={later} onDelete={later} onClose={noop} />);
+    expect(text(form(true))).toContain("Block time");
+    expect(text(form(false))).not.toContain("Block time");
+  });
+
+  it("offers to plan, to stop, and to add time once it is used", () => {
+    expect(plan(task("a"))).toMatch(/Plan it for me .*30 min in total/);
+    expect(plan(task("a", { blockTime: true }))).toContain("looking for time");
+    const used = plan(task("a", { blockTime: true, estimateMinutes: 60 }), { blocks: [], note: "used_up" });
+    expect(used).toContain("Add 30 minutes");
+    expect(used).toContain("Stop planning");
+  });
+
+  it("offers to remove all blocks only when there are any", () => {
+    expect(text(html(<TimeBlocksSection upcoming={2} onRemove={later} />))).toContain("Remove all future blocks");
+    expect(html(<TimeBlocksSection upcoming={0} onRemove={later} />)).not.toContain("<button");
   });
 });
 

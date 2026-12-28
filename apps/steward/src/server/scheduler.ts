@@ -14,12 +14,20 @@ export function weekdayPattern(hhmm: string): string {
   return `${m} ${h} * * 1-5`;
 }
 
+/** Cron pattern for every 15 minutes in the working hours of `timeBlocks`. */
+export function workingHoursPattern({ start, end, days }: StewardConfig["timeBlocks"]): string {
+  const hour = (hhmm: string) => Number(hhmm.slice(0, 2));
+  return `*/15 ${hour(start)}-${hour(end)} * * ${days.map((d) => d % 7).join(",")}`;
+}
+
 export interface Jobs {
   brief: (date: string) => Promise<unknown>;
   conflicts: () => Promise<unknown>;
   retention: () => unknown;
   /** A reply drafting run. Scheduled only while `drafts.enabled` is on. */
   drafts?: () => Promise<unknown>;
+  /** Checks the calendar time planned for tasks. Scheduled only while `timeBlocks.enabled` is on. */
+  timeBlocks?: () => Promise<unknown>;
   /** Runs once at startup (brief catch-up). */
   startup?: () => Promise<unknown>;
 }
@@ -48,6 +56,10 @@ export function startScheduler(config: StewardConfig, jobs: Jobs, log: (m: strin
     for (const t of config.drafts.times) {
       crons.push(new Cron(weekdayPattern(t), { timezone: tz, protect: true, name: `drafts ${t}` }, safe("drafts", drafts)));
     }
+  }
+  if (config.timeBlocks.enabled && jobs.timeBlocks) {
+    crons.push(new Cron(workingHoursPattern(config.timeBlocks), { timezone: tz, protect: true, name: "time blocks" }, safe("time blocks", jobs.timeBlocks)));
+    void safe("time blocks", jobs.timeBlocks)();
   }
   if (jobs.startup) void safe("startup", jobs.startup)();
   return crons;

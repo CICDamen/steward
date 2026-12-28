@@ -44,14 +44,14 @@
 ## 6. Planner
 
 - [x] 6.1 Add `timeBlocks` to the config schema: enabled, working days, start and end, horizon and longest block. Verify with config tests for the defaults and for an end before the start.
-- [ ] 6.2 Implement `planBlocks` in `packages/shared` (design D8). Verify with a test per planning scenario in `task-time-blocking`, daylight saving days, and property tests: no overlap with busy time, always inside working hours, block time equals the estimate, and a second run changes nothing.
-- [ ] 6.3 Add the `task_blocks` table and the job that reads the calendar, takes over my changes, plans and applies. Run it on schedule and after task changes, one run at a time, recorded as a `time_blocks` job. Verify with fake-gateway tests for a failed read, a restart halfway, and a block moved or deleted by hand.
+- [x] 6.2 Implement `planBlocks` in `packages/shared` (design D8). Verify with a test per planning scenario in `task-time-blocking`, daylight saving days, and property tests: no overlap with busy time, always inside working hours, block time equals the estimate, and a second run changes nothing.
+- [x] 6.3 Add the `task_blocks` table and the job that reads the calendar, takes over my changes, plans and applies. Run it on schedule and after task changes, one run at a time, recorded as a `time_blocks` job. Verify with fake-gateway tests for a failed read, a restart halfway, and a block moved or deleted by hand.
 
 ## 7. Time blocks in the app
 
-- [ ] 7.1 Add the "Block time" switch, the estimate prefill, the planned times and the notes ("Doesn't fit before the due date", "Planned time used", no free time found, calendar not up to date). Verify with component tests for each state.
-- [ ] 7.2 Add "Remove all future blocks" to Settings. Verify with a test that it removes only steward's blocks and switches "Block time" off for those tasks.
-- [ ] 7.3 Document time blocking in the root, app and gateway READMEs, including the new scope and what steward can write. Verify that the documented config keys match the schema.
+- [x] 7.1 Add the "Block time" switch, the estimate prefill, the planned times and the notes ("Doesn't fit before the due date", "Planned time used", no free time found, calendar not up to date). Verify with component tests for each state.
+- [x] 7.2 Add "Remove all future blocks" to Settings. Verify with a test that it removes only steward's blocks and switches "Block time" off for those tasks.
+- [x] 7.3 Document time blocking in the root, app and gateway READMEs, including the new scope and what steward can write. Verify that the documented config keys match the schema.
 
 ## 8. Atlas connection
 

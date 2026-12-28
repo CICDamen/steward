@@ -80,7 +80,44 @@ export function ShortcutsSection({ onOpen = openShortcutHelp }: { onOpen?: () =>
   );
 }
 
+/** Takes everything steward planned out of my calendar. */
+export function TimeBlocksSection({ upcoming, onRemove }: { upcoming: number; onRemove: () => Promise<unknown> }) {
+  const [state, setState] = useState<"idle" | "busy" | "done" | "failed">("idle");
+  const remove = () => {
+    if (!confirm("Remove all future time blocks from your calendar? Your other events stay.")) return;
+    setState("busy");
+    onRemove().then(
+      () => setState("done"),
+      () => setState("failed"),
+    );
+  };
+  return (
+    <section>
+      <h3>Time blocks</h3>
+      {state === "done" || (upcoming === 0 && state === "idle") ? (
+        <p className="muted" role="status">
+          steward has no future time blocks in your calendar.
+        </p>
+      ) : (
+        <button type="button" className="secondary" disabled={state === "busy"} onClick={remove}>
+          Remove all future blocks
+        </button>
+      )}
+      {state === "failed" && (
+        <p className="notice" role="alert">
+          Not every block could be removed. steward tries again at the next check.
+        </p>
+      )}
+      <p className="muted">This also switches off "Block time" for their tasks.</p>
+    </section>
+  );
+}
+
 export function Settings() {
+  const [blocks, setBlocks] = useState<{ enabled: boolean; upcoming: number } | null>(null);
+  useEffect(() => {
+    api.timeBlocks().then(setBlocks, () => {});
+  }, []);
   const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   const [devices, setDevices] = useState<Device[]>([]);
   const [thisDevice, setThisDevice] = useState<string | null>(() => localStorage.getItem(DEVICE_KEY));
@@ -194,6 +231,7 @@ export function Settings() {
         <h3>Devices</h3>
         <DeviceList devices={devices} thisDevice={thisDevice} loadFailed={loadFailed} onRetry={() => void refresh()} onRemove={(id) => void remove(id)} />
       </section>
+      {blocks?.enabled && <TimeBlocksSection upcoming={blocks.upcoming} onRemove={api.removeTimeBlocks} />}
       <ShortcutsSection />
     </div>
   );

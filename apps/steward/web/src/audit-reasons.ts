@@ -35,6 +35,7 @@ export const REASONS: Record<string, string> = {
   exists: "Brief already existed",
   busy: "Brief already in progress",
   calendar_error: "Calendar couldn't be read",
+  write_error: "Calendar couldn't be changed; tried again at the next check",
   pushed: "Sent a conflict notification",
   exception: "The job crashed",
 };

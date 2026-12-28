@@ -419,6 +419,7 @@ dialog.shortcut-help::backdrop { background: var(--backdrop); }
 .task-open:active:not(:disabled) { transform: none; }
 .task-title { display: block; overflow-wrap: anywhere; }
 .task-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 2px; color: var(--text-muted); font-size: var(--text-xs); line-height: 20px; }
+.task-meta .planned { color: var(--text); font-weight: 600; }
 .task-meta .overdue { color: var(--danger); font-weight: 600; }
 .label-chip { display: inline-flex; align-items: center; gap: 5px; }
 .label-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--label, var(--text-muted)); }
@@ -439,6 +440,11 @@ dialog.shortcut-help::backdrop { background: var(--backdrop); }
 .estimate { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); }
 .estimate .field { flex: 0 1 150px; }
 .estimate .chips { padding-bottom: 6px; }
+.check { display: flex; align-items: flex-start; gap: var(--space-2); min-height: 44px; }
+.check input { margin-top: 4px; }
+.check .small { display: block; }
+.plan-for-me { display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; margin-bottom: var(--space-3); }
+.plan-for-me p { margin: 0; }
 .slot-list { list-style: none; display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-3) 0; padding: 0; }
 .slot-list .button { display: flex; flex-wrap: wrap; gap: 4px 8px; }
 .slot-list .overdue { margin-left: auto; color: var(--danger); font-size: var(--text-s); }

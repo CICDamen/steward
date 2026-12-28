@@ -125,7 +125,7 @@ export const configSchema = z
         /** How many working days ahead blocks may be placed. */
         horizonDays: z.number().int().min(1).max(30).default(10),
         /** Longer tasks are split into blocks of at most this many minutes. */
-        maxBlockMinutes: z.number().int().min(30).max(480).default(120),
+        maxBlockMinutes: z.number().int().min(60).max(480).default(120),
       })
       .prefault({}),
     approvals: z

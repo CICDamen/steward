@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
-import { bookingUrl, minutesText, slotText } from "../tasks.js";
-import type { Slot, Task } from "../types.js";
+import { bookingUrl, minutesText, plannedText, slotText, taskErrorText } from "../tasks.js";
+import type { PlannedTime, Slot, Task } from "../types.js";
 import { EstimateChips } from "./TaskForm.js";
 import { Modal } from "./Modal.js";
 
@@ -49,7 +49,96 @@ export function SlotList({
 }
 
 /** Suggests free times for a task. Google Calendar opens with the event filled in, and I save it there. */
-export function BookTime({ task, today, onClose }: { task: Task; today: string; onClose: () => void }) {
+/** steward's own planning: a switch for this task, and the times it chose. */
+export function PlanForMe({
+  task,
+  planned,
+  today,
+  onPlan,
+}: {
+  task: Task;
+  planned: PlannedTime | undefined;
+  today: string;
+  onPlan: (change: Partial<Task>) => Promise<unknown>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const run = (change: Partial<Task>) => {
+    setBusy(true);
+    setErr(null);
+    onPlan(change)
+      .catch((e: Error) => setErr(taskErrorText(e.message)))
+      .finally(() => setBusy(false));
+  };
+  const { note } = plannedText(planned, today);
+  return (
+    <div className="plan-for-me">
+      {task.blockTime ? (
+        <>
+          {planned?.blocks.map((b) => {
+            const t = slotText(b, today);
+            return (
+              <p key={b.start}>
+                <strong>{t.day}</strong> {t.time}
+              </p>
+            );
+          })}
+          {note && <p>{note}.</p>}
+          {!planned && <p className="muted">steward is looking for time. It shows up here within a minute.</p>}
+          <div className="row">
+            {planned?.note === "used_up" && (
+              <button type="button" disabled={busy} onClick={() => run({ estimateMinutes: (task.estimateMinutes ?? 0) + 30 })}>
+                Add 30 minutes
+              </button>
+            )}
+            <button type="button" className="secondary" disabled={busy} onClick={() => run({ blockTime: false })}>
+              Stop planning
+            </button>
+          </div>
+          <p className="muted small">Drag the event in Google Calendar to choose another time; steward keeps it there. Delete it and steward stops planning this task.</p>
+        </>
+      ) : (
+        <>
+          <button type="button" disabled={busy} onClick={() => run({ blockTime: true })}>
+            Plan it for me
+          </button>
+          <p className="muted small">steward puts a private event in your calendar, {minutesText(task.estimateMinutes ?? 30)} in total, and moves it when a meeting lands on it.</p>
+        </>
+      )}
+      {err && (
+        <p className="notice" role="alert">
+          {err}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function BookTime({
+  task,
+  today,
+  planned,
+  onPlan,
+  onClose,
+}: {
+  task: Task;
+  today: string;
+  planned?: PlannedTime | undefined;
+  /** Absent while time blocking is off. */
+  onPlan?: ((change: Partial<Task>) => Promise<unknown>) | undefined;
+  onClose: () => void;
+}) {
+  if (onPlan && task.blockTime)
+    return (
+      <Modal title="Planned time" onClose={onClose}>
+        <p>{task.title}</p>
+        <PlanForMe task={task} planned={planned} today={today} onPlan={onPlan} />
+      </Modal>
+    );
+  return <PickTime task={task} today={today} planForMe={onPlan && <PlanForMe task={task} planned={planned} today={today} onPlan={onPlan} />} onClose={onClose} />;
+}
+
+function PickTime({ task, today, planForMe, onClose }: { task: Task; today: string; planForMe: React.ReactNode; onClose: () => void }) {
   // One sitting is at most two hours; a longer task is booked in parts.
   const [minutes, setMinutes] = useState(Math.min(Math.max(task.estimateMinutes ?? 30, 5), 120));
   const [found, setFound] = useState<{ slots: Slot[] } | null>(null);
@@ -69,6 +158,12 @@ export function BookTime({ task, today, onClose }: { task: Task; today: string; 
   return (
     <Modal title="Book time" onClose={onClose}>
       <p>{task.title}</p>
+      {planForMe && (
+        <>
+          {planForMe}
+          <h3>Or pick a time yourself</h3>
+        </>
+      )}
       <EstimateChips value={minutes} onChange={(m) => setMinutes(m ?? minutes)} />
       {(task.estimateMinutes ?? 0) > 120 && <p className="muted small">This task needs {minutesText(task.estimateMinutes!)}. Book it in parts.</p>}
       <SlotList title={task.title} slots={found?.slots ?? null} failed={failed} today={today} dueDate={task.dueDate} />
