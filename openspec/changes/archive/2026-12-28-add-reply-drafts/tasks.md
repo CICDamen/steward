@@ -75,8 +75,9 @@
 
 ## 6. Rollout
 
-- [ ] 6.1 Re-run `auth:google` with the new scope and replace the `gateway-google` Secret in the `steward` namespace. Verify that the stored grant's scopes are the expected set and that the consent helper reports no unexpected scope.
-- [ ] 6.2 Give the gateway pod the `steward-owner` Secret, then enable `drafts.enabled` in the homelab ConfigMap. Verify, over one weekday, that the three runs appear in Activity, that drafts show up in Gmail in the right threads with the right recipients, and that the audit log has no allowed Gmail request outside the allowlist. After a run, verify with `check:drafts` in the gateway pod that every untouched draft reports `match`, and replace the synthetic `drafts.get` fixture in `mime.test.ts` with the `--fixture` output of a test draft.
+- [x] 6.1 Re-run `auth:google` with the new scope and replace the `gateway-google` Secret in the `steward` namespace. Verify that the stored grant's scopes are the expected set and that the consent helper reports no unexpected scope.
+- [x] 6.2 Give the gateway pod the `steward-owner` Secret, then enable `drafts.enabled` in the homelab ConfigMap. Verify, over one weekday, that the three runs appear in Activity, that drafts show up in Gmail in the right threads with the right recipients, and that the audit log has no allowed Gmail request outside the allowlist. After a run, verify with `check:drafts` in the gateway pod that every untouched draft reports `match`.
+- [ ] 6.3 Replace the synthetic `drafts.get` fixture in `mime.test.ts` with the `--fixture` output of a test draft.
 
 ## Workflow follow-up
 
