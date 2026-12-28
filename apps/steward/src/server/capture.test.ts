@@ -1,3 +1,4 @@
+import type { GatewayClient } from "./gateway.js";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -54,6 +55,9 @@ function filesUnder(dir: string): string[] {
     return statSync(p).isDirectory() ? filesUnder(p) : [p];
   });
 }
+
+/** Capture never reaches the gateway. */
+const noGateway = {} as GatewayClient;
 
 describe("capture run", () => {
   it("sends text and images in one message to a run without tools or a stored session", async () => {
@@ -182,7 +186,7 @@ describe("task routes", () => {
   function routes(capture: (i: CaptureInput) => ReturnType<typeof runCapture> = async () => ({ ok: true, drafts: [] })) {
     const db = openDb(":memory:");
     const tasks = createTaskStore(db, () => NOW);
-    const app = taskRoutes({ config, tasks, capture, now: () => NOW });
+    const app = taskRoutes({ gateway: noGateway, config, tasks, capture, now: () => NOW });
     const call = async (method: string, path: string, body?: unknown) => {
       const res = await app.request(path, {
         method,
@@ -207,7 +211,7 @@ describe("task routes", () => {
 
   it("gives today in the configured time zone, not UTC", async () => {
     const tasks = createTaskStore(openDb(":memory:"));
-    const app = taskRoutes({ config, tasks, capture: async () => ({ ok: true, drafts: [] }), now: () => Date.parse("2027-01-03T23:30:00Z") });
+    const app = taskRoutes({ gateway: noGateway, config, tasks, capture: async () => ({ ok: true, drafts: [] }), now: () => Date.parse("2027-01-03T23:30:00Z") });
     expect(await (await app.request("/tasks")).json()).toEqual({ today: "2027-01-04", tasks: [] });
   });
 

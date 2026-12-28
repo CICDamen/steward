@@ -40,15 +40,37 @@ A task SHALL be able to have zero or more labels. A label has a unique name, ign
 - **THEN** the three tasks remain, without that label
 
 ### Requirement: Tasks page
-The app SHALL have a Tasks page at `/tasks` that lists open tasks grouped by project, with tasks without a project in their own group. In a group, tasks SHALL be ordered by due date, then priority, then age. Overdue tasks SHALL be marked. The page SHALL work at phone and desktop widths.
+The app SHALL have a Tasks page at `/tasks` that lists open tasks grouped by when they are due: Overdue, Today, Next 7 days, Later and No date. I SHALL be able to group them by project instead, with tasks without a project in their own group. In a group, tasks SHALL be ordered by due date, then priority, then age. Overdue tasks SHALL be marked. The page SHALL work at phone and desktop widths.
 
 #### Scenario: Grouped list
-- **WHEN** I open `/tasks` with tasks in two projects and one task without a project
+- **WHEN** I group by project with tasks in two projects and one task without a project
 - **THEN** I see three groups, and the task without a project is under "No project"
+
+#### Scenario: Grouped by when
+- **WHEN** I open `/tasks` with an overdue task and a task without a due date in different projects
+- **THEN** the overdue task comes first, under "Overdue", and each row names its project
 
 #### Scenario: Overdue task
 - **WHEN** a task's due date is before today in the configured time zone
 - **THEN** it is marked overdue in words as well as colour
+
+### Requirement: Quick add
+The Tasks page SHALL let me add a task by typing its title and pressing Enter. The task SHALL get the project and label the list is filtered on, and I SHALL be offered to book time for it right after.
+
+#### Scenario: Add while filtered
+- **WHEN** the list is filtered on the project "House" and I add "Paint the door"
+- **THEN** the task is saved in "House", and "Book time" is offered
+
+### Requirement: Book time from a task
+Every open task SHALL offer to book time. steward SHALL suggest free times that fit the task's estimate, or 30 minutes without one, on weekdays in my working hours, and mark those after its due date. Choosing one SHALL open Google Calendar with the task's title and the time filled in, and no other task data. Saving the event there is up to me: steward SHALL NOT write to the calendar for this. The suggestions SHALL be computed without the model.
+
+#### Scenario: Pick a free time
+- **WHEN** I book time for a 60-minute task and my first free hour today is 14:00 to 15:00
+- **THEN** that time is suggested first, and pressing it opens Google Calendar with the title and that time filled in
+
+#### Scenario: Calendar unavailable
+- **WHEN** the calendar can't be read
+- **THEN** the app says so, and still offers to open Google Calendar with the title filled in
 
 ### Requirement: Filter tasks
 I SHALL be able to filter the list by project, label and status. The filters SHALL be kept in the page's address, so that a reload or the back button keeps them.
