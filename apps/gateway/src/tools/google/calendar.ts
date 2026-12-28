@@ -54,7 +54,13 @@ function sortKey(e: CalendarEvent, tz: string): number {
   return e.allDay ? startOfLocalDate(e.start, tz) : Date.parse(e.start);
 }
 
-export function calendarTool(config: StewardConfig, api: CalendarApi, now: () => number = Date.now) {
+/** `blockOf` names the steward time block an event is, if any. */
+export function calendarTool(
+  config: StewardConfig,
+  api: Pick<CalendarApi, "listEvents">,
+  now: () => number = Date.now,
+  blockOf: (eventId: string) => string | null = () => null,
+) {
   const tz = config.timezone;
   const maxMs = config.google.calendarMaxWindowDays * 86_400_000;
   return defineTool({
@@ -81,7 +87,9 @@ export function calendarTool(config: StewardConfig, api: CalendarApi, now: () =>
           const raw = await api.listEvents(cal, timeMin, timeMax, tz);
           for (const e of raw) {
             const m = mapEvent(e, cal, tz, config.google.descriptionMaxChars);
-            if (m) events.push(m);
+            if (!m) continue;
+            const block = blockOf(m.id);
+            events.push(block ? { ...m, timeBlock: block } : m);
           }
         }
       } catch (e) {

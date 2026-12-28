@@ -34,12 +34,12 @@
 
 ## 5. Calendar guard and block tools
 
-- [ ] 5.1 Write the signature and contracts C1 to C4 of `gateCalendarRequest` (design D6) and have me review them before the body is written. Verify that `lsc check` accepts the file.
-- [ ] 5.2 Implement and prove the gate, add its scenario and property tests, and add it to `verify` and `mutate`. Verify that both pass locally and in CI with every mutant killed, and add it to `packages/policy/README.md`.
-- [ ] 5.3 Move all Calendar traffic to a guarded transport that shares the fetch wrapper with Gmail, and extend `guard-paths.test.ts`. Verify that existing calendar tests pass, and that a denied request makes no network call and is audited as `calendar_guard_denied`.
-- [ ] 5.4 Add the `calendar.events.owned` scope to `GOOGLE_SCOPES` and the consent helper. Verify with scope tests, and check in Google's reference that PATCH, DELETE and GET of one event accept the scope.
-- [ ] 5.5 Add the gateway's `time_blocks` table and the tools `time_block_put`, `time_block_remove` and `time_blocks_state` (design D7), registered only when `timeBlocks.enabled` is on. Verify with fixture tests for create, a repeated create, move, remove, an event with guests, a deleted event and a missing scope.
-- [ ] 5.6 Mark time blocks in `calendar_events` and skip them in `findConflicts`. Verify with tests that a meeting over a block gives no conflict in the push, the page or the brief.
+- [x] 5.1 Write the signature and contracts C1 to C4 of `gateCalendarRequest` (design D6) and have me review them before the body is written. Verify that `lsc check` accepts the file.
+- [x] 5.2 Implement and prove the gate, add its scenario and property tests, and add it to `verify` and `mutate`. Verify that both pass locally and in CI with every mutant killed, and add it to `packages/policy/README.md`.
+- [x] 5.3 Move all Calendar traffic to a guarded transport that shares the fetch wrapper with Gmail, and extend `guard-paths.test.ts`. Verify that existing calendar tests pass, and that a denied request makes no network call and is audited as `calendar_guard_denied`.
+- [x] 5.4 Add the `calendar.events.owned` scope to `GOOGLE_SCOPES` and the consent helper. Verify with scope tests, and check in Google's reference that PATCH, DELETE and GET of one event accept the scope.
+- [x] 5.5 Add the gateway's `time_blocks` table and the tools `time_block_put`, `time_block_remove` and `time_blocks_state` (design D7), registered only when `timeBlocks.enabled` is on. Verify with fixture tests for create, a repeated create, move, remove, an event with guests, a deleted event and a missing scope.
+- [x] 5.6 Mark time blocks in `calendar_events` and skip them in `findConflicts`. Verify with tests that a meeting over a block gives no conflict in the push, the page or the brief.
 
 ## 6. Planner
 

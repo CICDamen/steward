@@ -86,6 +86,14 @@ const MIGRATIONS: readonly Migration[] = [
     resolved            INTEGER NOT NULL DEFAULT 0  -- 1 once a reply I sent was checked for learning
   );
   `,
+  `
+  CREATE TABLE time_blocks (
+    block_id    TEXT    PRIMARY KEY,
+    event_id    TEXT    NOT NULL UNIQUE,    -- the only events the calendar guard lets steward change
+    placed      INTEGER NOT NULL DEFAULT 0, -- 1 once Google confirmed the event
+    created_at  TEXT    NOT NULL
+  );
+  `,
 ];
 
 /** The previous hash of the first chain entry. */

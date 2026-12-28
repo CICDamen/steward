@@ -18,6 +18,8 @@ export interface CalendarEvent {
   description: string;
   /** Opens the event in Google Calendar; null when Google gives none. */
   link: string | null;
+  /** The block's ID when this is one of steward's own time blocks. */
+  timeBlock?: string | null;
 }
 
 export interface Conflict {
@@ -44,12 +46,13 @@ function span(e: CalendarEvent): [number, number] {
 
 /**
  * Pairs of time-blocking events that overlap. Touching events (one ends when the next starts)
- * do not conflict. The same event listed by two calendars is counted once.
+ * do not conflict, and neither does anything with one of steward's own time blocks, which move out of
+ * the way by themselves. The same event listed by two calendars is counted once.
  */
 export function findConflicts(events: readonly CalendarEvent[]): Conflict[] {
   const seen = new Set<string>();
   const busy = events
-    .filter(blocksTime)
+    .filter((e) => blocksTime(e) && !e.timeBlock)
     .filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true)))
     .map((e) => ({ e, s: span(e) }))
     .filter(({ s }) => s[1] > s[0])

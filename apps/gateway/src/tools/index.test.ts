@@ -1,7 +1,7 @@
 import { parseConfig } from "@steward/config";
 import { describe, expect, it } from "vitest";
 import { openDb } from "../db.js";
-import { ToolRegistry } from "../registry.js";
+import { type ToolDef, ToolRegistry, agentTools } from "../registry.js";
 import { buildTools } from "./index.js";
 
 const secrets = { googleClientId: "id", googleClientSecret: "secret", googleRefreshToken: "token" };
@@ -19,6 +19,16 @@ describe("buildTools", () => {
     expect(decl.gmail_thread).toEqual({ name: "gmail_thread", actionClass: "read", untrusted: true, outboundCapable: false });
     expect(decl.gmail_sent_reply).toEqual({ name: "gmail_sent_reply", actionClass: "read", untrusted: true, outboundCapable: false });
     expect(decl.gmail_draft_reply).toEqual({ name: "gmail_draft_reply", actionClass: "write_internal", untrusted: false, outboundCapable: false });
+  });
+
+  it("offers the time block tools only while time blocking is enabled, and only to the app", () => {
+    const names = (enabled: boolean, pick: (t: ToolDef[]) => ToolDef[] = (t) => t) =>
+      pick(buildTools(parseConfig({ ...base, timeBlocks: { enabled } }), secrets, openDb(":memory:")))
+        .map((t) => t.name)
+        .filter((n) => n.startsWith("time_block"));
+    expect(names(false)).toEqual([]);
+    expect(names(true)).toEqual(["time_block_put", "time_block_remove", "time_blocks_state"]);
+    expect(names(true, agentTools)).toEqual([]);
   });
 
   it("has no tool of class send", () => {
