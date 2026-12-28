@@ -4,6 +4,7 @@ import type { Brief, ConflictPair } from "../types.js";
 import { BriefView, agendaRows, duration, longDate } from "./BriefView.js";
 import { ConflictList } from "./ConflictList.js";
 import { MessageView } from "./MessageView.js";
+import { DeviceList, FAILURES } from "./Settings.js";
 
 const t = (hhmm: string) => `2026-12-28T${hhmm}:00+01:00`;
 const event = (id: string, title: string, s: string, e: string, extra = {}) => ({
@@ -103,5 +104,21 @@ describe("ConflictList", () => {
   });
   it("says when there are none", () => {
     expect(text(<ConflictList conflicts={[]} />)).toBe("No overlapping events today.");
+  });
+});
+
+describe("DeviceList", () => {
+  const props = { devices: [], thisDevice: null, onRetry: () => {}, onRemove: () => {} };
+  it("explains a failed load in plain words with a retry, not a raw error or an empty list", () => {
+    const out = html(<DeviceList {...props} loadFailed />);
+    expect(text(<DeviceList {...props} loadFailed />)).toBe(`${FAILURES.load}Try again`.replace(/'/g, "&#x27;"));
+    expect(out).toContain('role="alert"');
+    expect(out).not.toContain("No devices");
+  });
+  it("says when no devices are registered", () => {
+    expect(text(<DeviceList {...props} loadFailed={false} />)).toBe("No devices receive notifications.");
+  });
+  it("keeps every failure message free of HTTP codes and server wording", () => {
+    for (const m of Object.values(FAILURES)) expect(m).not.toMatch(/HTTP|\d{3}|not found|error/i);
   });
 });
