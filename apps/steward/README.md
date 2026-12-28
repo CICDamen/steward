@@ -169,15 +169,12 @@ Both apps read `steward.yaml` from `STEWARD_CONFIG` (default `/etc/steward/stewa
 | `retention.chatDays` | `90` | Messages, briefs and agent transcripts older than this are deleted daily at 03:15 |
 | `owner.name` | unset | My name, so the agent recognises my own mail, invites and notifications and addresses me as "you" |
 | `owner.emails` | `[]` | My addresses (usually from `STEWARD_OWNER_EMAILS`). Required when drafting is on |
-<<<<<<< HEAD
 | `publicUrl` | unset | Where I open steward. Used in links back to it, such as in a time block's description |
 | `timeBlocks.enabled` | `false` | Calendar time for tasks. While on, both pods need `STEWARD_APP_TOKEN` |
 | `timeBlocks.days`, `.start`, `.end` | `[1, 2, 3, 4, 5]`, `09:00`, `17:30` | Working days (1 is Monday) and hours, in `timezone`, that blocks stay inside |
 | `timeBlocks.horizonDays` | `10` | How many working days ahead blocks may be placed |
 | `timeBlocks.maxBlockMinutes` | `120` | Longer tasks are split into blocks of at most this length |
-=======
 | `drafts.chat` | `true` | Also write replies for Google Chat while drafting is on. Needs `google.chat.enabled` and `google.chat.selfUserId` |
->>>>>>> origin/main
 | `drafts.enabled` | `false` | Reply drafting on or off. Off also removes the gateway's reply tools |
 | `drafts.times` | `08:30`, `12:30`, `16:30` | Drafting times, Monday to Friday, in `timezone` |
 | `drafts.windowHours` | `24` | Candidate threads: newest message within this window |
