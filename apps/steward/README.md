@@ -15,8 +15,9 @@ It holds no Google or push credentials. Those live in the gateway (`apps/gateway
 | `GET /healthz` | Liveness |
 | `GET /readyz` | 503 `{ready:false, missing:[names]}` while a credential or the caller token is missing |
 | `GET/POST /api/threads`, `GET /api/threads/:id` | Threads and their messages |
-| `POST /api/threads/:id/messages` | Sends a message. Returns an SSE stream of `text`, `tool` (name and label only), `done` and `error` (`retryable: true`) events |
+| `POST /api/threads/:id/messages` | Sends a message. Returns an SSE stream of the events below |
 | `POST /api/threads/:id/retry` | Re-runs the last user message after a failed turn |
+| `GET /api/home` | `{partOfDay: morning\|afternoon\|evening\|night, firstName, brief: {status, threadId}}` for the intro chat, computed in `timezone` from `owner.name`. No model call |
 | `GET /api/briefs/today` | `{date, status: ready\|failed\|pending, threadId}` |
 | `GET /api/conflicts/today` | Today's overlapping events, read live from the gateway |
 | `GET /api/push/vapid-public-key`, `GET/POST /api/push/devices`, `DELETE /api/push/devices/:id`, `POST /api/push/test` | Pass-through to the gateway's push API |
@@ -28,6 +29,25 @@ It holds no Google or push credentials. Those live in the gateway (`apps/gateway
 | `GET /api/audit/stream` | SSE feed of new and updated audit events (`audit`), plus a `ping` every 20 s |
 | `GET /api/audit/export` | The filtered trail as a JSONL download (same filters as `events`, at most 50,000 lines) |
 | anything else | The PWA (client routes: `/t/:id`, `/brief/today`, `/conflicts`, `/settings`, `/activity`, `/activity/timeline`, `/activity/refusals`, `/activity/session/:id`) |
+
+### Chat stream events
+
+| Event | Data |
+|---|---|
+| `text` | `{delta}` |
+| `tool` | `{id, name, label, icon}`: a tool call started. `icon` is a key (`calendar`, `mail`, `chat`, `tool`), never markup |
+| `tool_result` | `{id, ok}`: the call with that id returned; `ok: false` for an error or a policy denial |
+| `done` | `{message}`: the stored reply, with `tools: [{name, ok}]` in call order when the turn used any |
+| `error` | `{kind, retryable: true, message}` |
+
+Tool events carry the tool's identity and outcome only, never its arguments or results. Labels and icon keys come from `TOOLS` in `packages/shared/src/tools.ts`; a tool missing there gets `Using <name>` and the generic `tool` icon.
+
+## UI
+
+- **Header:** menu button, brand, settings (gear) and new-chat buttons, icons only. The menu button shows a dot while refusals are unseen. The menu is a native modal `<dialog>` drawer with New chat, Today's brief, Conflicts, Activity (with the unseen count), Settings and the recent threads (fetched each time it opens). Escape, a backdrop tap or picking an entry closes it and returns focus to the menu button.
+- **Home (`/`):** an intro chat. A scripted greeting from `/api/home`, suggestion chips (What's next?, Today's brief, Any conflicts today?, Anything urgent in mail or chat?) and a composer. A chip or typed message creates a thread and opens `/t/:id` with the prompt in `history.state.autoSend`; the thread view sends it once and clears it, so a reload does not resend. The brief chip opens today's brief thread, and is disabled until it exists.
+- **Tool steps:** while a reply streams, each tool call shows as an icon, a label and a running, done or failed state. A finished reply keeps a compact row of the tool icons it used, with failures in red.
+- **Styling:** design tokens in `web/src/styles.css` (light and dark), system fonts, inline SVG icons in `web/src/icons.tsx`. Nothing loads from another origin.
 
 There is no login: the app is reachable only over the tailnet (Traefik `tailscale-only`).
 
@@ -112,7 +132,7 @@ Both use `config/steward.dev.yaml`, data in `.dev/`, and the caller token `dev-t
 - **Test mode:** without Google credentials, the gateway starts with no tools. `/readyz` lists the missing secrets, and chat still works end to end, with answers that say the calendar is unavailable.
 - **Google tools locally:** export `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REFRESH_TOKEN` for `dev:gateway` (see `apps/gateway/README.md`, `auth:google`).
 - **Push locally:** also export the `VAPID_*` variables. Browsers allow push on `http://localhost`.
-- **UI work:** run `pnpm --filter @steward/app dev:ui` for Vite with hot reload on :5173. It proxies `/api` to :3000.
+- **UI work:** run `pnpm --filter @steward/app dev:ui` for Vite with hot reload on :5173. It proxies `/api` to :3000, or to `STEWARD_API` when set.
 
 Tests: `pnpm --filter @steward/app test`.
 

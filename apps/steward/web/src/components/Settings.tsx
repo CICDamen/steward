@@ -12,17 +12,77 @@ function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+/** What to tell the user when a settings action fails; the raw error goes to the console. */
+export const FAILURES = {
+  load: "Couldn't load your devices. Check your connection and try again.",
+  enable: "Couldn't turn on notifications. Try again in a moment.",
+  test: "Couldn't send a test notification. Try again in a moment.",
+  disable: "Couldn't turn off notifications on this device. Try again in a moment.",
+  remove: "Couldn't remove that device. Try again in a moment.",
+} as const;
+
+function report(action: keyof typeof FAILURES, e: unknown): string {
+  console.warn(`settings ${action} failed:`, e);
+  return FAILURES[action];
+}
+
+export function DeviceList({
+  devices,
+  thisDevice,
+  loadFailed,
+  onRetry,
+  onRemove,
+}: {
+  devices: Device[];
+  thisDevice: string | null;
+  loadFailed: boolean;
+  onRetry: () => void;
+  onRemove: (id: string) => void;
+}) {
+  if (loadFailed)
+    return (
+      <div className="notice" role="alert">
+        <p>{FAILURES.load}</p>
+        <button type="button" className="secondary" onClick={onRetry}>
+          Try again
+        </button>
+      </div>
+    );
+  if (devices.length === 0) return <p className="muted">No devices receive notifications.</p>;
+  return (
+    <ul className="devices">
+      {devices.map((d) => (
+        <li key={d.id}>
+          {d.service}
+          {d.id === thisDevice && " (this device)"} · since {d.createdAt.slice(0, 10)}{" "}
+          <button type="button" className="link" onClick={() => onRemove(d.id)}>
+            Remove
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function Settings() {
   const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   const [devices, setDevices] = useState<Device[]>([]);
   const [thisDevice, setThisDevice] = useState<string | null>(() => localStorage.getItem(DEVICE_KEY));
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useState<{ text: string; failed?: boolean } | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const fail = (action: keyof typeof FAILURES, e: unknown) => setStatus({ text: report(action, e), failed: true });
 
   const refresh = () =>
     api
       .devices()
-      .then((r) => setDevices(r.devices))
-      .catch((e: Error) => setStatus(e.message));
+      .then((r) => {
+        setDevices(r.devices);
+        setLoadFailed(false);
+      })
+      .catch((e: unknown) => {
+        report("load", e);
+        setLoadFailed(true);
+      });
   useEffect(() => {
     void refresh();
   }, []);
@@ -30,7 +90,8 @@ export function Settings() {
   const enable = async () => {
     setStatus(null);
     try {
-      if ((await Notification.requestPermission()) !== "granted") return setStatus("Notifications are blocked for this app.");
+      if ((await Notification.requestPermission()) !== "granted")
+        return setStatus({ text: "Notifications are blocked for this app. Allow them in your browser or system settings.", failed: true });
       const reg = await navigator.serviceWorker.ready;
       const { publicKey } = await api.vapidKey();
       const sub =
@@ -39,28 +100,48 @@ export function Settings() {
       const { device } = await api.addDevice(sub.toJSON());
       localStorage.setItem(DEVICE_KEY, device.id);
       setThisDevice(device.id);
-      setStatus("Notifications are on for this device.");
+      setStatus({ text: "Notifications are on for this device." });
       await refresh();
     } catch (e) {
-      setStatus(`Could not turn on notifications: ${(e as Error).message}`);
+      fail("enable", e);
+    }
+  };
+
+  const test = async () => {
+    setStatus(null);
+    try {
+      await api.testPush();
+      setStatus({ text: "Test notification sent." });
+    } catch (e) {
+      fail("test", e);
     }
   };
 
   const disable = async () => {
-    const reg = await navigator.serviceWorker.ready;
-    await (await reg.pushManager.getSubscription())?.unsubscribe();
-    if (thisDevice) await api.removeDevice(thisDevice);
-    localStorage.removeItem(DEVICE_KEY);
-    setThisDevice(null);
-    setStatus("Notifications are off for this device.");
+    setStatus(null);
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      await (await reg.pushManager.getSubscription())?.unsubscribe();
+      if (thisDevice) await api.removeDevice(thisDevice);
+      localStorage.removeItem(DEVICE_KEY);
+      setThisDevice(null);
+      setStatus({ text: "Notifications are off for this device." });
+    } catch (e) {
+      fail("disable", e);
+    }
     await refresh();
   };
 
   const remove = async (id: string) => {
-    await api.removeDevice(id);
-    if (id === thisDevice) {
-      localStorage.removeItem(DEVICE_KEY);
-      setThisDevice(null);
+    setStatus(null);
+    try {
+      await api.removeDevice(id);
+      if (id === thisDevice) {
+        localStorage.removeItem(DEVICE_KEY);
+        setThisDevice(null);
+      }
+    } catch (e) {
+      fail("remove", e);
     }
     await refresh();
   };
@@ -74,7 +155,7 @@ export function Settings() {
           <p className="muted">This browser can't receive notifications. On iPhone, add steward to the Home Screen first.</p>
         ) : thisDevice && devices.some((d) => d.id === thisDevice) ? (
           <div className="row">
-            <button type="button" onClick={() => void api.testPush().then(() => setStatus("Test notification sent."))}>
+            <button type="button" onClick={() => void test()}>
               Send test notification
             </button>
             <button type="button" className="secondary" onClick={() => void disable()}>
@@ -86,26 +167,16 @@ export function Settings() {
             Enable notifications
           </button>
         )}
-        {status && <p className="muted">{status}</p>}
+        {status && (
+          <p className={status.failed ? "notice" : "muted"} role={status.failed ? "alert" : "status"}>
+            {status.text}
+          </p>
+        )}
         <p className="muted">Notifications never include event titles, names or message content.</p>
       </section>
       <section>
         <h3>Devices</h3>
-        {devices.length === 0 ? (
-          <p className="muted">No devices receive notifications.</p>
-        ) : (
-          <ul className="devices">
-            {devices.map((d) => (
-              <li key={d.id}>
-                {d.service}
-                {d.id === thisDevice && " (this device)"} · since {d.createdAt.slice(0, 10)}{" "}
-                <button type="button" className="link" onClick={() => void remove(d.id)}>
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <DeviceList devices={devices} thisDevice={thisDevice} loadFailed={loadFailed} onRetry={() => void refresh()} onRemove={(id) => void remove(id)} />
       </section>
     </div>
   );

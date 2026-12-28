@@ -1,5 +1,6 @@
 import type { Brief, Message } from "../types.js";
 import { BriefView } from "./BriefView.js";
+import { ToolRow } from "./ToolSteps.js";
 
 export function MessageView({ m, onRetry }: { m: Message; onRetry?: (() => void) | undefined }) {
   if (m.role === "brief") {
@@ -10,6 +11,14 @@ export function MessageView({ m, onRetry }: { m: Message; onRetry?: (() => void)
       /* shown as an error below */
     }
     return brief ? <BriefView brief={brief} /> : <div className="msg error">This brief could not be displayed.</div>;
+  }
+  if (m.role === "assistant" && m.tools?.length) {
+    return (
+      <div className="reply">
+        <div className="msg assistant">{m.content}</div>
+        <ToolRow tools={m.tools} />
+      </div>
+    );
   }
   return (
     <div className={`msg ${m.role}`}>

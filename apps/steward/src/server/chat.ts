@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
+import { toolMeta } from "@steward/shared";
 import { z } from "zod";
 import { credentialNames } from "./agent/credentials.js";
 import { type AgentRuntime, queryOptions } from "./agent/options.js";
@@ -8,13 +9,7 @@ import { type QueryFn, type TurnEvent, runTurn } from "./agent/runner.js";
 import type { AuditLog, RunTrigger } from "./audit/log.js";
 import { recordRun } from "./audit/record.js";
 import { chatSystemPrompt } from "./prompts.js";
-import type { Store } from "./store.js";
-
-export const TOOL_LABELS: Record<string, string> = {
-  calendar_events: "checking calendar",
-  gmail_recent_important: "checking mail",
-  chat_recent_mentions: "checking chat",
-};
+import type { Store, ToolUse } from "./store.js";
 
 const ERROR_TEXT: Record<string, string> = {
   model_auth: "Steward isn't signed in to the model.",
@@ -81,16 +76,21 @@ export function chatRoutes(deps: ChatDeps): Hono {
           },
           log,
         );
+        // Call outcomes in call order; a call with no result seen is recorded as ok (the audit log is authoritative).
+        const tools = new Map<string, ToolUse>();
         for await (const ev of turn as AsyncGenerator<TurnEvent>) {
           if (ev.type === "text") await sse.writeSSE({ event: "text", data: JSON.stringify({ delta: ev.delta }) });
           else if (ev.type === "tool") {
-            await sse.writeSSE({
-              event: "tool",
-              data: JSON.stringify({ name: ev.name, label: TOOL_LABELS[ev.name] ?? `using ${ev.name}` }),
-            });
+            tools.set(ev.id, { name: ev.name, ok: true });
+            const { label, icon } = toolMeta(ev.name);
+            await sse.writeSSE({ event: "tool", data: JSON.stringify({ id: ev.id, name: ev.name, label, icon }) });
+          } else if (ev.type === "tool_result") {
+            const call = tools.get(ev.id);
+            if (call) call.ok = ev.ok;
+            await sse.writeSSE({ event: "tool_result", data: JSON.stringify({ id: ev.id, ok: ev.ok }) });
           } else if (ev.type === "done") {
             store.setSdkSession(threadId, ev.sessionId);
-            const msg = store.addMessage(threadId, "assistant", ev.text);
+            const msg = store.addMessage(threadId, "assistant", ev.text, [...tools.values()]);
             await sse.writeSSE({ event: "done", data: JSON.stringify({ message: msg }) });
           } else {
             if (ev.sessionId) store.setSdkSession(threadId, ev.sessionId);

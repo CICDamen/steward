@@ -1,5 +1,5 @@
 import type { StewardConfig } from "@steward/config";
-import { findConflicts, localDate } from "@steward/shared";
+import { findConflicts, localDate, zonedParts } from "@steward/shared";
 import { Hono } from "hono";
 import { briefStatus, clearFailedBrief } from "./brief.js";
 import { todaysEvents } from "./conflicts.js";
@@ -15,16 +15,38 @@ export interface RouteDeps {
   now?: () => number;
 }
 
+export type PartOfDay = "morning" | "afternoon" | "evening" | "night";
+
+/** Part of day at instant `ms` in `tz`: morning 05–12, afternoon 12–18, evening 18–23, night otherwise. */
+export function partOfDay(ms: number, tz: string): PartOfDay {
+  const { hour } = zonedParts(ms, tz);
+  if (hour >= 5 && hour < 12) return "morning";
+  if (hour >= 12 && hour < 18) return "afternoon";
+  if (hour >= 18 && hour < 23) return "evening";
+  return "night";
+}
+
 /** Brief, conflict and notification routes for the UI (mounted under /api). */
 export function appRoutes(deps: RouteDeps): Hono {
   const now = deps.now ?? Date.now;
   const tz = deps.config.timezone;
   const app = new Hono();
 
-  app.get("/briefs/today", (c) => {
+  const todaysBrief = () => {
     const date = localDate(now(), tz);
-    const s = briefStatus(deps.db, date);
-    return s ? c.json({ date, ...s }) : c.json({ date, status: "pending", threadId: null });
+    return { date, ...(briefStatus(deps.db, date) ?? { status: "pending" as const, threadId: null }) };
+  };
+
+  app.get("/briefs/today", (c) => c.json(todaysBrief()));
+
+  /** Context for the scripted intro chat: no model call, no workspace reads. */
+  app.get("/home", (c) => {
+    const { date: _date, ...brief } = todaysBrief();
+    return c.json({
+      partOfDay: partOfDay(now(), tz),
+      firstName: deps.config.owner.name?.trim().split(/\s+/)[0] ?? null,
+      brief,
+    });
   });
 
   /** Runs today's brief again after it failed; the client polls /briefs/today for the result. */

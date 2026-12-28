@@ -1,11 +1,14 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import { ConflictList } from "./components/ConflictList.js";
 import { Activity } from "./components/activity/Activity.js";
+import { IntroChat } from "./components/IntroChat.js";
+import { Menu } from "./components/Menu.js";
 import { Settings } from "./components/Settings.js";
 import { ThreadView } from "./components/ThreadView.js";
+import { MenuIcon, PlusIcon, SettingsIcon } from "./icons.js";
 import { link, navigate } from "./links.js";
-import type { ConflictPair, Thread } from "./types.js";
+import type { ConflictPair } from "./types.js";
 
 function usePath(): { path: string; search: string } {
   const [loc, setLoc] = useState({ path: location.pathname, search: location.search });
@@ -38,45 +41,6 @@ function useUnseenRefusals(path: string): number {
     }
   }, [inActivity, path]);
   return n;
-}
-
-function Home() {
-  const [threads, setThreads] = useState<Thread[] | null>(null);
-  const [brief, setBrief] = useState<{ status: string; threadId: string | null } | null>(null);
-  useEffect(() => {
-    void api.threads().then((r) => setThreads(r.threads));
-    void api.briefToday().then(setBrief).catch(() => {});
-  }, []);
-  const start = async () => navigate(`/t/${(await api.newThread()).thread.id}`);
-  return (
-    <div className="page">
-      <button type="button" className="primary wide" onClick={() => void start()}>
-        What's next?
-      </button>
-      {brief?.threadId && (
-        <a className="card" href={`/t/${brief.threadId}`} onClick={link}>
-          {brief.status === "ready" ? "Today's morning brief" : "Morning brief could not be generated"}
-        </a>
-      )}
-      <h3>Recent</h3>
-      {threads === null ? (
-        <p className="muted">Loading…</p>
-      ) : threads.length === 0 ? (
-        <p className="muted">No conversations yet.</p>
-      ) : (
-        <ul className="threads">
-          {threads.map((t) => (
-            <li key={t.id}>
-              <a href={`/t/${t.id}`} onClick={link}>
-                {t.title || (t.kind === "brief" ? "Morning brief" : "New chat")}
-              </a>
-              <span className="muted"> · {new Date(t.updatedAt).toLocaleDateString()}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
 }
 
 /** Opens today's brief, checking again every few seconds while it is being written. */
@@ -121,34 +85,59 @@ function Conflicts() {
   );
 }
 
+/** Top bar: menu button (dotted while refusals are unseen), brand, settings and new chat. */
+export function Header({
+  menuOpen,
+  onMenu,
+  menuButton,
+  unseen = 0,
+}: {
+  menuOpen: boolean;
+  onMenu: () => void;
+  menuButton?: React.Ref<HTMLButtonElement>;
+  unseen?: number;
+}) {
+  return (
+    <header className="topbar">
+      <button
+        ref={menuButton}
+        type="button"
+        className="icon-btn"
+        aria-label={unseen > 0 ? `Menu, ${unseen} new refusal${unseen === 1 ? "" : "s"} in Activity` : "Menu"}
+        aria-haspopup="dialog"
+        aria-expanded={menuOpen}
+        onClick={onMenu}
+      >
+        <MenuIcon />
+        {unseen > 0 && <span className="dot" aria-hidden="true" />}
+      </button>
+      <a href="/" onClick={link} className="brand">
+        steward
+      </a>
+      <div className="topbar-actions">
+        <a href="/settings" onClick={link} className="icon-btn" aria-label="Settings">
+          <SettingsIcon />
+        </a>
+        <button type="button" className="icon-btn" aria-label="New chat" onClick={() => navigate("/")}>
+          <PlusIcon />
+        </button>
+      </div>
+    </header>
+  );
+}
+
 export function App() {
   const { path, search } = usePath();
   const unseen = useUnseenRefusals(path);
   const thread = /^\/t\/([\w-]+)$/.exec(path)?.[1];
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const focusMenuButton = useCallback(() => menuButton.current?.focus(), []);
   return (
     <div className="app">
-      <header>
-        <a href="/" onClick={link} className="brand">
-          steward
-        </a>
-        <nav>
-          <a
-            href="/activity"
-            onClick={link}
-            aria-current={path.startsWith("/activity") ? "page" : undefined}
-            aria-label={unseen > 0 ? `Activity, ${unseen} new refusal${unseen === 1 ? "" : "s"}` : undefined}
-          >
-            Activity
-            {unseen > 0 && <span className="dot" aria-hidden="true" />}
-          </a>
-          <a href="/conflicts" onClick={link}>
-            Conflicts
-          </a>
-          <a href="/settings" onClick={link}>
-            Settings
-          </a>
-        </nav>
-      </header>
+      <Header menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} menuButton={menuButton} unseen={unseen} />
+      <Menu open={menuOpen} path={path} unseen={unseen} onClose={closeMenu} returnFocus={focusMenuButton} />
       <main>
         {thread ? (
           <ThreadView key={thread} id={thread} />
@@ -161,7 +150,7 @@ export function App() {
         ) : path === "/settings" ? (
           <Settings />
         ) : (
-          <Home />
+          <IntroChat />
         )}
       </main>
     </div>

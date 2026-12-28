@@ -27,7 +27,7 @@ describe("recordRun", () => {
       recordRun(audit, runMeta, (onRefusal) => {
         onRefusal("Bash", "not_gateway_tool");
         return events([
-          { type: "tool", name: "calendar_events" },
+          { type: "tool", id: "t1", name: "calendar_events" },
           { type: "text", delta: "hi" },
           { type: "done", text: "hi", sessionId: "s", meta },
         ]);
@@ -59,7 +59,7 @@ describe("recordRun", () => {
 
   it("closes the run as aborted when the consumer stops early", async () => {
     const db = openDb(":memory:");
-    const gen = recordRun(createAuditLog(db), runMeta, () => events([{ type: "tool", name: "x" }, { type: "text", delta: "a" }]));
+    const gen = recordRun(createAuditLog(db), runMeta, () => events([{ type: "tool", id: "t1", name: "x" }, { type: "text", delta: "a" }]));
     await gen.next();
     await gen.return(undefined);
     expect(db.prepare("SELECT outcome FROM agent_runs").get()).toEqual({ outcome: "aborted" });
@@ -73,7 +73,7 @@ describe("recordRun", () => {
     });
     const logs: string[] = [];
     const out = await drain(
-      recordRun(broken, runMeta, () => events([{ type: "tool", name: "x" }, { type: "done", text: "secret reply", sessionId: "s", meta }]), (m) =>
+      recordRun(broken, runMeta, () => events([{ type: "tool", id: "t1", name: "x" }, { type: "done", text: "secret reply", sessionId: "s", meta }]), (m) =>
         logs.push(m),
       ),
     );

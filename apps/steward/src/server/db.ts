@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 
 export type DB = Database.Database;
 
-const MIGRATIONS: readonly string[] = [
+export const MIGRATIONS: readonly string[] = [
   `
   CREATE TABLE threads (
     id              TEXT PRIMARY KEY,
@@ -117,6 +117,10 @@ const MIGRATIONS: readonly string[] = [
       OR NEW.seq IS NOT OLD.seq OR NEW.id IS NOT OLD.id OR NEW.job IS NOT OLD.job
       OR NEW.session_id IS NOT OLD.session_id OR NEW.started_at IS NOT OLD.started_at
     BEGIN SELECT RAISE(ABORT, 'job_runs is append-only'); END;
+  `,
+  `
+  -- Tools used by an assistant turn: JSON [{"name": string, "ok": boolean}], in call order; NULL when none.
+  ALTER TABLE messages ADD COLUMN tools TEXT;
   `,
 ];
 

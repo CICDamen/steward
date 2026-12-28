@@ -1,88 +1,215 @@
+import type { ReactNode } from "react";
+import { CalendarIcon, ChatIcon, MailIcon, SunIcon } from "../icons.js";
 import type { Brief, BriefEvent } from "../types.js";
 
 /** "2026-12-28T09:30:00+01:00" → "09:30" (times are already in steward's zone). */
 export const hhmm = (iso: string) => iso.slice(11, 16);
 
-function eventTime(e: BriefEvent) {
-  return e.allDay ? "all day" : `${hhmm(e.start)}–${hhmm(e.end)}`;
+/** 45 → "45 min", 60 → "1 h", 90 → "1 h 30 min". */
+export function duration(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m} min`;
+  return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
+/** "2026-12-28" → "Monday 28 December". */
+export function longDate(date: string): string {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  return new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(
+    Date.UTC(y, m - 1, d),
+  );
+}
+
+const localDay = (ms: number, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(ms);
+
+const minutesBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 60_000);
+
+type Row =
+  | { kind: "event"; e: BriefEvent; at: number }
+  | { kind: "free"; start: string; end: string; minutes: number; at: number }
+  | { kind: "now"; at: number };
+
+/** Timed events in start order, with the free block and (on the brief's own day) a now marker slotted in. */
+export function agendaRows(brief: Brief, now: number): Row[] {
+  const rows: Row[] = brief.events
+    .filter((e) => !e.allDay)
+    .map((e) => ({ kind: "event" as const, e, at: Date.parse(e.start) }));
+  const f = brief.firstFreeBlock;
+  if (f) rows.push({ kind: "free", ...f, at: Date.parse(f.start) });
+  rows.sort((a, b) => a.at - b.at || (a.kind === "free" ? 1 : -1));
+  const first = rows.find((r) => r.kind === "event");
+  const today = localDay(now, brief.timezone) === brief.date;
+  if (today && first && first.at < now && rows.some((r) => r.at > now)) {
+    rows.splice(
+      rows.findIndex((r) => r.at > now),
+      0,
+      { kind: "now", at: now },
+    );
+  }
+  return rows;
+}
+
+function EventRow({ e, date, past }: { e: BriefEvent; date: string; past: boolean }) {
+  const startsEarlier = e.start.slice(0, 10) < date;
+  const endsLater = e.end.slice(0, 10) > date;
+  const state = e.declined ? "declined" : past ? "past" : e.conflict ? "conflict" : e.free ? "free" : undefined;
+  const meta = [duration(minutesBetween(e.start, e.end)), e.location].filter(Boolean).join(" · ");
+  return (
+    <li className="agenda-item" data-state={state}>
+      <div className="agenda-time">
+        <time className="start" dateTime={e.start}>
+          {startsEarlier ? "earlier" : hhmm(e.start)}
+        </time>
+        <span className="sr-only"> to </span>
+        <time className="end" dateTime={e.end}>
+          {endsLater ? "tomorrow" : hhmm(e.end)}
+        </time>
+      </div>
+      <div className="agenda-body">
+        <span className="agenda-title">{e.title}</span>
+        <span className="agenda-meta">
+          {meta}
+          {e.conflict && <span className="badge">conflict</span>}
+          {e.declined && <span className="badge soft">declined</span>}
+          {e.free && !e.declined && <span className="badge soft">free</span>}
+        </span>
+      </div>
+    </li>
+  );
+}
+
+function Section({ icon, title, count, children }: { icon: ReactNode; title: string; count?: number; children: ReactNode }) {
+  return (
+    <section className="brief-section">
+      <h3>
+        <span className="brief-section-icon">{icon}</span>
+        {title}
+        {count ? <span className="brief-count">{count}</span> : null}
+      </h3>
+      {children}
+    </section>
+  );
 }
 
 const SOURCE_NAMES = { calendar: "Calendar", mail: "Gmail", chat: "Google Chat" } as const;
 
 function Unavailable({ source }: { source: keyof typeof SOURCE_NAMES }) {
-  return <p className="muted">{SOURCE_NAMES[source]} could not be read.</p>;
+  return <p className="brief-empty failed">{SOURCE_NAMES[source]} could not be read.</p>;
 }
 
-export function BriefView({ brief }: { brief: Brief }) {
-  const failed = new Set(brief.sourceErrors);
+const initial = (name: string) => name.trim().charAt(0).toUpperCase() || "?";
+
+function Person({ name, sub, gist }: { name: string; sub?: string; gist: string }) {
   return (
-    <article className="brief" aria-label={`Morning brief for ${brief.date}`}>
-      <h2>Morning brief · {brief.date}</h2>
+    <li>
+      <span className="avatar" aria-hidden="true">
+        {initial(name)}
+      </span>
+      <div>
+        <span className="who">
+          <strong>{name}</strong>
+          {sub && <span className="muted"> in {sub}</span>}
+        </span>
+        <p className="gist">{gist}</p>
+      </div>
+    </li>
+  );
+}
 
-      <section>
-        <h3>Today</h3>
-        {failed.has("calendar") ? (
-          <Unavailable source="calendar" />
-        ) : brief.events.length === 0 ? (
-          <p className="muted">Nothing on the calendar today.</p>
-        ) : (
-          <ul className="events">
-            {brief.events.map((e) => (
-              <li key={e.id} className={[e.conflict && "conflict", (e.declined || e.free) && "dim"].filter(Boolean).join(" ")}>
-                <span className="time">{eventTime(e)}</span> <span className="title">{e.title}</span>
-                {e.conflict && <span className="badge">conflict</span>}
-                {e.declined && <span className="badge quiet">declined</span>}
-              </li>
-            ))}
-          </ul>
-        )}
-        {!failed.has("calendar") && (
-          <p>
-            {brief.firstFreeBlock
-              ? `First free block: ${hhmm(brief.firstFreeBlock.start)}–${hhmm(brief.firstFreeBlock.end)} (${brief.firstFreeBlock.minutes} min)`
-              : "No free block of an hour today."}
-          </p>
-        )}
-      </section>
+export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: number }) {
+  const failed = new Set(brief.sourceErrors);
+  const allDay = brief.events.filter((e) => e.allDay);
+  const rows = agendaRows(brief, now);
+  const today = localDay(now, brief.timezone) === brief.date;
+  return (
+    <article className="brief" aria-label={`Morning brief for ${longDate(brief.date)}`}>
+      <header className="brief-head">
+        <p className="eyebrow">
+          <SunIcon /> Morning brief
+        </p>
+        <h2>{longDate(brief.date)}</h2>
+        <p className="brief-generated">Ready at {hhmm(brief.generatedAt)}</p>
+      </header>
 
-      <section>
-        <h3>Mail</h3>
-        {failed.has("mail") ? (
-          <Unavailable source="mail" />
-        ) : brief.mail.length === 0 ? (
-          <p className="muted">Nothing important.</p>
-        ) : (
-          <ul>
-            {brief.mail.map((m, i) => (
-              <li key={i}>
-                <strong>{m.sender}</strong>: {m.gist}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section>
-        <h3>Chat</h3>
-        {failed.has("chat") ? (
-          <Unavailable source="chat" />
-        ) : brief.chat.length === 0 ? (
-          <p className="muted">Nothing waiting.</p>
-        ) : (
-          <ul>
-            {brief.chat.map((m, i) => (
-              <li key={i}>
-                <strong>{m.sender}</strong> in {m.space}: {m.gist}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section>
+      <section className="brief-callout">
         <h3>Pick up first</h3>
         <p>{brief.suggestion}</p>
       </section>
+
+      <Section icon={<CalendarIcon />} title="Today" count={failed.has("calendar") ? 0 : brief.events.length}>
+        {failed.has("calendar") ? (
+          <Unavailable source="calendar" />
+        ) : brief.events.length === 0 ? (
+          <p className="brief-empty">Nothing on the calendar today.</p>
+        ) : (
+          <>
+            {allDay.length > 0 && (
+              <ul className="all-day" aria-label="All day">
+                {allDay.map((e) => (
+                  <li key={e.id} data-state={e.declined ? "declined" : undefined}>
+                    <span className="muted">All day</span> {e.title}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {rows.length > 0 && (
+              <ol className="agenda">
+                {rows.map((r) =>
+                  r.kind === "event" ? (
+                    <EventRow key={r.e.id} e={r.e} date={brief.date} past={today && Date.parse(r.e.end) <= now} />
+                  ) : r.kind === "free" ? (
+                    <li key="free" className="agenda-item" data-state="open">
+                      <div className="agenda-time">
+                        <time className="start" dateTime={r.start}>
+                          {hhmm(r.start)}
+                        </time>
+                      </div>
+                      <div className="agenda-body">
+                        <span className="agenda-title">Free until {hhmm(r.end)}</span>
+                        <span className="agenda-meta">{duration(r.minutes)} · your first free block</span>
+                      </div>
+                    </li>
+                  ) : (
+                    <li key="now" className="agenda-now">
+                      <span className="sr-only">Now</span>
+                    </li>
+                  ),
+                )}
+              </ol>
+            )}
+          </>
+        )}
+        {!failed.has("calendar") && !brief.firstFreeBlock && <p className="brief-empty">No free block of an hour today.</p>}
+      </Section>
+
+      <Section icon={<MailIcon />} title="Mail" count={failed.has("mail") ? 0 : brief.mail.length}>
+        {failed.has("mail") ? (
+          <Unavailable source="mail" />
+        ) : brief.mail.length === 0 ? (
+          <p className="brief-empty">Nothing important.</p>
+        ) : (
+          <ul className="people">
+            {brief.mail.map((m, i) => (
+              <Person key={i} name={m.sender} gist={m.gist} />
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section icon={<ChatIcon />} title="Chat" count={failed.has("chat") ? 0 : brief.chat.length}>
+        {failed.has("chat") ? (
+          <Unavailable source="chat" />
+        ) : brief.chat.length === 0 ? (
+          <p className="brief-empty">Nothing waiting.</p>
+        ) : (
+          <ul className="people">
+            {brief.chat.map((m, i) => (
+              <Person key={i} name={m.sender} sub={m.space} gist={m.gist} />
+            ))}
+          </ul>
+        )}
+      </Section>
     </article>
   );
 }

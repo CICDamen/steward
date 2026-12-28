@@ -59,7 +59,52 @@ async function newThread(app: Hono): Promise<string> {
 const post = (app: Hono, path: string, body?: unknown) =>
   app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : null });
 
+const toolResult = (id: string, isError = false) =>
+  ({
+    type: "user",
+    message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error: isError, content: "x" }] },
+    parent_tool_use_id: null,
+    session_id: "sess-1",
+    uuid: "u",
+  }) as unknown as SDKMessage;
+const toolUse = (id: string, name: string) =>
+  ev({ type: "content_block_start", index: 0, content_block: { type: "tool_use", id, name: `mcp__steward__${name}`, input: {} } });
+
 describe("chat API", () => {
+  it("streams tool steps with outcomes and stores the tool record on the reply", async () => {
+    const { app, store } = setup([
+      [
+        toolUse("t1", "calendar_events"),
+        toolResult("t1"),
+        toolUse("t2", "gmail_recent_important"),
+        toolResult("t2", true),
+        ev({ type: "content_block_delta", index: 1, delta: { type: "text_delta", text: "Standup at 09:30." } }),
+        result("Standup at 09:30."),
+      ],
+    ]);
+    const id = await newThread(app);
+    const events = await sse(await post(app, `/api/threads/${id}/messages`, { text: "what's next?" }));
+    expect(events.map((e) => e.event)).toEqual(["tool", "tool_result", "tool", "tool_result", "text", "done"]);
+    expect(events[2]!.data).toEqual({ id: "t2", name: "gmail_recent_important", label: "Checking mail", icon: "mail" });
+    expect(events[3]!.data).toEqual({ id: "t2", ok: false });
+    const tools = [
+      { name: "calendar_events", ok: true },
+      { name: "gmail_recent_important", ok: false },
+    ];
+    expect((events[5]!.data.message as { tools: unknown }).tools).toEqual(tools);
+    expect(store.messages(id).at(-1)!.tools).toEqual(tools);
+  });
+
+  it("records a call with no result as ok and omits tools on replies without calls", async () => {
+    const { app, store } = setup([[toolUse("t1", "chat_recent_mentions"), result("Nothing new.")], [result("Hi.")]]);
+    const id = await newThread(app);
+    await sse(await post(app, `/api/threads/${id}/messages`, { text: "chat?" }));
+    await sse(await post(app, `/api/threads/${id}/messages`, { text: "hello" }));
+    const replies = store.messages(id).filter((m) => m.role === "assistant");
+    expect(replies[0]!.tools).toEqual([{ name: "chat_recent_mentions", ok: true }]);
+    expect(replies[1]).not.toHaveProperty("tools");
+  });
+
   it("streams text and tool indicators, then stores the reply and SDK session", async () => {
     const { app, store, queryFn } = setup([
       [
@@ -72,7 +117,7 @@ describe("chat API", () => {
     const id = await newThread(app);
     const events = await sse(await post(app, `/api/threads/${id}/messages`, { text: "what's next?" }));
     expect(events.map((e) => e.event)).toEqual(["tool", "text", "text", "done"]);
-    expect(events[0]!.data).toEqual({ name: "calendar_events", label: "checking calendar" });
+    expect(events[0]!.data).toEqual({ id: "t1", name: "calendar_events", label: "Checking calendar", icon: "calendar" });
     expect(store.messages(id).map((m) => [m.role, m.content])).toEqual([
       ["user", "what's next?"],
       ["assistant", "Standup at 09:30."],

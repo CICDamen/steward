@@ -1,7 +1,7 @@
 /** Client-side navigation: updates the URL and lets the router re-render. */
-export function navigate(path: string, replace = false) {
-  if (replace) history.replaceState(null, "", path);
-  else history.pushState(null, "", path);
+export function navigate(path: string, replace = false, state: unknown = null) {
+  if (replace) history.replaceState(state, "", path);
+  else history.pushState(state, "", path);
   dispatchEvent(new PopStateEvent("popstate"));
 }
 

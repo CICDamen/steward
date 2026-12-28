@@ -12,12 +12,28 @@ export interface Thread {
   updatedAt: number;
 }
 
+export interface ToolUse {
+  name: string;
+  ok: boolean;
+}
+
 export interface Message {
   id: number;
   threadId: string;
   role: Role;
   content: string;
   createdAt: number;
+  tools?: ToolUse[];
+}
+
+function parseTools(raw: string | null): ToolUse[] | undefined {
+  if (!raw) return undefined;
+  try {
+    const v = JSON.parse(raw) as unknown;
+    return Array.isArray(v) && v.length ? (v as ToolUse[]) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 interface ThreadRow {
@@ -59,24 +75,32 @@ export function createStore(db: DB, now: () => number = Date.now) {
     setTitleIfEmpty(threadId: string, title: string): void {
       db.prepare("UPDATE threads SET title = ? WHERE id = ? AND title = ''").run(title.slice(0, 80), threadId);
     },
-    addMessage(threadId: string, role: Role, content: string): Message {
+    addMessage(threadId: string, role: Role, content: string, tools: ToolUse[] = []): Message {
       const t = now();
       const r = db
-        .prepare("INSERT INTO messages (thread_id, role, content, created_at) VALUES (?, ?, ?, ?)")
-        .run(threadId, role, content, t);
+        .prepare("INSERT INTO messages (thread_id, role, content, created_at, tools) VALUES (?, ?, ?, ?, ?)")
+        .run(threadId, role, content, t, tools.length ? JSON.stringify(tools) : null);
       db.prepare("UPDATE threads SET updated_at = ? WHERE id = ?").run(t, threadId);
-      return { id: Number(r.lastInsertRowid), threadId, role, content, createdAt: t };
+      const msg: Message = { id: Number(r.lastInsertRowid), threadId, role, content, createdAt: t };
+      if (tools.length) msg.tools = tools;
+      return msg;
     },
     messages(threadId: string): Message[] {
       return (
-        db.prepare("SELECT id, thread_id, role, content, created_at FROM messages WHERE thread_id = ? ORDER BY id").all(threadId) as {
+        db.prepare("SELECT id, thread_id, role, content, created_at, tools FROM messages WHERE thread_id = ? ORDER BY id").all(threadId) as {
           id: number;
           thread_id: string;
           role: Role;
           content: string;
           created_at: number;
+          tools: string | null;
         }[]
-      ).map((m) => ({ id: m.id, threadId: m.thread_id, role: m.role, content: m.content, createdAt: m.created_at }));
+      ).map((m) => {
+        const msg: Message = { id: m.id, threadId: m.thread_id, role: m.role, content: m.content, createdAt: m.created_at };
+        const tools = parseTools(m.tools);
+        if (tools) msg.tools = tools;
+        return msg;
+      });
     },
   };
 }
