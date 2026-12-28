@@ -13,6 +13,10 @@ The Tasks page SHALL accept pasted, dropped or picked images and pasted or typed
 - **WHEN** I paste a screenshot on the Tasks page
 - **THEN** the capture box opens with the image attached, and I can add text before sending it
 
+#### Scenario: Seeing where to drop
+- **WHEN** I open the New task form or the capture box
+- **THEN** a marked area says I can drag an image there, stands out while I drag one over the dialog, and opens the file picker when I press it
+
 #### Scenario: Drop on a new task
 - **WHEN** I typed a title in the New task form and drop an image file on it
 - **THEN** the capture box opens with the image attached and my title as its text, and nothing is saved yet

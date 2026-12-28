@@ -122,8 +122,8 @@ describe("task form", () => {
 
   it("invites a dropped image on a new task only when it can take one", () => {
     const h = html(<TaskForm task={null} projects={projects} labels={labels} onImages={noop} onSave={later} onDelete={later} onClose={noop} />);
-    expect(text(h)).toContain("Drop a screenshot or photo here");
-    expect(text(form(null))).not.toContain("Drop a screenshot");
+    expect(text(h)).toContain("Drag an image here to create tasks from it");
+    expect(text(form(null))).not.toContain("Drag an image");
   });
 
   it("starts a new task in the project the list is filtered on", () => {

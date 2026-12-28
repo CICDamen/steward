@@ -1,4 +1,4 @@
-import { type DragEvent, type ReactNode, useId, useLayoutEffect, useRef } from "react";
+import { type DragEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { CloseIcon } from "../icons.js";
 
 /**
@@ -26,9 +26,11 @@ export function Modal({
     if (d && !d.open) d.showModal();
     return () => d?.close();
   }, []);
+  const [dragging, setDragging] = useState(false);
   const drag = (e: DragEvent) => {
     if (!e.dataTransfer.types.includes("Files")) return;
     e.preventDefault();
+    setDragging(e.type === "dragover");
     if (e.type === "drop" && e.dataTransfer.files.length > 0) onFiles?.([...e.dataTransfer.files]);
   };
   return (
@@ -38,6 +40,8 @@ export function Modal({
       aria-labelledby={id}
       onDragOver={drag}
       onDrop={drag}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDragging(false)}
+      data-dragging={dragging || undefined}
       onCancel={(e) => {
         // A file picker inside the dialog also fires `cancel`; only the dialog's own means Escape.
         if (e.target !== e.currentTarget) return;

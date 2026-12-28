@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { PRIORITY_LABEL, STATUS_LABEL, choosableProjects, emptyDraft, minutesText, taskErrorText } from "../tasks.js";
 import type { Label, Project, Task, TaskDraft } from "../types.js";
+import { DropZone } from "./DropZone.js";
 import { Modal } from "./Modal.js";
 
 /** Common lengths to tap. Pressing the chosen one again clears it. */
@@ -174,11 +175,12 @@ export function TaskForm({
       setBusy(false);
     });
   };
+  const toCapture = onImages && ((files: File[]) => !busy && onImages(files, [value.title, value.notes].filter((s) => s.trim()).join("\n")));
   return (
     <Modal
       title={task ? "Edit task" : "New task"}
       onClose={onClose}
-      onFiles={onImages && ((files) => !busy && onImages(files, [value.title, value.notes].filter((s) => s.trim()).join("\n")))}
+      onFiles={toCapture}
     >
       <form
         onSubmit={(e) => {
@@ -187,8 +189,8 @@ export function TaskForm({
           run(() => onSave(value));
         }}
       >
+        {toCapture && <DropZone title="Drag an image here to create tasks from it" disabled={busy} onFiles={toCapture} />}
         <TaskFields value={value} onChange={setValue} projects={projects} labels={labels} canBlock={canBlock} />
-        {onImages && <p className="muted small">Drop a screenshot or photo here to make tasks from it.</p>}
         {task && (
           <label className="field" style={{ marginTop: "var(--space-3)" }}>
             Status

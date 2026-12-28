@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { captureTasks } from "../api.js";
 import { CloseIcon } from "../icons.js";
 import { isTypingTarget } from "../shortcuts.js";
-import { CAPTURE, type CaptureImage, IMAGE_TYPES, acceptFiles, base64Of, prepareImage, taskErrorText } from "../tasks.js";
+import { CAPTURE, type CaptureImage, acceptFiles, base64Of, prepareImage, taskErrorText } from "../tasks.js";
 import type { Label, Project, TaskDraft } from "../types.js";
+import { DropZone } from "./DropZone.js";
 import { Modal } from "./Modal.js";
 import { TaskFields } from "./TaskForm.js";
 
@@ -29,7 +30,6 @@ export function CaptureInputView({
   onSubmit: () => void;
   onManual: () => void;
 }) {
-  const picker = useRef<HTMLInputElement>(null);
   return (
     <form
       onSubmit={(e) => {
@@ -53,7 +53,8 @@ export function CaptureInputView({
           ))}
         </ul>
       )}
-      <p className="muted small">Paste, drop or add up to {CAPTURE.images} images. Nothing is kept until you save the tasks.</p>
+      <DropZone title={images.length > 0 ? "Drag more images here" : "Drag images here"} disabled={busy} onFiles={onFiles} />
+      <p className="muted small">Up to {CAPTURE.images} images. You can also paste them. Nothing is kept until you save the tasks.</p>
       {error && (
         <div className="notice" role="alert">
           <p>{error}</p>
@@ -62,21 +63,7 @@ export function CaptureInputView({
           </button>
         </div>
       )}
-      <input
-        ref={picker}
-        type="file"
-        hidden
-        multiple
-        accept={IMAGE_TYPES.join(",")}
-        onChange={(e) => {
-          onFiles([...(e.target.files ?? [])]);
-          e.target.value = "";
-        }}
-      />
       <div className="modal-actions">
-        <button type="button" className="secondary start" disabled={busy} onClick={() => picker.current?.click()}>
-          Add images
-        </button>
         <button type="submit" disabled={busy || (!text.trim() && images.length === 0)}>
           {busy ? "Reading…" : "Make tasks"}
         </button>
