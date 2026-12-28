@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, send } from "../api.js";
 import { ActivityIcon } from "../icons.js";
 import { link, navigate } from "../links.js";
+import { Markdown } from "../markdown.js";
 import type { Message, Thread } from "../types.js";
 import { Composer } from "./Composer.js";
 import { threadTitle } from "./Menu.js";
@@ -114,7 +115,9 @@ export function ThreadView({ id }: { id: string }) {
         {pending && (
           <div className="reply">
             <ToolSteps steps={pending.steps} />
-            {pending.text ? <div className="msg assistant pending">{pending.text}</div> : !pending.steps.length && <div className="typing">thinking…</div>}
+            {pending.text ? <div className="msg assistant pending md">
+                <Markdown text={pending.text} />
+              </div> : !pending.steps.length && <div className="typing">thinking…</div>}
           </div>
         )}
         {problem && <div className="msg error">{problem}</div>}
