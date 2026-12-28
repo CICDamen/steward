@@ -17,6 +17,7 @@ export const api = {
   thread: (id: string) => fetch(`/api/threads/${id}`).then((r) => json<{ thread: Thread; messages: Message[] }>(r)),
   newThread: () => post("/api/threads").then((r) => json<{ thread: Thread }>(r)),
   briefToday: () => fetch("/api/briefs/today").then((r) => json<{ date: string; status: string; threadId: string | null }>(r)),
+  retryBrief: () => post("/api/briefs/today/retry").then((r) => json<{ date: string; status: string; threadId: string | null }>(r)),
   conflictsToday: () => fetch("/api/conflicts/today").then((r) => json<{ date: string; conflicts: import("./types.js").ConflictPair[] }>(r)),
   vapidKey: () => fetch("/api/push/vapid-public-key").then((r) => json<{ publicKey: string }>(r)),
   devices: () => fetch("/api/push/devices").then((r) => json<{ devices: import("./types.js").Device[] }>(r)),
