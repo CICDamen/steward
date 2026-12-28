@@ -1,11 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { acceptFiles, base64Of, dueText, emptyDraft, filterQuery, fitWithin, groupTasks, minutesText, parseFilters, pasteForCapture } from "../tasks.js";
+import { acceptFiles, base64Of, bookingUrl, dueText, emptyDraft, filterQuery, fitWithin, groupByWhen, groupTasks, minutesText, parseFilters, pasteForCapture } from "../tasks.js";
 import type { Label, Project, Task } from "../types.js";
+import { SlotList } from "./BookTime.js";
 import { CaptureDialog, CaptureInputView, CaptureReview } from "./Capture.js";
 import { TaskForm } from "./TaskForm.js";
 import { TaskManage } from "./TaskManage.js";
-import { TaskFilterBar, TaskGroups } from "./Tasks.js";
+import { QuickAdd, TaskFilterBar, TaskGroups } from "./Tasks.js";
 
 const noop = () => {};
 const later = async () => {};
@@ -23,17 +24,37 @@ const labels: Label[] = [
   { id: 2, name: "phone", color: "blue" },
 ];
 const task = (id: string, extra: Partial<Task> = {}): Task => ({ ...emptyDraft(), id, title: `Task ${id}`, status: "todo", createdAt: 0, updatedAt: 0, doneAt: null, ...extra });
-const groups = (tasks: Task[], filtered = false) => html(<TaskGroups tasks={tasks} today={TODAY} projects={projects} labels={labels} filtered={filtered} onToggle={noop} onOpen={noop} />);
+const groups = (tasks: Task[], filtered = false, byProject = false) =>
+  html(<TaskGroups tasks={tasks} today={TODAY} projects={projects} labels={labels} filtered={filtered} byProject={byProject} onToggle={noop} onOpen={noop} onBook={noop} />);
 
 describe("task list", () => {
   it("groups by project with No project last, and keeps the server's order inside a group", () => {
     const tasks = [task("a", { projectId: 2 }), task("b"), task("c", { projectId: 1 }), task("d", { projectId: 2 })];
-    expect(groupTasks(tasks, projects).map((g) => [g.project?.name ?? null, g.tasks.map((t) => t.id)])).toEqual([
+    expect(groupTasks(tasks, projects).map((g) => [g.name, g.tasks.map((t) => t.id)])).toEqual([
       ["Garden", ["c"]],
       ["House", ["a", "d"]],
-      [null, ["b"]],
+      ["No project", ["b"]],
     ]);
-    expect(text(groups(tasks))).toMatch(/Garden 1 Task c House 2 Task a Task d No project 1 Task b/);
+    expect(text(groups(tasks, false, true))).toMatch(/Garden 1 Task c House 2 Task a Task d No project 1 Task b/);
+  });
+
+  it("groups by when tasks are due by default, naming the project on the row", () => {
+    const due = (id: string, dueDate: string | null, extra: Partial<Task> = {}) => task(id, { dueDate, ...extra });
+    const tasks = [due("a", "2027-01-03"), due("b", TODAY, { projectId: 1 }), due("c", "2027-01-11"), due("d", "2027-01-12"), due("e", null)];
+    expect(groupByWhen(tasks, TODAY).map((g) => [g.name, g.tasks.map((t) => t.id)])).toEqual([
+      ["Overdue", ["a"]],
+      ["Today", ["b"]],
+      ["Next 7 days", ["c"]],
+      ["Later", ["d"]],
+      ["No date", ["e"]],
+    ]);
+    expect(groupByWhen([due("a", "2027-01-03", { status: "done" })], TODAY).map((g) => g.name)).toEqual(["Done"]);
+    expect(text(groups(tasks))).toContain("Today 1 Task b Garden Today");
+  });
+
+  it("offers to book time for open tasks only", () => {
+    expect(groups([task("a")])).toContain('aria-label="Book time for Task a"');
+    expect(groups([task("a", { status: "done" })])).not.toContain("Book time");
   });
 
   it("says overdue in words as well as colour, counting from the server's today", () => {
@@ -63,11 +84,11 @@ describe("task list", () => {
 
 describe("task filters", () => {
   it("survive a reload through the address, and drop values that make no sense", () => {
-    const f = { project: "2", label: "1", status: "done" };
-    expect(filterQuery(f)).toBe("?project=2&label=1&status=done");
+    const f = { project: "2", label: "1", status: "done", group: "project" };
+    expect(filterQuery(f)).toBe("?project=2&label=1&status=done&group=project");
     expect(parseFilters(filterQuery(f))).toEqual(f);
-    expect(parseFilters("?project=none")).toEqual({ project: "none", label: "", status: "" });
-    expect(parseFilters("?project=x&label=-1&status=later")).toEqual({ project: "", label: "", status: "" });
+    expect(parseFilters("?project=none")).toEqual({ project: "none", label: "", status: "", group: "" });
+    expect(parseFilters("?project=x&label=-1&status=later&group=x")).toEqual({ project: "", label: "", status: "", group: "" });
     expect(filterQuery(parseFilters(""))).toBe("");
   });
 
@@ -190,5 +211,36 @@ describe("capture", () => {
     expect(review(3)).toContain('aria-label="Remove Draft 2"');
     expect(text(review(1))).toContain("Save task");
     expect(text(review(0))).toBe("No tasks were found. Back");
+  });
+});
+
+describe("booking time", () => {
+  const slots = [
+    { start: "2027-01-04T14:00:00+01:00", end: "2027-01-04T15:00:00+01:00" },
+    { start: "2027-01-05T09:00:00+01:00", end: "2027-01-05T10:00:00+01:00" },
+  ];
+  const list = (extra: object = {}) => html(<SlotList title="Paint & sand" slots={slots} failed={false} today={TODAY} dueDate={null} {...extra} />);
+
+  it("opens Google Calendar with the title and time, and nothing else from the task", () => {
+    const u = new URL(bookingUrl("Paint & sand", slots[0]));
+    expect(u.origin + u.pathname).toBe("https://calendar.google.com/calendar/render");
+    expect(Object.fromEntries(u.searchParams)).toEqual({ action: "TEMPLATE", text: "Paint & sand", dates: "20270104T130000Z/20270104T140000Z" });
+    expect(new URL(bookingUrl("x")).searchParams.has("dates")).toBe(false);
+  });
+
+  it("lists the free times and says which are after the due date", () => {
+    expect(text(list())).toBe("Today 14:00–15:00 Tomorrow 09:00–10:00");
+    expect(text(list({ dueDate: TODAY }))).toBe("Today 14:00–15:00 Tomorrow 09:00–10:00 after the due date");
+    expect(text(list({ dueDate: "2027-01-03" }))).not.toContain("after the due date");
+  });
+
+  it("still lets me book when there is no free time or no calendar", () => {
+    expect(text(list({ slots: [] }))).toContain("No free time of this length");
+    expect(text(list({ slots: null, failed: true }))).toBe("Your calendar could not be read. Pick a time in Google Calendar");
+    expect(text(list({ slots: null }))).toBe("Looking for free time…");
+  });
+
+  it("adds a task from its title", () => {
+    expect(html(<QuickAdd onAdd={later} />)).toContain('aria-label="Add a task"');
   });
 });

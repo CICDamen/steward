@@ -1,15 +1,17 @@
 import type { StewardConfig } from "@steward/config";
-import { localDate } from "@steward/shared";
+import { type CalendarEvent, addDays, formatInZone, freeSlots, localDate } from "@steward/shared";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { CAPTURE_LIMITS, type CaptureInput, type CaptureResult, isRealDate, sniffImage } from "./capture.js";
+import type { GatewayClient } from "./gateway.js";
 import { turnErrorText } from "./chat.js";
 import { ESTIMATE_MAX, LABEL_COLORS, NAME_MAX, NOTES_MAX, PRIORITIES, STATUSES, TITLE_MAX, TaskError, type TaskInput, type TaskStore } from "./tasks.js";
 
 export interface TaskRouteDeps {
   config: StewardConfig;
   tasks: TaskStore;
+  gateway: GatewayClient;
   capture: (input: CaptureInput, abort: AbortController) => Promise<CaptureResult>;
   now?: () => number;
 }
@@ -37,6 +39,9 @@ const Filter = z.object({
   label: rowId.optional(),
   status: z.enum(["open", ...STATUSES]).optional(),
 });
+const SlotQuery = z.object({ minutes: z.coerce.number().int().min(5).max(480) });
+const SLOTS_OFFERED = 4;
+
 const CaptureBody = z.strictObject({ text: z.string().default(""), images: z.array(z.string()).default([]) });
 
 /** Base64 images plus JSON around them. */
@@ -108,6 +113,28 @@ export function taskRoutes(deps: TaskRouteDeps): Hono {
     if (r.ok) return c.json({ drafts: r.drafts });
     const message = r.kind === "failed" ? "Steward could not turn this into tasks." : turnErrorText(r.kind, deps.config.model.auth);
     return c.json({ error: r.kind, message }, 502);
+  });
+  /** Free times in my working hours, for booking a task. Computed here; the model is never involved. */
+  app.get("/tasks/slots", async (c) => {
+    const q = SlotQuery.safeParse(c.req.query());
+    if (!q.success) return c.json({ error: "invalid" }, 400);
+    const { timezone, brief, google } = deps.config;
+    // One day inside the gateway's window limit, which counts hours and so notices a clock change.
+    const days = Math.max(1, Math.min(14, google.calendarMaxWindowDays - 1));
+    const start = localDate(now(), timezone);
+    const r = await deps.gateway.callTool("ui:tasks", "calendar_events", { start, end: addDays(start, days) });
+    const events = r.ok ? (r.data as { events?: CalendarEvent[] } | null)?.events : undefined;
+    if (!Array.isArray(events)) return c.json({ error: "calendar_unavailable" }, 502);
+    const slots = freeSlots(events, {
+      now: now(),
+      timezone,
+      workdayStart: brief.workdayStart,
+      workdayEnd: brief.workdayEnd,
+      days,
+      minutes: q.data.minutes,
+      max: SLOTS_OFFERED,
+    });
+    return c.json({ slots: slots.map((s) => ({ start: formatInZone(s.start, timezone), end: formatInZone(s.end, timezone) })) });
   });
   app.patch("/tasks/:id", (c) => withBody(c, TaskPatch, 200, (b) => tasks.update(c.req.param("id"), b as Partial<TaskInput>)));
   app.delete("/tasks/:id", (c) => (tasks.remove(c.req.param("id")) ? c.body(null, 204) : c.json({ error: "not_found" }, 404)));

@@ -1,7 +1,20 @@
 import { useState } from "react";
-import { PRIORITY_LABEL, STATUS_LABEL, choosableProjects, emptyDraft, taskErrorText } from "../tasks.js";
+import { PRIORITY_LABEL, STATUS_LABEL, choosableProjects, emptyDraft, minutesText, taskErrorText } from "../tasks.js";
 import type { Label, Project, Task, TaskDraft } from "../types.js";
 import { Modal } from "./Modal.js";
+
+/** Common lengths to tap. Pressing the chosen one again clears it. */
+export function EstimateChips({ value, onChange }: { value: number | null; onChange: (minutes: number | null) => void }) {
+  return (
+    <div className="chips" role="group" aria-label="Length">
+      {[15, 30, 60, 120].map((m) => (
+        <button key={m} type="button" className="chip-btn" aria-pressed={value === m} onClick={() => onChange(value === m ? null : m)}>
+          {minutesText(m)}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** Every editable field of a task except its status; shared by the task form and the capture review. */
 export function TaskFields<T extends TaskDraft>({
@@ -56,6 +69,8 @@ export function TaskFields<T extends TaskDraft>({
             ))}
           </select>
         </label>
+      </div>
+      <div className="estimate">
         <label className="field">
           {suggested && value.estimateMinutes !== null ? "Minutes (suggested)" : "Minutes needed"}
           <input
@@ -68,6 +83,7 @@ export function TaskFields<T extends TaskDraft>({
             onChange={(e) => set({ estimateMinutes: e.target.value ? Number(e.target.value) : null })}
           />
         </label>
+        <EstimateChips value={value.estimateMinutes} onChange={(estimateMinutes) => set({ estimateMinutes })} />
       </div>
       {labels.length > 0 && (
         <fieldset className="label-picker">

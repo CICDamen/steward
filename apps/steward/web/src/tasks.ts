@@ -1,4 +1,4 @@
-import type { Label, Project, Task, TaskDraft } from "./types.js";
+import type { Label, Project, Slot, Task, TaskDraft } from "./types.js";
 import { isTypingTarget } from "./shortcuts.js";
 
 /** The list's filters, kept in the page's address. */
@@ -6,6 +6,8 @@ export interface TaskFilters {
   project: string;
   label: string;
   status: string;
+  /** "" groups by when tasks are due, "project" by project. */
+  group: string;
 }
 
 export const STATUS_LABEL = { todo: "To do", in_progress: "In progress", done: "Done" } as const;
@@ -21,6 +23,7 @@ export function parseFilters(search: string): TaskFilters {
     project: project === "none" ? "none" : id(project),
     label: id(q.get("label")),
     status: status && status in STATUS_LABEL ? status : "",
+    group: q.get("group") === "project" ? "project" : "",
   };
 }
 
@@ -31,15 +34,32 @@ export function filterQuery(f: TaskFilters): string {
 }
 
 export interface TaskGroup {
-  /** null: tasks without a project. */
-  project: Project | null;
+  key: string;
+  name: string;
   tasks: Task[];
 }
 
 /** Groups tasks by project in name order, with "No project" last. The order inside a group is the server's. */
 export function groupTasks(tasks: readonly Task[], projects: readonly Project[]): TaskGroup[] {
-  const groups: TaskGroup[] = [...projects, null].map((project) => ({ project, tasks: tasks.filter((t) => t.projectId === (project?.id ?? null)) }));
+  const groups: TaskGroup[] = [...projects, null].map((p) => ({
+    key: String(p?.id ?? "none"),
+    name: p?.name ?? "No project",
+    tasks: tasks.filter((t) => t.projectId === (p?.id ?? null)),
+  }));
   return groups.filter((g) => g.tasks.length > 0);
+}
+
+const WHEN = ["Overdue", "Today", "Next 7 days", "Later", "No date"] as const;
+
+/** Groups open tasks by when they are due; done tasks form one group. The order inside a group is the server's. */
+export function groupByWhen(tasks: readonly Task[], today: string): TaskGroup[] {
+  const when = (t: Task): string => {
+    if (t.status === "done") return "Done";
+    if (!t.dueDate) return "No date";
+    const days = Math.round((utc(t.dueDate) - utc(today)) / DAY);
+    return days < 0 ? "Overdue" : days === 0 ? "Today" : days <= 7 ? "Next 7 days" : "Later";
+  };
+  return [...WHEN, "Done"].map((name) => ({ key: name, name, tasks: tasks.filter((t) => when(t) === name) })).filter((g) => g.tasks.length > 0);
 }
 
 const DAY = 86_400_000;
@@ -59,6 +79,19 @@ export function minutesText(min: number): string {
   const h = Math.floor(min / 60);
   const m = min % 60;
   return [h > 0 ? `${h} h` : "", m > 0 ? `${m} min` : ""].filter(Boolean).join(" ");
+}
+
+/** Google Calendar's new-event page with the title filled in, and the time when a slot is given. Notes stay out of it. */
+export function bookingUrl(title: string, slot?: Slot): string {
+  const stamp = (iso: string) => new Date(iso).toISOString().replace(/[-:]|\.\d{3}/g, "");
+  const q = new URLSearchParams({ action: "TEMPLATE", text: title, ...(slot ? { dates: `${stamp(slot.start)}/${stamp(slot.end)}` } : {}) });
+  return `https://calendar.google.com/calendar/render?${q.toString()}`;
+}
+
+/** A slot in words. The times are already in steward's zone. */
+export function slotText(slot: Slot, today: string): { date: string; day: string; time: string } {
+  const date = slot.start.slice(0, 10);
+  return { date, day: dueText(date, today).text, time: `${slot.start.slice(11, 16)}–${slot.end.slice(11, 16)}` };
 }
 
 export const emptyDraft = (): TaskDraft => ({ title: "", notes: "", projectId: null, labelIds: [], dueDate: null, priority: null, estimateMinutes: null });
