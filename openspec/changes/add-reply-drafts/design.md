@@ -75,7 +75,7 @@ Anything under `/upload/`, every `send` path, `batchModify`, `import`, `insert`,
 
 All Gmail calls, reads included, go through a single guarded fetch:
 - it calls `gateGmailRequest` with the final method and URL
-- on `deny` it throws before any network I/O, and the tool layer audits that throw as `mail_guard_denied`
+- on `deny`, or when the request carries a method-override header (`X-HTTP-Method-Override`, `X-HTTP-Method`, `X-Method-Override`), it throws before any network I/O. The gate sees only the method and URL, so a header that changes how Google interprets the method must never be sent, and the tool layer audits that throw as `mail_guard_denied`
 - on `allow` it delegates to the real fetch
 
 The Gmail client is constructed in exactly one place with this transport. The OAuth token refresh to `oauth2.googleapis.com` goes through the auth client's own transport and isn't Gmail traffic, so it isn't gated.
