@@ -1,3 +1,5 @@
+import { addDays, localDate, parseDate, zonedTimeToUtc } from "./time.js";
+
 /** Event shape returned by the gateway's `calendar_events` tool. */
 export interface CalendarEvent {
   id: string;
@@ -85,4 +87,59 @@ export function firstFreeBlock(
     cursor = Math.max(cursor, e);
   }
   return to - cursor >= need ? { start: cursor, end: to, minutes: Math.floor((to - cursor) / 60_000) } : null;
+}
+
+export interface SlotSearch {
+  /** Epoch ms of the search. Slots start at least 15 minutes later. */
+  now: number;
+  timezone: string;
+  /** Working hours as HH:MM. Weekends are skipped. */
+  workdayStart: string;
+  workdayEnd: string;
+  /** Local dates to search, today included. */
+  days: number;
+  minutes: number;
+  max: number;
+}
+
+const QUARTER = 15 * 60_000;
+
+/**
+ * Free slots of `minutes` in my working hours, earliest first and one per gap, so the choices
+ * differ. Slots start on a quarter hour. An all-day event that isn't free or declined takes the day.
+ */
+export function freeSlots(events: readonly CalendarEvent[], q: SlotSearch): { start: number; end: number }[] {
+  const need = q.minutes * 60_000;
+  const busy = events
+    .filter(blocksTime)
+    .map(span)
+    .filter(([s, e]) => e > s)
+    .sort((x, y) => x[0] - y[0]);
+  const daysOff = events.filter((e) => e.allDay && !e.declined && !e.free);
+  const at = (date: string, hhmm: string) => {
+    const { year, month, day } = parseDate(date);
+    const [h, m] = hhmm.split(":").map(Number) as [number, number];
+    return zonedTimeToUtc(year, month, day, h, m, q.timezone);
+  };
+  const out: { start: number; end: number }[] = [];
+  const today = localDate(q.now, q.timezone);
+  for (let i = 0; i < q.days; i++) {
+    const date = addDays(today, i);
+    const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+    if (weekday === 0 || weekday === 6 || daysOff.some((e) => e.start <= date && date < e.end)) continue;
+    const dayEnd = at(date, q.workdayEnd);
+    let cursor = Math.max(at(date, q.workdayStart), q.now + QUARTER);
+    const offer = (gapEnd: number) => {
+      const start = Math.ceil(cursor / QUARTER) * QUARTER;
+      if (start + need <= gapEnd) out.push({ start, end: start + need });
+      return out.length >= q.max;
+    };
+    for (const [s, e] of busy) {
+      if (e <= cursor || s >= dayEnd) continue;
+      if (offer(s)) return out;
+      cursor = Math.max(cursor, e);
+    }
+    if (offer(dayEnd)) return out;
+  }
+  return out;
 }

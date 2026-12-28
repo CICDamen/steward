@@ -156,6 +156,12 @@ export interface TaskDraft {
   estimateMinutes: number | null;
 }
 
+/** A free time, ISO 8601 in the configured zone. */
+export interface Slot {
+  start: string;
+  end: string;
+}
+
 export interface Task extends TaskDraft {
   id: string;
   status: "todo" | "in_progress" | "done";

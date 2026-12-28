@@ -434,6 +434,14 @@ dialog.shortcut-help::backdrop { background: var(--backdrop); }
 [data-color="pink"] { --label: #e56a9f; }
 [data-color="navy"] { --label: #41609a; }
 [data-color="magenta"] { --label: #c43bb0; }
+.task-book { flex: none; color: var(--text-muted); }
+.quick-add { margin-bottom: var(--space-4); }
+.estimate { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); }
+.estimate .field { flex: 0 1 150px; }
+.estimate .chips { padding-bottom: 6px; }
+.slot-list { list-style: none; display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-3) 0; padding: 0; }
+.slot-list .button { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.slot-list .overdue { margin-left: auto; color: var(--danger); font-size: var(--text-s); }
 .undo-bar { position: sticky; bottom: calc(var(--space-3) + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
   margin-top: var(--space-4); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4); border-radius: var(--radius-m); background: var(--surface-1); box-shadow: var(--shadow-2); }
 .undo-bar > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

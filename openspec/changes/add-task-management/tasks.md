@@ -12,6 +12,8 @@
 - [x] 2.1 Add the `/tasks` route, a Tasks entry with its own icon in `MenuPanel`, `g` then `t` in `SHORTCUTS`, and "Tasks" in `sectionLabel` (design D10). Verify with tests for the entry in the drawer and the sidebar, the shortcut, the title, and a deep link to `/tasks` returning the app shell.
 - [x] 2.2 Build the grouped list with ordering, the overdue mark, finish with Undo, and filters kept in the address. Verify with component tests for grouping, ordering, overdue in the configured time zone, and filters after a reload.
 - [ ] 2.3 Build the task form (all fields, project and label pickers, delete with confirmation) and project and label management. Verify with component tests, and by hand at 360, 900 and 1280 px in light and dark mode, and in the installed Mac app.
+- [x] 2.4 Group the list by when tasks are due, with a switch to projects, and add a task from its title alone. Verify with tests for the group edges, the row's project and the address.
+- [x] 2.5 Suggest free times for a task and open Google Calendar with the event filled in. Verify with tests for gaps, weekends, days off, a clock change, the due date and an unreadable calendar.
 
 ## 3. Capture
 

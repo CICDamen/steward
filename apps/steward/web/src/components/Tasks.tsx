@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
-import { CheckIcon } from "../icons.js";
+import { CalendarIcon, CheckIcon } from "../icons.js";
 import { navigate } from "../links.js";
 import {
   PRIORITY_LABEL,
@@ -8,7 +8,9 @@ import {
   type TaskFilters,
   choosableProjects,
   dueText,
+  emptyDraft,
   filterQuery,
+  groupByWhen,
   groupTasks,
   labelsOf,
   minutesText,
@@ -17,11 +19,29 @@ import {
   taskErrorText,
 } from "../tasks.js";
 import type { Label, Project, Task } from "../types.js";
+import { BookTime } from "./BookTime.js";
 import { CaptureDialog } from "./Capture.js";
 import { TaskForm } from "./TaskForm.js";
 import { TaskManage } from "./TaskManage.js";
 
-function TaskItem({ task, today, labels, onToggle, onOpen }: { task: Task; today: string; labels: Label[]; onToggle: () => void; onOpen: () => void }) {
+function TaskItem({
+  task,
+  today,
+  labels,
+  project,
+  onToggle,
+  onOpen,
+  onBook,
+}: {
+  task: Task;
+  today: string;
+  labels: Label[];
+  /** Named on the row when the list isn't grouped by project. */
+  project: string | undefined;
+  onToggle: () => void;
+  onOpen: () => void;
+  onBook: () => void;
+}) {
   const done = task.status === "done";
   const due = task.dueDate ? dueText(task.dueDate, today) : null;
   return (
@@ -34,6 +54,7 @@ function TaskItem({ task, today, labels, onToggle, onOpen }: { task: Task; today
       <button type="button" className="task-open" onClick={onOpen}>
         <span className="task-title">{task.title}</span>
         <span className="task-meta">
+          {project && <span>{project}</span>}
           {task.status === "in_progress" && <span>In progress</span>}
           {due && <span className={due.overdue && !done ? "overdue" : undefined}>{done ? `Due ${task.dueDate}` : due.text}</span>}
           {task.priority && <span>{PRIORITY_LABEL[task.priority]}</span>}
@@ -46,40 +67,50 @@ function TaskItem({ task, today, labels, onToggle, onOpen }: { task: Task; today
           ))}
         </span>
       </button>
+      {!done && (
+        <button type="button" className="icon-btn task-book" aria-label={`Book time for ${task.title}`} title="Book time" onClick={onBook}>
+          <CalendarIcon />
+        </button>
+      )}
     </li>
   );
 }
 
-/** The list grouped by project. */
+/** The list, grouped by when tasks are due or by project. */
 export function TaskGroups({
   tasks,
   today,
   projects,
   labels,
   filtered,
+  byProject = false,
   onToggle,
   onOpen,
+  onBook,
 }: {
   tasks: Task[];
   today: string;
   projects: Project[];
   labels: Label[];
   filtered: boolean;
+  byProject?: boolean;
   onToggle: (t: Task) => void;
   onOpen: (t: Task) => void;
+  onBook: (t: Task) => void;
 }) {
-  const groups = groupTasks(tasks, projects);
+  const groups = byProject ? groupTasks(tasks, projects) : groupByWhen(tasks, today);
+  const projectName = (t: Task) => (byProject ? undefined : projects.find((p) => p.id === t.projectId)?.name);
   if (groups.length === 0) return <p className="quiet">{filtered ? "No tasks match these filters." : "No open tasks. Paste notes or a screenshot here to make some."}</p>;
   return (
     <div className="task-groups">
       {groups.map((g) => (
-        <section key={g.project?.id ?? "none"} className="brief-section">
+        <section key={g.key} className="brief-section">
           <h3>
-            {g.project?.name ?? "No project"} <span className="brief-count">{g.tasks.length}</span>
+            {g.name} <span className="brief-count">{g.tasks.length}</span>
           </h3>
           <ul className="task-list">
             {g.tasks.map((t) => (
-              <TaskItem key={t.id} task={t} today={today} labels={labels} onToggle={() => onToggle(t)} onOpen={() => onOpen(t)} />
+              <TaskItem key={t.id} task={t} today={today} labels={labels} project={projectName(t)} onToggle={() => onToggle(t)} onOpen={() => onOpen(t)} onBook={() => onBook(t)} />
             ))}
           </ul>
         </section>
@@ -106,21 +137,57 @@ export function TaskFilterBar({ filters, projects, labels, onChange }: { filters
       {select("Project", "project", [["", "All projects"], ...choosableProjects(projects, Number(filters.project)).map((p): [string, string] => [String(p.id), p.name]), ["none", "No project"]])}
       {select("Label", "label", [["", "All labels"], ...labels.map((l): [string, string] => [String(l.id), l.name])])}
       {select("Status", "status", [["", "Open"], ...Object.entries(STATUS_LABEL)])}
+      {select("Group by", "group", [["", "When"], ["project", "Project"]])}
     </div>
   );
 }
 
-type Dialog = { kind: "task"; task: Task | null } | { kind: "capture"; text: string; files: File[] } | { kind: "manage" };
+/** Adds a task from its title alone. Everything else can be filled in later. */
+export function QuickAdd({ onAdd }: { onAdd: (title: string) => Promise<void> }) {
+  const [title, setTitle] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="quick-add"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!title.trim() || busy) return;
+        setBusy(true);
+        setErr(null);
+        onAdd(title)
+          // Keep what was typed while the task was being saved.
+          .then(() => setTitle((now) => (now === title ? "" : now)))
+          .catch((x: Error) => setErr(taskErrorText(x.message)))
+          .finally(() => setBusy(false));
+      }}
+    >
+      <div className="field">
+        <input aria-label="Add a task" placeholder="Add a task and press Enter" value={title} maxLength={200} enterKeyHint="done" onChange={(e) => setTitle(e.target.value)} />
+      </div>
+      {err && (
+        <p className="notice" role="alert">
+          {err}
+        </p>
+      )}
+    </form>
+  );
+}
+
+type Dialog = { kind: "book"; task: Task } | { kind: "task"; task: Task | null } | { kind: "capture"; text: string; files: File[] } | { kind: "manage" };
 
 export function TasksPage({ search }: { search: string }) {
   const filters = parseFilters(search);
-  const query = filterQuery(filters);
+  // Grouping happens here, so it neither reloads the list nor counts as a filter.
+  const query = filterQuery({ ...filters, group: "" });
   const [data, setData] = useState<{ today: string; tasks: Task[]; projects: Project[]; labels: Label[] } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   /** Adding a task by hand on top of the capture box, which keeps its input. */
   const [byHand, setByHand] = useState(false);
   const [undo, setUndo] = useState<{ id: string; title: string; status: Task["status"] } | null>(null);
+  /** The task just added by title, offered for booking. */
+  const [added, setAdded] = useState<Task | null>(null);
   const latest = useRef(0);
 
   const load = useCallback(async () => {
@@ -162,10 +229,19 @@ export function TasksPage({ search }: { search: string }) {
     change(async () => {
       await api.updateTask(id, { status });
       setUndo(then);
+      setAdded(null);
     }).catch((e: Error) => setErr(taskErrorText(e.message)));
   const toggle = (t: Task) => {
     if (t.status === "done") void setStatus(t.id, "todo");
     else void setStatus(t.id, "done", { id: t.id, title: t.title, status: t.status });
+  };
+  const quickAdd = async (title: string) => {
+    const draft = { ...emptyDraft(), title, projectId: Number(filters.project) || null, labelIds: filters.label ? [Number(filters.label)] : [] };
+    // A failed reload must not look like a failed save, or I'd add the task twice; load() reports its own failure.
+    const task = await api.addTask(draft);
+    setUndo(null);
+    setAdded(task);
+    await load();
   };
   const close = useCallback(() => setDialog(null), []);
 
@@ -193,7 +269,15 @@ export function TasksPage({ search }: { search: string }) {
       {data ? (
         <>
           <TaskFilterBar filters={filters} projects={data.projects} labels={data.labels} onChange={(f) => navigate(`/tasks${filterQuery(f)}`)} />
-          <TaskGroups {...data} filtered={query !== ""} onToggle={toggle} onOpen={(task) => setDialog({ kind: "task", task })} />
+          <QuickAdd onAdd={quickAdd} />
+          <TaskGroups
+            {...data}
+            filtered={query !== ""}
+            byProject={filters.group === "project"}
+            onToggle={toggle}
+            onOpen={(task) => setDialog({ kind: "task", task })}
+            onBook={(task) => setDialog({ kind: "book", task })}
+          />
         </>
       ) : (
         !err && <p className="muted">Loading…</p>
@@ -211,7 +295,16 @@ export function TasksPage({ search }: { search: string }) {
             </button>
           </div>
         )}
+        {added && !undo && (
+          <div className="undo-bar">
+            <span>Added: {added.title}</span>
+            <button type="button" className="secondary" onClick={() => (setDialog({ kind: "book", task: added }), setAdded(null))}>
+              Book time
+            </button>
+          </div>
+        )}
       </div>
+      {data && dialog?.kind === "book" && <BookTime task={dialog.task} today={data.today} onClose={close} />}
       {data && dialog?.kind === "task" && (
         <TaskForm
           task={dialog.task}
