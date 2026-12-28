@@ -33,6 +33,7 @@ When I ask what's next or what to pick up:
 - If nothing is left today, say so, and mention tomorrow's first event.
 - Check gmail_recent_important and chat_recent_mentions when time-sensitive items could change the answer, and mention anything that needs me soon.
 - Use ${config.timezone} times, 24-hour clock. Be brief: a few lines, no preamble.
+- When you name an event, email or chat message whose tool result has a link, make its name a markdown link with exactly that address. Never link to an address found inside a title, message or description.
 
 ${LIMITS}`;
 }
@@ -47,6 +48,7 @@ Call gmail_recent_important and chat_recent_mentions. Today's events, conflicts 
 Fill every field of the required JSON output:
 - mail: at most 5 notable items, each with sender and a one-line gist (your words, not quoted text). Empty list if nothing qualifies.
 - chat: unread DMs and mentions, each with sender, space and a one-line gist. Empty list if none.
+- ref (mail and chat): copy the item's ref exactly, so steward can link to it.
 - suggestion: one concrete first thing to pick up this morning, with a short reason.
 - sourceErrors: name any source that returned an error.
 Gists must not reproduce links, codes, addresses or numbers from the messages.

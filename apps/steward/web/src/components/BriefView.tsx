@@ -29,15 +29,21 @@ const minutesBetween = (a: string, b: string) => Math.round((Date.parse(b) - Dat
 /** The day view in Google Calendar for "2026-12-28". */
 export const calendarDayUrl = (date: string) => `https://calendar.google.com/calendar/r/day/${date.replaceAll("-", "/")}`;
 
-/** An event's title, opening the event in Google Calendar when it has a link. */
-export function EventTitle({ e }: { e: { title: string; link?: string | null } }) {
-  if (!e.link) return <>{e.title}</>;
+/** Text that opens something in Gmail, Google Calendar or Google Chat, or plain text without a link. */
+export function AppLink({ href, app, children }: { href: string | null | undefined; app: string; children: ReactNode }) {
+  if (!href) return <>{children}</>;
   return (
-    <a className="cal-link" href={e.link} target="_blank" rel="noopener noreferrer" title="Open in Google Calendar">
-      {e.title}
+    <a className="app-link" href={href} target="_blank" rel="noopener noreferrer" title={`Open in ${app}`}>
+      {children}
     </a>
   );
 }
+
+export const EventTitle = ({ e }: { e: { title: string; link?: string | null } }) => (
+  <AppLink href={e.link} app="Google Calendar">
+    {e.title}
+  </AppLink>
+);
 
 type Row =
   | { kind: "event"; e: BriefEvent; at: number }
@@ -124,7 +130,7 @@ function Unavailable({ source }: { source: keyof typeof SOURCE_NAMES }) {
 
 const initial = (name: string) => name.trim().charAt(0).toUpperCase() || "?";
 
-function Person({ name, sub, gist }: { name: string; sub?: string; gist: string }) {
+function Person({ name, sub, gist, link, app }: { name: string; sub?: string; gist: string; link: string | null | undefined; app: string }) {
   return (
     <li>
       <span className="avatar" aria-hidden="true">
@@ -132,7 +138,11 @@ function Person({ name, sub, gist }: { name: string; sub?: string; gist: string 
       </span>
       <div>
         <span className="who">
-          <strong>{name}</strong>
+          <strong>
+            <AppLink href={link} app={app}>
+              {name}
+            </AppLink>
+          </strong>
           {sub && <span className="muted"> in {sub}</span>}
         </span>
         <p className="gist">{gist}</p>
@@ -164,9 +174,9 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
       <Section
         icon={<CalendarIcon />}
         title={
-          <a className="cal-link" href={calendarDayUrl(brief.date)} target="_blank" rel="noopener noreferrer" title="Open this day in Google Calendar">
+          <AppLink href={calendarDayUrl(brief.date)} app="Google Calendar">
             Today
-          </a>
+          </AppLink>
         }
         count={failed.has("calendar") ? 0 : brief.events.length}
       >
@@ -215,7 +225,15 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
         {!failed.has("calendar") && !brief.firstFreeBlock && <p className="brief-empty">No free block of an hour today.</p>}
       </Section>
 
-      <Section icon={<MailIcon />} title="Mail" count={failed.has("mail") ? 0 : brief.mail.length}>
+      <Section
+        icon={<MailIcon />}
+        title={
+          <AppLink href="https://mail.google.com/mail/u/0/#inbox" app="Gmail">
+            Mail
+          </AppLink>
+        }
+        count={failed.has("mail") ? 0 : brief.mail.length}
+      >
         {failed.has("mail") ? (
           <Unavailable source="mail" />
         ) : brief.mail.length === 0 ? (
@@ -223,13 +241,21 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
         ) : (
           <ul className="people">
             {brief.mail.map((m, i) => (
-              <Person key={i} name={m.sender} gist={m.gist} />
+              <Person key={i} name={m.sender} gist={m.gist} link={m.link} app="Gmail" />
             ))}
           </ul>
         )}
       </Section>
 
-      <Section icon={<ChatIcon />} title="Chat" count={failed.has("chat") ? 0 : brief.chat.length}>
+      <Section
+        icon={<ChatIcon />}
+        title={
+          <AppLink href="https://chat.google.com/" app="Google Chat">
+            Chat
+          </AppLink>
+        }
+        count={failed.has("chat") ? 0 : brief.chat.length}
+      >
         {failed.has("chat") ? (
           <Unavailable source="chat" />
         ) : brief.chat.length === 0 ? (
@@ -237,7 +263,7 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
         ) : (
           <ul className="people">
             {brief.chat.map((m, i) => (
-              <Person key={i} name={m.sender} sub={m.space} gist={m.gist} />
+              <Person key={i} name={m.sender} sub={m.space} gist={m.gist} link={m.link} app="Google Chat" />
             ))}
           </ul>
         )}

@@ -59,6 +59,17 @@ Each event in the brief SHALL link to that event in Google Calendar, and the cal
 - **WHEN** I open a brief whose events were stored without links
 - **THEN** its titles are plain text, and the heading still opens that day
 
+### Requirement: Open mail and chat items
+Each mail and chat item in the brief SHALL link to its thread in Gmail or its conversation in Google Chat, and the section headings SHALL open those apps. The addresses SHALL come from the tool results, never from the model. An item that can't be matched to a tool result SHALL show as plain text.
+
+#### Scenario: Open an email
+- **WHEN** I press the sender of a mail item in the brief
+- **THEN** that thread opens in Gmail, and the brief stays open
+
+#### Scenario: Unknown item
+- **WHEN** the model names an item that no tool returned
+- **THEN** the item has no link
+
 ### Requirement: Delivery in app with content-free push
 The brief SHALL appear in the app as a dedicated brief message. After it is stored, the system SHALL send the `brief_ready` push template, which contains no brief content.
 
