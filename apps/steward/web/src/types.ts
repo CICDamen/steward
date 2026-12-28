@@ -12,6 +12,14 @@ export interface Message {
   role: Role;
   content: string;
   createdAt: number;
+  /** Tools the turn used, in call order (assistant replies only). */
+  tools?: { name: string; ok: boolean }[];
+}
+export type PartOfDay = "morning" | "afternoon" | "evening" | "night";
+export interface HomeContext {
+  partOfDay: PartOfDay;
+  firstName: string | null;
+  brief: { status: "ready" | "failed" | "pending"; threadId: string | null };
 }
 export interface BriefEvent {
   id: string;
@@ -46,3 +54,4 @@ export interface Device {
   service: string;
   createdAt: string;
 }
+export { type ToolIcon, toolMeta } from "@steward/shared/tools";

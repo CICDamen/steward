@@ -1,0 +1,105 @@
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { api } from "../api.js";
+import { BriefIcon, CloseIcon, ConflictIcon, PlusIcon, SettingsIcon } from "../icons.js";
+import { navigate } from "../nav.js";
+import type { Thread } from "../types.js";
+
+const SLIDE_MS = 240;
+
+export const threadTitle = (t: Thread) => t.title || (t.kind === "brief" ? "Morning brief" : "New chat");
+
+/** Drawer contents; separate from the dialog so it renders without DOM APIs in tests. */
+export function MenuPanel({ threads, path, go, onClose }: { threads: Thread[] | null; path: string; go: (href: string) => void; onClose: () => void }) {
+  const item = (href: string, icon: ReactNode, label: string) => (
+    <a className="drawer-item" href={href} aria-current={path === href ? "page" : undefined} onClick={(e) => (e.preventDefault(), go(href))}>
+      {icon}
+      {label}
+    </a>
+  );
+  return (
+    <div className="drawer-inner">
+      <div className="drawer-head">
+        <strong>steward</strong>
+        <button type="button" className="icon-btn" aria-label="Close menu" onClick={onClose}>
+          <CloseIcon />
+        </button>
+      </div>
+      <nav className="drawer-nav" aria-label="Main">
+        {item("/", <PlusIcon />, "New chat")}
+        {item("/brief/today", <BriefIcon />, "Today's brief")}
+        {item("/conflicts", <ConflictIcon />, "Conflicts")}
+        {item("/settings", <SettingsIcon />, "Settings")}
+      </nav>
+      <h3>Recent</h3>
+      {threads === null ? (
+        <p className="muted drawer-item">Loading…</p>
+      ) : threads.length === 0 ? (
+        <p className="muted drawer-item">No conversations yet.</p>
+      ) : (
+        <ul className="drawer-threads">
+          {threads.map((t) => (
+            <li key={t.id}>
+              <a className="drawer-item" href={`/t/${t.id}`} aria-current={path === `/t/${t.id}` ? "page" : undefined} onClick={(e) => (e.preventDefault(), go(`/t/${t.id}`))}>
+                {threadTitle(t)}
+                <span className="when">{new Date(t.updatedAt).toLocaleDateString()}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Slide-in navigation drawer on a native modal <dialog>: focus trap, Escape and inert background
+ * come from the platform. Closing animates out, then closes the dialog and hands focus back.
+ */
+export function Menu({ open, path, onClose, returnFocus }: { open: boolean; path: string; onClose: () => void; returnFocus: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [threads, setThreads] = useState<Thread[] | null>(null);
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) {
+      setThreads(null);
+      void api.threads().then((r) => setThreads(r.threads)).catch(() => setThreads([]));
+      d.showModal();
+      requestAnimationFrame(() => setShown(true));
+    } else if (!open && d.open) {
+      setShown(false);
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const t = setTimeout(() => {
+        d.close();
+        returnFocus();
+      }, reduce ? 0 : SLIDE_MS);
+      return () => clearTimeout(t);
+    }
+  }, [open, returnFocus]);
+
+  const go = (href: string) => {
+    onClose();
+    navigate(href);
+  };
+
+  return (
+    <dialog
+      ref={ref}
+      className={`drawer${shown ? " shown" : ""}`}
+      aria-label="Menu"
+      // Escape fires `cancel`; route it through onClose so the slide-out runs.
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      // A click whose target is the dialog itself landed on the backdrop.
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <MenuPanel threads={threads} path={path} go={go} onClose={onClose} />
+    </dialog>
+  );
+}

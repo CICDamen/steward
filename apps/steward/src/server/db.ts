@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 
 export type DB = Database.Database;
 
-const MIGRATIONS: readonly string[] = [
+export const MIGRATIONS: readonly string[] = [
   `
   CREATE TABLE threads (
     id              TEXT PRIMARY KEY,
@@ -43,6 +43,10 @@ const MIGRATIONS: readonly string[] = [
     value       TEXT NOT NULL,
     updated_at  INTEGER NOT NULL
   );
+  `,
+  `
+  -- Tools used by an assistant turn: JSON [{"name": string, "ok": boolean}], in call order; NULL when none.
+  ALTER TABLE messages ADD COLUMN tools TEXT;
   `,
 ];
 

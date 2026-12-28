@@ -1,15 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import { ConflictList } from "./components/ConflictList.js";
+import { IntroChat } from "./components/IntroChat.js";
+import { Menu } from "./components/Menu.js";
 import { Settings } from "./components/Settings.js";
 import { ThreadView } from "./components/ThreadView.js";
-import type { ConflictPair, Thread } from "./types.js";
-
-export function navigate(path: string, replace = false) {
-  if (replace) history.replaceState(null, "", path);
-  else history.pushState(null, "", path);
-  dispatchEvent(new PopStateEvent("popstate"));
-}
+import { MenuIcon, PlusIcon } from "./icons.js";
+import { link, navigate } from "./nav.js";
+import type { ConflictPair } from "./types.js";
 
 function usePath(): string {
   const [path, setPath] = useState(location.pathname);
@@ -27,45 +25,6 @@ function usePath(): string {
     };
   }, []);
   return path;
-}
-
-function Home() {
-  const [threads, setThreads] = useState<Thread[] | null>(null);
-  const [brief, setBrief] = useState<{ status: string; threadId: string | null } | null>(null);
-  useEffect(() => {
-    void api.threads().then((r) => setThreads(r.threads));
-    void api.briefToday().then(setBrief).catch(() => {});
-  }, []);
-  const start = async () => navigate(`/t/${(await api.newThread()).thread.id}`);
-  return (
-    <div className="page">
-      <button type="button" className="primary wide" onClick={() => void start()}>
-        What's next?
-      </button>
-      {brief?.threadId && (
-        <a className="card" href={`/t/${brief.threadId}`} onClick={link}>
-          {brief.status === "ready" ? "Today's morning brief" : "Morning brief could not be generated"}
-        </a>
-      )}
-      <h3>Recent</h3>
-      {threads === null ? (
-        <p className="muted">Loading…</p>
-      ) : threads.length === 0 ? (
-        <p className="muted">No conversations yet.</p>
-      ) : (
-        <ul className="threads">
-          {threads.map((t) => (
-            <li key={t.id}>
-              <a href={`/t/${t.id}`} onClick={link}>
-                {t.title || (t.kind === "brief" ? "Morning brief" : "New chat")}
-              </a>
-              <span className="muted"> · {new Date(t.updatedAt).toLocaleDateString()}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
 }
 
 function TodayBrief() {
@@ -96,30 +55,34 @@ function Conflicts() {
   );
 }
 
-function link(e: React.MouseEvent<HTMLAnchorElement>) {
-  if (e.metaKey || e.ctrlKey || e.button !== 0) return;
-  e.preventDefault();
-  navigate(e.currentTarget.getAttribute("href")!);
+/** Top bar: menu button, brand, new chat. */
+export function Header({ menuOpen, onMenu, menuButton }: { menuOpen: boolean; onMenu: () => void; menuButton?: React.Ref<HTMLButtonElement> }) {
+  return (
+    <header className="topbar">
+      <button ref={menuButton} type="button" className="icon-btn" aria-label="Menu" aria-haspopup="dialog" aria-expanded={menuOpen} onClick={onMenu}>
+        <MenuIcon />
+      </button>
+      <a href="/" onClick={link} className="brand">
+        steward
+      </a>
+      <button type="button" className="icon-btn" aria-label="New chat" onClick={() => navigate("/")}>
+        <PlusIcon />
+      </button>
+    </header>
+  );
 }
 
 export function App() {
   const path = usePath();
   const thread = /^\/t\/([\w-]+)$/.exec(path)?.[1];
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const focusMenuButton = useCallback(() => menuButton.current?.focus(), []);
   return (
     <div className="app">
-      <header>
-        <a href="/" onClick={link} className="brand">
-          steward
-        </a>
-        <nav>
-          <a href="/conflicts" onClick={link}>
-            Conflicts
-          </a>
-          <a href="/settings" onClick={link}>
-            Settings
-          </a>
-        </nav>
-      </header>
+      <Header menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} menuButton={menuButton} />
+      <Menu open={menuOpen} path={path} onClose={closeMenu} returnFocus={focusMenuButton} />
       <main>
         {thread ? (
           <ThreadView key={thread} id={thread} />
@@ -130,7 +93,7 @@ export function App() {
         ) : path === "/settings" ? (
           <Settings />
         ) : (
-          <Home />
+          <IntroChat />
         )}
       </main>
     </div>

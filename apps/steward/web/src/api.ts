@@ -1,4 +1,4 @@
-import type { Message, Thread } from "./types.js";
+import type { HomeContext, Message, Thread } from "./types.js";
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${res.status}`);
@@ -12,6 +12,7 @@ const post = (path: string, body?: unknown) =>
   });
 
 export const api = {
+  home: () => fetch("/api/home").then((r) => json<HomeContext>(r)),
   threads: () => fetch("/api/threads").then((r) => json<{ threads: Thread[] }>(r)),
   thread: (id: string) => fetch(`/api/threads/${id}`).then((r) => json<{ thread: Thread; messages: Message[] }>(r)),
   newThread: () => post("/api/threads").then((r) => json<{ thread: Thread }>(r)),
@@ -26,7 +27,8 @@ export const api = {
 
 export type StreamEvent =
   | { event: "text"; data: { delta: string } }
-  | { event: "tool"; data: { name: string; label: string } }
+  | { event: "tool"; data: { id: string; name: string; label: string; icon: string } }
+  | { event: "tool_result"; data: { id: string; ok: boolean } }
   | { event: "done"; data: { message: Message } }
   | { event: "error"; data: { kind: string; retryable: boolean; message: Message } };
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { migrate, openDb } from "./db.js";
+import Database from "better-sqlite3";
+import { MIGRATIONS, migrate, openDb } from "./db.js";
 import { createStore } from "./store.js";
 
 describe("app database", () => {
@@ -8,7 +9,33 @@ describe("app database", () => {
     migrate(db);
     const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map((t) => t.name);
     expect(tables).toEqual(expect.arrayContaining(["threads", "messages", "briefs", "conflict_notifications", "preferences"]));
-    expect(db.prepare("SELECT count(*) n FROM schema_migrations").get()).toEqual({ n: 1 });
+    expect(db.prepare("SELECT count(*) n FROM schema_migrations").get()).toEqual({ n: 2 });
+  });
+
+  it("adds the tools column to a database created before it existed", () => {
+    const db = new Database(":memory:");
+    db.exec("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)");
+    db.exec(MIGRATIONS[0]!);
+    db.prepare("INSERT INTO schema_migrations VALUES (1, 'x')").run();
+    db.prepare("INSERT INTO threads (id, kind, created_at, updated_at) VALUES ('t', 'chat', 0, 0)").run();
+    db.prepare("INSERT INTO messages (thread_id, role, content, created_at) VALUES ('t', 'assistant', 'old reply', 0)").run();
+    migrate(db);
+    const s = createStore(db);
+    expect(s.messages("t")).toEqual([{ id: 1, threadId: "t", role: "assistant", content: "old reply", createdAt: 0 }]);
+  });
+
+  it("round-trips the tools an assistant reply used", () => {
+    const s = createStore(openDb(":memory:"));
+    const t = s.createThread("chat");
+    const tools = [
+      { name: "calendar_events", ok: true },
+      { name: "gmail_recent_important", ok: false },
+    ];
+    expect(s.addMessage(t.id, "assistant", "Standup at 09:30.", tools).tools).toEqual(tools);
+    s.addMessage(t.id, "assistant", "No tools.");
+    const [withTools, without] = s.messages(t.id);
+    expect(withTools!.tools).toEqual(tools);
+    expect(without).not.toHaveProperty("tools");
   });
 
   it("allows one brief per local date", () => {

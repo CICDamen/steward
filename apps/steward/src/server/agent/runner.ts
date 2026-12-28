@@ -7,7 +7,8 @@ export type ErrorKind = "model_unreachable" | "gateway_unreachable" | "failed";
 
 export type TurnEvent =
   | { type: "text"; delta: string }
-  | { type: "tool"; name: string }
+  | { type: "tool"; id: string; name: string }
+  | { type: "tool_result"; id: string; ok: boolean }
   | { type: "done"; text: string; sessionId: string; structured?: unknown }
   | { type: "error"; kind: ErrorKind; sessionId?: string };
 
@@ -17,6 +18,18 @@ export function classifyError(text: string): ErrorKind {
     return "model_unreachable";
   }
   return "failed";
+}
+
+/** Tool outcomes carried in an SDK user message; blocks without a tool_use_id are skipped. */
+function* toolResults(content: unknown): Generator<TurnEvent> {
+  if (!Array.isArray(content)) return;
+  for (const block of content as unknown[]) {
+    if (typeof block !== "object" || block === null) continue;
+    const b = block as { type?: unknown; tool_use_id?: unknown; is_error?: unknown };
+    if (b.type === "tool_result" && typeof b.tool_use_id === "string" && b.tool_use_id) {
+      yield { type: "tool_result", id: b.tool_use_id, ok: b.is_error !== true };
+    }
+  }
 }
 
 /** Runs one agent turn and yields UI-level events. Never throws. */
@@ -32,9 +45,11 @@ export async function* runTurn(queryFn: QueryFn, prompt: string, options: Option
           streamed += e.delta.text;
           yield { type: "text", delta: e.delta.text };
         } else if (e.type === "content_block_start" && e.content_block.type === "tool_use") {
-          const name = e.content_block.name;
-          yield { type: "tool", name: name.startsWith(TOOL_PREFIX) ? name.slice(TOOL_PREFIX.length) : name };
+          const { id, name } = e.content_block;
+          yield { type: "tool", id, name: name.startsWith(TOOL_PREFIX) ? name.slice(TOOL_PREFIX.length) : name };
         }
+      } else if (m.type === "user") {
+        yield* toolResults(m.message.content);
       } else if (m.type === "result") {
         if (m.subtype === "success" && !m.is_error) {
           const done: TurnEvent = { type: "done", text: m.result || streamed, sessionId: m.session_id };
