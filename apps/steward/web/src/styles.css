@@ -511,6 +511,7 @@ button.danger { background: transparent; color: var(--danger); }
 .draft-head { display: flex; align-items: center; gap: var(--space-2); }
 .draft-tag { padding: 0 8px; border-radius: var(--radius-pill); background: var(--accent-soft); font-size: var(--text-xs); line-height: 20px; }
 .draft-subject { color: var(--text-muted); font-size: var(--text-s); }
+.chat-reply { margin: var(--space-2) 0; padding: var(--space-3); border-radius: var(--radius-m); background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .draft-reason { margin: var(--space-1) 0 var(--space-2); font-size: var(--text-s); }
 .feedback { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
 .feedback input { flex: 1; min-width: 0; min-height: var(--tap); font: inherit; padding: 8px 14px; border-radius: var(--radius-m); border: 1px solid var(--line); background: var(--surface-0); color: var(--text); }

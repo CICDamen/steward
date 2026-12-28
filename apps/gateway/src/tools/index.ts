@@ -6,6 +6,7 @@ import { calendarApi, chatApi, gmailApi, oauthClient } from "./google/adapters.j
 import { calendarTool } from "./google/calendar.js";
 import { createDraftStore } from "./google/drafts.js";
 import { MAIL_GUARD_DENIED, gmailClient } from "./google/gmail-transport.js";
+import { chatReplyCandidatesTool } from "./google/chat-reply.js";
 import { chatTool } from "./google/chat.js";
 import { mailTool } from "./google/mail.js";
 import { draftReplyTool, replyCandidatesTool, sentReplyTool, threadReadTool } from "./google/reply.js";
@@ -34,6 +35,10 @@ export function buildTools(config: StewardConfig, secrets: Partial<GatewaySecret
       sentReplyTool(config, mail, drafts),
     );
   }
-  if (config.google.chat.enabled) tools.push(chatTool(config, chatApi(auth)));
+  if (config.google.chat.enabled) {
+    const chat = chatApi(auth);
+    tools.push(chatTool(config, chat));
+    if (config.drafts.enabled && config.drafts.chat) tools.push(chatReplyCandidatesTool(config, chat));
+  }
   return tools;
 }

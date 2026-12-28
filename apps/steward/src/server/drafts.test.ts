@@ -154,7 +154,7 @@ describe("drafting run", () => {
     expect(gw.pushes).toEqual(["drafts_ready"]);
     expect(learned).toEqual(["learn"]);
     // Candidates are fetched by steward, in the run's own gateway session.
-    expect(gw.calls).toEqual([{ session: expect.stringMatching(/^drafts:/), tool: "gmail_reply_candidates", args: {} }]);
+    expect(gw.calls).toEqual(["gmail_reply_candidates", "chat_reply_candidates"].map((tool) => ({ session: expect.stringMatching(/^drafts:/), tool, args: {} })));
     expect(q.calls[0]!.options.mcpServers?.steward).toMatchObject({ headers: { "X-Steward-Session": gw.calls[0]!.session } });
   });
 

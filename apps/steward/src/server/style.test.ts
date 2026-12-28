@@ -245,7 +245,7 @@ describe("learning from sent replies", () => {
     s.gw.tools.gmail_reply_candidates = () => ({ items: [] });
     const id = s.draft("t1", "draft");
     await runDrafts({ ...s.deps, learn: () => learnFromSent(s.deps) }, "schedule");
-    expect(s.gw.calls.map((c) => c.tool)).toEqual(["gmail_sent_reply", "gmail_reply_candidates"]);
+    expect(s.gw.calls.map((c) => c.tool)).toEqual(["gmail_sent_reply", "gmail_reply_candidates", "chat_reply_candidates"]);
     expect(s.state(id)).toBe("accepted");
   });
 

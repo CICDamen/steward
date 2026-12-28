@@ -33,6 +33,7 @@ describe("buildTools", () => {
     expect(names(true)).toEqual([
       "calendar_events",
       "chat_recent_mentions",
+      "chat_reply_candidates",
       "gmail_draft_reply",
       "gmail_recent_important",
       "gmail_reply_candidates",

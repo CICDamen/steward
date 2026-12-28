@@ -27,7 +27,7 @@ export function spaceLink(space: RawSpace): string {
   return `https://chat.google.com/${space.spaceType === "DIRECT_MESSAGE" ? "dm" : "room"}/${id}`;
 }
 
-function mentions(m: RawChatMessage, selfUserId: string | undefined): boolean {
+export function mentions(m: RawChatMessage, selfUserId: string | undefined): boolean {
   if (!selfUserId) return false;
   return (m.annotations ?? []).some((a) => a.type === "USER_MENTION" && a.userMention?.user?.name === selfUserId);
 }

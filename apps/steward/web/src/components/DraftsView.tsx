@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.js";
-import { AlertIcon, MailIcon } from "../icons.js";
+import { AlertIcon, ChatIcon, MailIcon } from "../icons.js";
 import { link } from "../links.js";
 import type { DraftItem, DraftRun, DraftsLatest } from "../types.js";
 import { AppLink } from "./BriefView.js";
@@ -14,6 +14,43 @@ export const RUN_FAILURES: Record<NonNullable<DraftRun["error"]>, string> = {
 };
 
 export const mailThreadUrl = (threadId: string) => `https://mail.google.com/mail/u/0/#all/${encodeURIComponent(threadId)}`;
+
+/** What a run says about Google Chat when it wrote no replies there. */
+export const CHAT_PROBLEMS: Record<Exclude<NonNullable<DraftRun["chat"]>, "ok">, string> = {
+  unreadable: "Google Chat could not be read.",
+  no_self: "Chat replies need google.chat.selfUserId in the config, so steward can tell your messages from others'.",
+  failed: "The replies could not be written.",
+};
+
+/** A Google Chat reply: Chat has no drafts, so I copy the text and paste it in the conversation. */
+export function ChatReply({ body, link: href }: { body: string; link: string | null }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const copy = () =>
+    Promise.resolve()
+      .then(() => navigator.clipboard.writeText(body))
+      .then(
+        () => setState("copied"),
+        () => setState("failed"),
+      );
+  return (
+    <>
+      <p className="chat-reply">{body}</p>
+      <div className="row">
+        <button type="button" onClick={() => void copy()}>
+          {state === "copied" ? "Copied" : "Copy"}
+        </button>
+        {href && (
+          <a className="button secondary" href={href} target="_blank" rel="noreferrer">
+            Open in Google Chat
+          </a>
+        )}
+      </div>
+      <p className="muted small" role="status">
+        {state === "failed" ? "Copying didn't work. Select the text instead." : ""}
+      </p>
+    </>
+  );
+}
 
 /** The sender's name without the address, for a compact entry. */
 export function senderName(from: string): string {
@@ -54,7 +91,9 @@ export function DraftEntry({
       </div>
       <div className="draft-subject">{item.subject || "(no subject)"}</div>
       {item.reason && <p className="draft-reason">{item.reason}</p>}
-      {item.link && (
+      {item.channel === "chat" ? (
+        <ChatReply body={item.body ?? ""} link={item.link} />
+      ) : item.link && (
         <a className="button secondary" href={item.link} target="_blank" rel="noreferrer">
           Open draft in Gmail
         </a>
@@ -105,7 +144,16 @@ export function DraftSummary({
   run: DraftRun;
   onFeedback?: (itemId: number, text: string) => Promise<void>;
 }) {
-  const drafts = run.items.filter((i) => i.outcome !== "skipped");
+  const written = run.items.filter((i) => i.outcome !== "skipped");
+  const drafts = written.filter((i) => i.channel === "mail");
+  const chats = written.filter((i) => i.channel === "chat");
+  const list = (items: DraftItem[]) => (
+    <ul className="draft-list">
+      {items.map((d) => (
+        <DraftEntry key={d.id} item={d} {...(onFeedback ? { onFeedback: (t: string) => onFeedback(d.id, t) } : {})} />
+      ))}
+    </ul>
+  );
   const skipped = run.items.filter((i) => i.outcome === "skipped");
   return (
     <div className="brief drafts">
@@ -133,13 +181,21 @@ export function DraftSummary({
         {drafts.length === 0 ? (
           <p className="brief-empty">No drafts in this run.</p>
         ) : (
-          <ul className="draft-list">
-            {drafts.map((d) => (
-              <DraftEntry key={d.id} item={d} {...(onFeedback ? { onFeedback: (t: string) => onFeedback(d.id, t) } : {})} />
-            ))}
-          </ul>
+          list(drafts)
         )}
       </section>
+      {run.chat && (
+        <section className="brief-section">
+          <h3>
+            <span className="brief-section-icon">
+              <ChatIcon />
+            </span>
+            Replies for Google Chat
+            <span className="brief-count">{chats.length}</span>
+          </h3>
+          {run.chat !== "ok" ? <p className="brief-empty failed">{CHAT_PROBLEMS[run.chat]}</p> : chats.length === 0 ? <p className="brief-empty">No replies in this run.</p> : list(chats)}
+        </section>
+      )}
       {skipped.length > 0 && (
         <section className="brief-section">
           <h3>
@@ -151,7 +207,7 @@ export function DraftSummary({
               <li key={s.id}>
                 <div>
                   <strong>{senderName(s.sender)}</strong> ·{" "}
-                  <AppLink href={mailThreadUrl(s.threadId)} app="Gmail">
+                  <AppLink href={s.channel === "chat" ? s.link : mailThreadUrl(s.threadId)} app={s.channel === "chat" ? "Google Chat" : "Gmail"}>
                     {s.subject || "(no subject)"}
                   </AppLink>
                 </div>
@@ -162,7 +218,7 @@ export function DraftSummary({
         </section>
       )}
       <p className="muted">
-        steward never sends. Review each draft in Gmail and send it yourself. Feedback becomes a rule in{" "}
+        steward never sends. Review each draft in Gmail, or paste a reply in Google Chat, and send it yourself. Feedback becomes a rule in{" "}
         <a href="/style" onClick={link}>
           Writing style
         </a>
