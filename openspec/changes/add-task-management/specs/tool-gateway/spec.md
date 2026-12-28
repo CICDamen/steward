@@ -17,6 +17,10 @@ The gateway SHALL serve some tools only to the steward app and not to the agent.
 - **WHEN** a request to the app endpoint carries the agent's caller token
 - **THEN** the gateway responds 401 and executes nothing
 
+#### Scenario: Same token for both
+- **WHEN** the app token is set to the same value as the agent's caller token
+- **THEN** the app endpoint doesn't exist, and readiness names the problem without showing the token
+
 ### Requirement: Creating approvals
 The gateway SHALL let the app, with the app token, create an approval for one session, one app-only tool and its exact arguments. The gateway SHALL compute the argument hash itself, apply the configured expiry and record the creation in the audit log. It SHALL refuse an approval for an unknown tool, for arguments that don't match the tool's schema, or for a tool the agent can call.
 
