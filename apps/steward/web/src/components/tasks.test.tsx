@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { acceptFiles, base64Of, bookingUrl, dropTarget, dueText, emptyDraft, filterQuery, fitWithin, groupByWhen, groupTasks, minutesText, parseFilters, pasteForCapture } from "../tasks.js";
+import { acceptFiles, base64Of, bookingUrl, dueText, emptyDraft, filterQuery, fitWithin, groupByWhen, groupTasks, minutesText, parseFilters, pasteForCapture } from "../tasks.js";
 import type { Label, PlannedTime, Project, Task } from "../types.js";
 import { PlanForMe, SlotList } from "./BookTime.js";
 import { TimeBlocksSection } from "./Settings.js";
@@ -120,6 +120,12 @@ describe("task form", () => {
     expect(text(form(null))).not.toContain("Delete");
   });
 
+  it("invites a dropped image on a new task only when it can take one", () => {
+    const h = html(<TaskForm task={null} projects={projects} labels={labels} onImages={noop} onSave={later} onDelete={later} onClose={noop} />);
+    expect(text(h)).toContain("Drop a screenshot or photo here");
+    expect(text(form(null))).not.toContain("Drop a screenshot");
+  });
+
   it("starts a new task in the project the list is filtered on", () => {
     expect(form(null, 1)).toMatch(/<option value="1" selected="">Garden/);
   });
@@ -204,15 +210,6 @@ describe("pasting on the page", () => {
     expect(pasteForCapture(el("BODY"), true, data("notes"))).toBeNull();
     expect(pasteForCapture(el("BODY"), false, data("  "))).toBeNull();
     expect(pasteForCapture(el("BODY"), false, null)).toBeNull();
-  });
-});
-
-describe("dropping on the page", () => {
-  it("captures files, keeps them off the page while a dialog is open, and leaves other drags alone", () => {
-    expect(dropTarget(false, ["Files"])).toBe("capture");
-    expect(dropTarget(true, ["Files"])).toBe("block");
-    expect(dropTarget(false, ["text/plain"])).toBe("ignore");
-    expect(dropTarget(false, undefined)).toBe("ignore");
   });
 });
 

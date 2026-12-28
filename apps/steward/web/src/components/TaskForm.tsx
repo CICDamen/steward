@@ -146,6 +146,7 @@ export function TaskForm({
   projects,
   labels,
   canBlock = false,
+  onImages,
   onSave,
   onDelete,
   onClose,
@@ -156,6 +157,8 @@ export function TaskForm({
   projects: Project[];
   labels: Label[];
   canBlock?: boolean;
+  /** Images dropped on a new task, with what I typed so far. */
+  onImages?: (files: File[], typed: string) => void;
   onSave: (value: TaskDraft & Pick<Task, "status">) => Promise<void>;
   onDelete: () => Promise<void>;
   onClose: () => void;
@@ -172,7 +175,11 @@ export function TaskForm({
     });
   };
   return (
-    <Modal title={task ? "Edit task" : "New task"} onClose={onClose}>
+    <Modal
+      title={task ? "Edit task" : "New task"}
+      onClose={onClose}
+      onFiles={onImages && ((files) => !busy && onImages(files, [value.title, value.notes].filter((s) => s.trim()).join("\n")))}
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -181,6 +188,7 @@ export function TaskForm({
         }}
       >
         <TaskFields value={value} onChange={setValue} projects={projects} labels={labels} canBlock={canBlock} />
+        {onImages && <p className="muted small">Drop a screenshot or photo here to make tasks from it.</p>}
         {task && (
           <label className="field" style={{ marginTop: "var(--space-3)" }}>
             Status

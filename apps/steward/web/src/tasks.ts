@@ -135,12 +135,6 @@ export function pasteForCapture(
   return files.length > 0 || text.trim() ? { text, files } : null;
 }
 
-/** What a drag or drop of files means on the page: nothing (it carries no files), kept off the page (a dialog is open), or a capture. */
-export function dropTarget(dialogOpen: boolean, types: readonly string[] | undefined): "ignore" | "block" | "capture" {
-  if (!types?.includes("Files")) return "ignore";
-  return dialogOpen ? "block" : "capture";
-}
-
 /** Splits picked files into the ones that fit and the error for the rest. */
 export function acceptFiles<T extends { type: string }>(files: readonly T[], already: number): { accepted: T[]; error: string | null } {
   const images = files.filter((f) => IMAGE_TYPES.includes(f.type));

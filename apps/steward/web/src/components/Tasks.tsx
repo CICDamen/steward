@@ -4,7 +4,6 @@ import { CalendarIcon, CheckIcon } from "../icons.js";
 import { navigate } from "../links.js";
 import {
   BLOCKS_PROBLEM,
-  dropTarget,
   PRIORITY_LABEL,
   STATUS_LABEL,
   type TaskFilters,
@@ -198,8 +197,6 @@ export function TasksPage({ search }: { search: string }) {
   const [undo, setUndo] = useState<{ id: string; title: string; status: Task["status"] } | null>(null);
   /** The task just added by title, offered for booking. */
   const [added, setAdded] = useState<Task | null>(null);
-  /** Files are being dragged over the page. */
-  const [dragging, setDragging] = useState(false);
   const latest = useRef(0);
 
   const load = useCallback(async () => {
@@ -252,36 +249,6 @@ export function TasksPage({ search }: { search: string }) {
     return () => clearTimeout(timer);
   }, [waiting, data, load]);
 
-  useEffect(() => {
-    const target = (e: DragEvent) => dropTarget(!!document.querySelector("dialog[open]"), e.dataTransfer?.types);
-    const onOver = (e: DragEvent) => {
-      const t = target(e);
-      // Without this the browser would leave the page and open the file.
-      if (t !== "ignore") e.preventDefault();
-      setDragging(t === "capture");
-    };
-    const onLeave = (e: DragEvent) => {
-      // Moving between elements also fires this; only leaving the window has nothing to go to.
-      if (!e.relatedTarget) setDragging(false);
-    };
-    const onDrop = (e: DragEvent) => {
-      setDragging(false);
-      const t = target(e);
-      if (t === "ignore") return;
-      e.preventDefault();
-      const files = [...(e.dataTransfer?.files ?? [])];
-      if (t === "capture" && files.length > 0) setDialog({ kind: "capture", text: "", files });
-    };
-    window.addEventListener("dragover", onOver);
-    window.addEventListener("dragleave", onLeave);
-    window.addEventListener("drop", onDrop);
-    return () => {
-      window.removeEventListener("dragover", onOver);
-      window.removeEventListener("dragleave", onLeave);
-      window.removeEventListener("drop", onDrop);
-    };
-  }, []);
-
   /** Runs a change, then reloads; failures go to the caller. */
   const change = async (fn: () => Promise<unknown>) => {
     await fn();
@@ -309,11 +276,6 @@ export function TasksPage({ search }: { search: string }) {
 
   return (
     <div className="page">
-      {dragging && (
-        <div className="drop-hint" aria-hidden="true">
-          Drop images to make tasks
-        </div>
-      )}
       <div className="tasks-head">
         <h2>Tasks</h2>
         <div className="row">
@@ -388,6 +350,7 @@ export function TasksPage({ search }: { search: string }) {
           projects={data.projects}
           labels={data.labels}
           canBlock={!!data.timeBlocks}
+          {...(!dialog.task && { onImages: (files: File[], text: string) => setDialog({ kind: "capture", text, files }) })}
           onSave={(v) => change(() => (dialog.task ? api.updateTask(dialog.task.id, v) : api.addTask(v)))}
           onDelete={() => change(() => api.deleteTask(dialog.task!.id))}
           onClose={close}

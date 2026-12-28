@@ -228,7 +228,7 @@ export function CaptureDialog({
   };
 
   return (
-    <Modal title={drafts ? "Check the tasks" : "Make tasks from text or images"} onClose={close}>
+    <Modal title={drafts ? "Check the tasks" : "Make tasks from text or images"} onClose={close} onFiles={(files) => !drafts && !busy && void addFiles(files)}>
       {drafts ? (
         <CaptureReview drafts={drafts} projects={projects} labels={labels} error={error} busy={busy} onChange={setDrafts} onSave={save} onBack={() => (setDrafts(null), setError(null))} />
       ) : (
@@ -243,12 +243,6 @@ export function CaptureDialog({
               const pasted = e.clipboardData.getData("text/plain");
               setText((t) => (t ? `${t}\n${pasted}` : pasted).slice(0, CAPTURE.textChars));
             }
-          }}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            if (e.dataTransfer.files.length === 0) return;
-            e.preventDefault();
-            if (!busy) void addFiles([...e.dataTransfer.files]);
           }}
         >
           <CaptureInputView
