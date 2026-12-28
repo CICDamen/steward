@@ -27,7 +27,7 @@
 
 ## 4. App-only tools and approvals in the gateway
 
-- [ ] 4.1 Add `audience` to `ToolDef`, build one registry and executor per endpoint, and serve `/app/mcp` with `STEWARD_APP_TOKEN` (design D2). Verify with tests that an app tool on `/mcp` is `unknown_tool` and audited, and that each token gets 401 on the other endpoint.
+- [x] 4.1 Add `audience` to `ToolDef`, build one registry and executor per endpoint, and serve `/app/mcp` with `STEWARD_APP_TOKEN` (design D2). Verify with tests that an app tool on `/mcp` is `unknown_tool` and audited, and that each token gets 401 on the other endpoint.
 - [ ] 4.2 Add `POST /approvals` for app-only tools (design D4), audited as `approval_created` without arguments. Verify with tests for a matching call, changed arguments, reuse, expiry, an unknown tool, an agent tool and the agent's token.
 - [ ] 4.3 Give the app's gateway client `callAppTool` and `approve`, and pass the app token only to it. Verify with a test that the agent's options and environment never contain the token, and one that fails if the scheduler, planner, sync or capture modules import `approve`.
 - [ ] 4.4 Show `approval_created` in the Activity console with a plain sentence, and update both gateway docs: `apps/gateway/README.md`, and the approvals part of `packages/policy/README.md`. Verify that the reason glossary test passes.
@@ -43,7 +43,7 @@
 
 ## 6. Planner
 
-- [ ] 6.1 Add `timeBlocks` to the config schema: enabled, working days, start and end, horizon and longest block. Verify with config tests for the defaults and for an end before the start.
+- [x] 6.1 Add `timeBlocks` to the config schema: enabled, working days, start and end, horizon and longest block. Verify with config tests for the defaults and for an end before the start.
 - [ ] 6.2 Implement `planBlocks` in `packages/shared` (design D8). Verify with a test per planning scenario in `task-time-blocking`, daylight saving days, and property tests: no overlap with busy time, always inside working hours, block time equals the estimate, and a second run changes nothing.
 - [ ] 6.3 Add the `task_blocks` table and the job that reads the calendar, takes over my changes, plans and applies. Run it on schedule and after task changes, one run at a time, recorded as a `time_blocks` job. Verify with fake-gateway tests for a failed read, a restart halfway, and a block moved or deleted by hand.
 

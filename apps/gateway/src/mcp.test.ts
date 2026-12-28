@@ -5,11 +5,12 @@ import { z } from "zod";
 import { auditRows } from "./db.js";
 import { APPROVAL_UNAVAILABLE } from "./executor.js";
 import { ToolError, defineTool } from "./registry.js";
-import { TEST_TOKEN, type TestGateway, startTestGateway } from "./test-helpers.js";
+import { TEST_APP_TOKEN, TEST_TOKEN, type TestGateway, startTestGateway } from "./test-helpers.js";
 
 const calendarHandler = vi.fn(async (args: { days: number }) => [{ title: "Standup", days: args.days }]);
 const mailHandler = vi.fn(async () => [{ subject: "hi" }]);
 const sendHandler = vi.fn(async () => ({ sent: true }));
+const blockHandler = vi.fn(async () => ({ placed: true }));
 const brokenHandler = vi.fn(async (): Promise<unknown> => {
   throw new ToolError("auth_expired", "Google access needs to be re-authorized.");
 });
@@ -49,6 +50,15 @@ const tools = [
     handler: sendHandler,
   }),
   defineTool({
+    name: "block_put",
+    description: "App-only write",
+    actionClass: "write_internal",
+    untrusted: false,
+    audience: "app",
+    input: z.object({}).strict(),
+    handler: blockHandler,
+  }),
+  defineTool({
     name: "broken",
     description: "Always fails",
     actionClass: "read",
@@ -67,17 +77,17 @@ afterEach(async () => {
   await gw.close();
 });
 
-async function client(session: string): Promise<Client> {
-  const transport = new StreamableHTTPClientTransport(new URL(`${gw.url}/mcp`), {
-    requestInit: { headers: { authorization: `Bearer ${TEST_TOKEN}`, "x-steward-session": session } },
+async function client(session: string, path = "/mcp", token = TEST_TOKEN): Promise<Client> {
+  const transport = new StreamableHTTPClientTransport(new URL(`${gw.url}${path}`), {
+    requestInit: { headers: { authorization: `Bearer ${token}`, "x-steward-session": session } },
   });
   const c = new Client({ name: "test", version: "0" });
   await c.connect(transport);
   return c;
 }
 
-function rawCall(headers: Record<string, string>, tool = "calendar_events") {
-  return fetch(`${gw.url}/mcp`, {
+function rawCall(headers: Record<string, string>, tool = "calendar_events", path = "/mcp") {
+  return fetch(`${gw.url}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...headers },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: { days: 1 } } }),
@@ -187,5 +197,45 @@ describe("MCP endpoint", () => {
   it("answers 405 to GET", async () => {
     const res = await fetch(`${gw.url}/mcp`);
     expect(res.status).toBe(405);
+  });
+});
+
+describe("app-only endpoint", () => {
+  it("runs an app-only tool for the app, through the same policy and audit", async () => {
+    const c = await client("job-1", "/app/mcp", TEST_APP_TOKEN);
+    const names = (await c.listTools()).tools.map((t) => t.name);
+    expect(names).toContain("block_put");
+    expect(names).toContain("calendar_events");
+    expect((await c.callTool({ name: "block_put", arguments: {} })).isError).toBeFalsy();
+    const invalid = await c.callTool({ name: "block_put", arguments: { guests: ["x@example.com"] } });
+    expect(text(invalid)).toMatch(/Denied: arguments/);
+    expect(blockHandler).toHaveBeenCalledTimes(1);
+    expect(auditRows(gw.db)).toMatchObject([
+      { kind: "tool_call", session_id: "job-1", tool: "block_put", decision: "allow" },
+      { kind: "tool_outcome", tool: "block_put", outcome: "ok" },
+      { kind: "tool_call", tool: "block_put", decision: "deny", reason: "invalid_arguments" },
+    ]);
+    await c.close();
+  });
+
+  it("is an unknown tool on the agent's endpoint, and audited", async () => {
+    const c = await client("thread-1");
+    expect((await c.listTools()).tools.map((t) => t.name)).not.toContain("block_put");
+    expect(text(await c.callTool({ name: "block_put", arguments: {} }))).toMatch(/Denied: unknown tool/);
+    expect(blockHandler).not.toHaveBeenCalled();
+    expect(auditRows(gw.db)).toMatchObject([{ kind: "tool_call", tool: "block_put", decision: "deny", reason: "unknown_tool" }]);
+    await c.close();
+  });
+
+  it("answers 401 when either token is used on the other endpoint", async () => {
+    const session = { "x-steward-session": "s" };
+    expect((await rawCall({ ...session, authorization: `Bearer ${TEST_TOKEN}` }, "block_put", "/app/mcp")).status).toBe(401);
+    expect((await rawCall({ ...session, authorization: `Bearer ${TEST_APP_TOKEN}` })).status).toBe(401);
+    expect(blockHandler).not.toHaveBeenCalled();
+    expect(calendarHandler).not.toHaveBeenCalled();
+    expect(auditRows(gw.db)).toMatchObject([
+      { kind: "request_rejected", tool: "block_put", reason: "unauthenticated" },
+      { kind: "request_rejected", tool: "calendar_events", reason: "unauthenticated" },
+    ]);
   });
 });

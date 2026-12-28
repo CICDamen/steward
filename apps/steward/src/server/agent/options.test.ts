@@ -9,6 +9,7 @@ const ENV = {
   CLAUDE_CODE_OAUTH_TOKEN: "oauth-token",
   ANTHROPIC_API_KEY: "api-key",
   STEWARD_CALLER_TOKEN: "caller",
+  STEWARD_APP_TOKEN: "app-only-token",
   GOOGLE_REFRESH_TOKEN: "should-never-appear",
   AWS_REGION: "eu-central-1",
 };
@@ -47,6 +48,13 @@ describe("query options factory", () => {
     });
     expect(o.resume).toBeUndefined();
     expect(o.outputFormat).toBeUndefined();
+  });
+
+  it("never carries the app token, in the options or the environment", () => {
+    for (const mode of ["oauth", "api_key", "bedrock"] as const) {
+      expect(JSON.stringify(queryOptions(rt(mode), { threadId: "t", systemPrompt: "s" }))).not.toContain("app-only-token");
+      expect(JSON.stringify(agentEnv(rt(mode)))).not.toContain("app-only-token");
+    }
   });
 
   it("resumes a session and requests structured output when asked", () => {

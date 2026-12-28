@@ -169,7 +169,14 @@ Both apps read `steward.yaml` from `STEWARD_CONFIG` (default `/etc/steward/stewa
 | `retention.chatDays` | `90` | Messages, briefs and agent transcripts older than this are deleted daily at 03:15 |
 | `owner.name` | unset | My name, so the agent recognises my own mail, invites and notifications and addresses me as "you" |
 | `owner.emails` | `[]` | My addresses (usually from `STEWARD_OWNER_EMAILS`). Required when drafting is on |
+<<<<<<< HEAD
+| `timeBlocks.enabled` | `false` | Calendar time for tasks. While on, both pods need `STEWARD_APP_TOKEN` |
+| `timeBlocks.days`, `.start`, `.end` | `[1, 2, 3, 4, 5]`, `09:00`, `17:30` | Working days (1 is Monday) and hours, in `timezone`, that blocks stay inside |
+| `timeBlocks.horizonDays` | `10` | How many working days ahead blocks may be placed |
+| `timeBlocks.maxBlockMinutes` | `120` | Longer tasks are split into blocks of at most this length |
+=======
 | `drafts.chat` | `true` | Also write replies for Google Chat while drafting is on. Needs `google.chat.enabled` and `google.chat.selfUserId` |
+>>>>>>> origin/main
 | `drafts.enabled` | `false` | Reply drafting on or off. Off also removes the gateway's reply tools |
 | `drafts.times` | `08:30`, `12:30`, `16:30` | Drafting times, Monday to Friday, in `timezone` |
 | `drafts.windowHours` | `24` | Candidate threads: newest message within this window |
@@ -189,6 +196,7 @@ Environment:
 |---|---|---|
 | `STEWARD_DATA` | `/data` | `steward.db`, `claude/` (`CLAUDE_CONFIG_DIR`), `capture/` (one config directory per running capture) and `work/` (empty CLI working directory) |
 | `STEWARD_CALLER_TOKEN` | required | Shared secret for the gateway's MCP and push API |
+| `STEWARD_APP_TOKEN` | unset | Shared secret for the gateway's app-only tools. Required while `timeBlocks.enabled` is on. The agent never gets it |
 | `STEWARD_OWNER_EMAILS` | unset | My email addresses, comma-separated (overrides `owner.emails`). Comes from a Secret so the addresses stay out of the public config repo. The gateway reads it too |
 | `PORT` | `3000` | HTTP port |
 | `STEWARD_UI_DIR` | `public/` next to `dist/` | Built PWA |

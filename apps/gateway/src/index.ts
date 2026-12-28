@@ -5,8 +5,8 @@ import { audit, openDb } from "./db.js";
 import { createExecutor } from "./executor.js";
 import { createPushService } from "./push.js";
 import { allowedHosts, createEgressProxy } from "./proxy.js";
-import { ToolRegistry } from "./registry.js";
-import { readSecrets } from "./secrets.js";
+import { ToolRegistry, agentTools } from "./registry.js";
+import { readAppToken, readSecrets } from "./secrets.js";
 import { buildTools } from "./tools/index.js";
 import { sendNotification } from "web-push";
 
@@ -21,9 +21,13 @@ function main(): void {
     process.exit(1);
   }
   const { secrets, missing } = readSecrets();
+  const appToken = readAppToken(config.timeBlocks.enabled);
+  if (appToken.problem) missing.push(appToken.problem);
   const db = openDb(process.env.GATEWAY_DB ?? "/data/gateway.db");
-  const registry = new ToolRegistry(buildTools(config, secrets, db));
+  const tools = buildTools(config, secrets, db);
+  const registry = new ToolRegistry(agentTools(tools));
   const executor = createExecutor({ db, registry });
+  const fullRegistry = new ToolRegistry(tools);
 
   const { vapidPublicKey, vapidPrivateKey, vapidSubject } = secrets;
   const push =
@@ -49,6 +53,9 @@ function main(): void {
     executor,
     // Without a caller token every MCP request is rejected (and readiness fails).
     callerToken: secrets.callerToken ?? crypto.randomUUID(),
+    appOnly: appToken.token
+      ? { registry: fullRegistry, executor: createExecutor({ db, registry: fullRegistry }), token: appToken.token }
+      : undefined,
     version: VERSION,
     readinessProblems: () => [...missing],
   });

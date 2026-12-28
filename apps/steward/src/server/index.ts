@@ -38,6 +38,8 @@ function main(): void {
 
   const callerToken = process.env.STEWARD_CALLER_TOKEN?.trim() ?? "";
   const missing = [...missingCredentials(config.model.auth, process.env), ...(callerToken ? [] : ["STEWARD_CALLER_TOKEN"])];
+  const appToken = process.env.STEWARD_APP_TOKEN?.trim();
+  if (config.timeBlocks.enabled && !appToken) missing.push("STEWARD_APP_TOKEN");
 
   const db = openDb(`${dataDir}/steward.db`);
   const store = createStore(db);
@@ -45,7 +47,7 @@ function main(): void {
   const orphans = audit.closeOrphans();
   if (orphans.runs + orphans.jobs > 0) console.error(`audit: closed ${orphans.runs} runs and ${orphans.jobs} jobs left open as aborted`);
   const runtime: AgentRuntime = { config, callerToken, claudeConfigDir, workDir };
-  const gateway = createGatewayClient({ url: config.gateway.url, callerToken });
+  const gateway = createGatewayClient({ url: config.gateway.url, callerToken, appToken });
   const queryFn = query as QueryFn;
   const log = (m: string) => console.error(m);
 

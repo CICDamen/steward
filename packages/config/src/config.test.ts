@@ -90,6 +90,22 @@ gateway:
     });
   });
 
+  it("applies time-blocking defaults, off by default", () => {
+    expect(parseConfig({ gateway }).timeBlocks).toEqual({
+      enabled: false,
+      days: [1, 2, 3, 4, 5],
+      start: "09:00",
+      end: "17:30",
+      horizonDays: 10,
+      maxBlockMinutes: 120,
+    });
+  });
+
+  it("rejects working hours that end before they start", () => {
+    expect(issuesOf(() => parseConfig({ gateway, timeBlocks: { start: "17:00", end: "09:00" } }))[0]).toMatch(/^timeBlocks\.end:/);
+    expect(issuesOf(() => parseConfig({ gateway, timeBlocks: { days: [] } }))[0]).toMatch(/^timeBlocks\.days:/);
+  });
+
   it("rejects an invalid drafting time", () => {
     expect(issuesOf(() => parseConfig({ gateway, drafts: { times: ["8:30"] } }))[0]).toMatch(/^drafts\.times\.0:/);
     expect(issuesOf(() => parseConfig({ gateway, drafts: { times: [] } }))[0]).toMatch(/^drafts\.times:/);

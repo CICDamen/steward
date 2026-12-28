@@ -9,7 +9,8 @@ audit log, tunnels the agent's model traffic to allowlisted hosts, and sends web
 | Port | Route | Auth | What it does |
 | :- | :- | :- | :- |
 | 8080 | `POST /mcp` | `Authorization: Bearer $STEWARD_CALLER_TOKEN` and `X-Steward-Session` | MCP over Streamable HTTP, stateless, JSON responses |
-| 8080 | `GET`/`DELETE /mcp` | — | 405 (there are no server-side MCP sessions) |
+| 8080 | `POST /app/mcp` | `Authorization: Bearer $STEWARD_APP_TOKEN` and `X-Steward-Session` | The same, for the steward app only. Also serves tools with `audience: "app"`, which don't exist on `/mcp`. The route exists only when the token is set |
+| 8080 | `GET`/`DELETE /mcp`, `/app/mcp` | — | 405 (there are no server-side MCP sessions) |
 | 8080 | `GET /healthz` | — | Liveness: always 200 while the process runs |
 | 8080 | `GET /readyz` | — | 200 when ready. Otherwise 503 with `{"ready":false,"missing":[...]}`, listing setting **names**, never values |
 | 8080 | `GET /push/vapid-public-key` | Bearer | The VAPID public key browsers subscribe with |
@@ -103,7 +104,7 @@ the chat thread id.
 ## Configuration
 
 `steward.yaml` (path from `STEWARD_CONFIG`, default `/etc/steward/steward.yaml`) is shared with the app.
-See `packages/config/src/schema.ts`. The gateway uses `model`, `google`, `timezone` and `approvals`.
+See `packages/config/src/schema.ts`. The gateway uses `model`, `google`, `timezone`, `approvals` and `timeBlocks`.
 
 | Env var | Default | Purpose |
 | :- | :- | :- |
@@ -119,10 +120,11 @@ environment and never logged or returned.
 | Env var | Secret | Used for |
 | :- | :- | :- |
 | `STEWARD_CALLER_TOKEN` | `steward-caller` | Authenticating steward's MCP calls (shared with the app) |
+| `STEWARD_APP_TOKEN` | `steward-app` | Authenticating the app on `/app/mcp`. Never given to the agent, and refused when it equals the caller token. Required only while `timeBlocks.enabled` is on |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | `gateway-google` | Google Workspace reads, and Gmail drafts through the guard |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | `gateway-vapid` | Web push |
 
-If any is missing, the gateway still starts but is not ready. Without a caller token, every MCP
+If a required one is missing, the gateway still starts but is not ready. Without a caller token, every MCP
 request is rejected.
 
 ## Data (`GATEWAY_DB`)

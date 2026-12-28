@@ -119,6 +119,7 @@ since you last looked. Details: [apps/steward/README.md](apps/steward/README.md#
    - `actionClass`: one of the five classes above
    - `untrusted`: whether its results contain text written by someone else
    - `outboundCapable`: for `write_internal` only, whether the write can make something leave steward
+   - `audience`: `app` for a tool only the steward app may call. The agent can't see or call it
 3. Register it in `buildTools` in [apps/gateway/src/tools/index.ts](apps/gateway/src/tools/index.ts). The MCP tool
    list and the policy registry are both derived from that one list, so they can't drift apart.
 4. If it needs new Google access, add the scope to `GOOGLE_SCOPES` and re-run the consent helper.
