@@ -43,7 +43,7 @@ export interface GmailApi {
 }
 
 /** Headers the reply tools read from a thread's messages. */
-export const GMAIL_REPLY_HEADERS = ["From", "Reply-To", "To", "Cc", "Subject", "Date", "Message-ID", "References"];
+export const GMAIL_REPLY_HEADERS = ["From", "Reply-To", "To", "Cc", "Subject", "Date", "Message-ID", "References", "Auto-Submitted", "X-Autoreply"];
 
 export interface ChatApi {
   listSpaces(): Promise<RawSpace[]>;
