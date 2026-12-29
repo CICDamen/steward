@@ -1,6 +1,6 @@
 // Stroke icons drawn for steward on a 24-unit grid. They inherit colour from `currentColor`
 // and are decorative: the control or text next to each icon carries the accessible name.
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import type { ToolIcon } from "./types.js";
 
 function Svg({ children }: { children: ReactNode }) {
@@ -13,6 +13,23 @@ function Svg({ children }: { children: ReactNode }) {
 
 /** The colour a feature wears wherever its icon appears: calendar blue, mail red, chat green and so on. */
 export type Tone = "blue" | "red" | "green" | "amber" | "violet" | "orange" | "gray";
+
+/** steward's logo: a check held between two rails on the brand gradient. Same shapes as scripts/icons.mjs. */
+export function BrandMark() {
+  const id = useId();
+  return (
+    <svg className="brand-mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#2563eb" />
+          <stop offset="1" stopColor="#7c3aed" />
+        </linearGradient>
+      </defs>
+      <rect width="100" height="100" rx="23" fill={`url(#${id})`} />
+      <path d="M25 29V71M75 29V71M39 51L47 59L61 43" fill="none" stroke="#fff" strokeWidth={7.5} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
 export const MenuIcon = () => (
   <Svg>

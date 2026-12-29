@@ -12,7 +12,7 @@ import { Settings } from "./components/Settings.js";
 import { ShortcutHelp } from "./components/ShortcutHelp.js";
 import { TasksPage } from "./components/Tasks.js";
 import { ThreadView } from "./components/ThreadView.js";
-import { ChatIcon, MenuIcon, SettingsIcon, SidebarIcon } from "./icons.js";
+import { BrandMark, ChatIcon, MenuIcon, SettingsIcon, SidebarIcon } from "./icons.js";
 import { link, navigate } from "./links.js";
 import { SHORTCUT_HELP_EVENT, type ShortcutAction, focusComposer, focusTaskAdd, initialShortcutState, isTypingTarget, nextShortcut, openShortcutHelp } from "./shortcuts.js";
 import { refreshThreads, useThreads } from "./threads-store.js";
@@ -269,7 +269,8 @@ export function Header({
       {/* A page's large title takes the brand's place once it has scrolled under the bar. */}
       <div className={title ? "topbar-center titled" : "topbar-center"}>
         <a href="/" onClick={link} className="brand" tabIndex={title ? -1 : undefined} aria-hidden={title ? true : undefined}>
-          steward
+          <BrandMark />
+          <span className="brand-word">steward</span>
         </a>
         {title && (
           <span className="topbar-title" aria-hidden="true">

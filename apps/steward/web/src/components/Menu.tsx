@@ -1,5 +1,5 @@
 import { Fragment, type MouseEvent, useEffect, useRef, useState } from "react";
-import { ActivityIcon, BriefIcon, ChevronIcon, CloseIcon, MailIcon, PlusIcon, SettingsIcon, SidebarIcon, TasksIcon } from "../icons.js";
+import { ActivityIcon, BrandMark, BriefIcon, ChevronIcon, CloseIcon, MailIcon, PlusIcon, SettingsIcon, SidebarIcon, TasksIcon } from "../icons.js";
 import { followInApp, navigate } from "../links.js";
 import { refreshThreads, useThreads } from "../threads-store.js";
 import type { Thread } from "../types.js";
@@ -142,7 +142,8 @@ export function MenuPanel({
     <div className="drawer-inner">
       <div className="drawer-head">
         <a {...to("/")} className="brand" aria-label="steward, home">
-          steward
+          <BrandMark />
+          <span className="brand-word">steward</span>
         </a>
         <div className="drawer-head-actions">
           <a {...to("/")} className="icon-btn" aria-label="New chat" title={sidebar ? "New chat (N)" : "New chat"}>

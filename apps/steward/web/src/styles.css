@@ -107,9 +107,10 @@ ul { padding-left: 20px; }
   .topbar { background: var(--header-bg); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px); }
 }
 .topbar-actions { display: flex; justify-content: flex-end; }
-.brand { justify-self: center; font-weight: 800; font-size: 1.1rem; letter-spacing: -0.03em; color: var(--accent); }
+.brand { justify-self: center; display: inline-flex; align-items: center; gap: 7px; font-weight: 800; font-size: 1.1rem; letter-spacing: -0.03em; color: var(--accent); }
+.brand-mark { width: 22px; height: 22px; flex: none; border-radius: 6px; }
 @supports (background-clip: text) or (-webkit-background-clip: text) {
-  .brand { background: var(--accent-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .brand-word { background: var(--accent-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 }
 /* Brand and collapsed title share one cell and cross-fade. */
 .topbar-center { display: grid; justify-items: center; min-width: 0; }

@@ -1,6 +1,32 @@
-// Generates the PWA icons (plain PNGs, no dependencies): a rounded square with a check mark.
+// Generates steward's icons (no dependencies): a check mark held between two rails, white on the
+// brand's blue-to-violet gradient. It acts, but only inside the rules. One set of shapes, on a
+// 100-unit grid, makes both the SVG favicon and the PNGs, drawn with 4×4 supersampling.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
+
+const FROM = [0x25, 0x63, 0xeb]; // --accent (#2563eb)
+const TO = [0x7c, 0x3a, 0xed]; // --accent-2 (#7c3aed)
+const RADIUS = 23; // corner radius of the rounded tile
+const STROKE = 7.5;
+const RAILS = [
+  [[25, 29], [25, 71]],
+  [[75, 29], [75, 71]],
+];
+const CHECK = [[39, 51], [47, 59], [61, 43]];
+const SEGMENTS = [...RAILS, [CHECK[0], CHECK[1]], [CHECK[1], CHECK[2]]];
+
+const hex = (c) => `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+
+function svg() {
+  const rails = RAILS.map(([[x, y1], [, y2]]) => `M${x} ${y1}V${y2}`).join("");
+  const check = `M${CHECK.map((p) => p.join(" ")).join("L")}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${hex(FROM)}"/><stop offset="1" stop-color="${hex(TO)}"/></linearGradient></defs>
+  <rect width="100" height="100" rx="${RADIUS}" fill="url(#g)"/>
+  <path d="${rails}${check}" fill="none" stroke="#fff" stroke-width="${STROKE}" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+`;
+}
 
 const crcTable = Array.from({ length: 256 }, (_, n) => {
   let c = n;
@@ -21,30 +47,39 @@ const chunk = (type, data) => {
   return Buffer.concat([len, td, crc]);
 };
 
-function png(size, { maskable }) {
-  const bg = [0x1f, 0x4e, 0x79];
-  const fg = [0xff, 0xff, 0xff];
+const distToSegment = (px, py, [ax, ay], [bx, by]) => {
+  const t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)));
+  return Math.hypot(px - (ax + t * (bx - ax)), py - (ay + t * (by - ay)));
+};
+
+// Full-bleed icons (maskable, Apple touch) fill the square, since the platform crops them, and
+// shrink the mark around the centre to keep it well inside the safe zone.
+function png(size, { fullBleed, markScale = 1 }) {
+  const SS = 4;
   const raw = Buffer.alloc((size * 4 + 1) * size);
-  const r = maskable ? 0 : size * 0.22; // corner radius; maskable icons fill the square
-  const inset = maskable ? size * 0.2 : size * 0.12; // keep the mark inside the safe zone
-  const dist = (px, py, ax, ay, bx, by) => {
-    const t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)));
-    return Math.hypot(px - (ax + t * (bx - ax)), py - (ay + t * (by - ay)));
-  };
-  const s = size - 2 * inset;
-  const p1 = [inset + s * 0.18, inset + s * 0.52];
-  const p2 = [inset + s * 0.42, inset + s * 0.74];
-  const p3 = [inset + s * 0.84, inset + s * 0.28];
-  const stroke = s * 0.09;
   for (let y = 0; y < size; y++) {
     raw[y * (size * 4 + 1)] = 0;
     for (let x = 0; x < size; x++) {
-      const cx = Math.min(Math.max(x, r), size - 1 - r);
-      const cy = Math.min(Math.max(y, r), size - 1 - r);
-      const inside = Math.hypot(x - cx, y - cy) <= r || r === 0;
-      const onMark = Math.min(dist(x, y, ...p1, ...p2), dist(x, y, ...p2, ...p3)) <= stroke;
-      const c = onMark ? fg : bg;
-      raw.set([...c, inside ? 255 : 0], y * (size * 4 + 1) + 1 + x * 4);
+      let alpha = 0;
+      let mark = 0;
+      for (let sy = 0; sy < SS; sy++) {
+        for (let sx = 0; sx < SS; sx++) {
+          const u = ((x + (sx + 0.5) / SS) / size) * 100;
+          const v = ((y + (sy + 0.5) / SS) / size) * 100;
+          const cx = Math.min(Math.max(u, RADIUS), 100 - RADIUS);
+          const cy = Math.min(Math.max(v, RADIUS), 100 - RADIUS);
+          if (!fullBleed && Math.hypot(u - cx, v - cy) > RADIUS) continue;
+          alpha++;
+          const mu = 50 + (u - 50) / markScale;
+          const mv = 50 + (v - 50) / markScale;
+          if (SEGMENTS.some(([a, b]) => distToSegment(mu, mv, a, b) <= STROKE / 2)) mark++;
+        }
+      }
+      const t = (x + y) / (2 * (size - 1));
+      const bg = FROM.map((f, i) => f + (TO[i] - f) * t);
+      const k = alpha ? mark / alpha : 0;
+      const c = bg.map((b) => Math.round(b + (255 - b) * k));
+      raw.set([...c, Math.round((alpha / (SS * SS)) * 255)], y * (size * 4 + 1) + 1 + x * 4);
     }
   }
   const ihdr = Buffer.alloc(13);
@@ -61,11 +96,12 @@ function png(size, { maskable }) {
 
 const out = new URL("../web/public/icons/", import.meta.url);
 mkdirSync(out, { recursive: true });
-for (const [name, size, maskable] of [
-  ["icon-192.png", 192, false],
-  ["icon-512.png", 512, false],
-  ["maskable-512.png", 512, true],
-  ["apple-touch-icon.png", 180, true],
+writeFileSync(new URL("icon.svg", out), svg());
+for (const [name, size, opts] of [
+  ["icon-192.png", 192, { fullBleed: false }],
+  ["icon-512.png", 512, { fullBleed: false }],
+  ["maskable-512.png", 512, { fullBleed: true, markScale: 0.8 }],
+  ["apple-touch-icon.png", 180, { fullBleed: true, markScale: 0.9 }],
 ]) {
-  writeFileSync(new URL(name, out), png(size, { maskable }));
+  writeFileSync(new URL(name, out), png(size, opts));
 }
