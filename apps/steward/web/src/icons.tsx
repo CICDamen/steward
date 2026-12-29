@@ -11,6 +11,9 @@ function Svg({ children }: { children: ReactNode }) {
   );
 }
 
+/** The colour a feature wears wherever its icon appears: calendar blue, mail red, chat green and so on. */
+export type Tone = "blue" | "red" | "green" | "amber" | "violet" | "orange" | "gray";
+
 export const MenuIcon = () => (
   <Svg>
     <path d="M4 7h16M4 12h16M4 17h16" />

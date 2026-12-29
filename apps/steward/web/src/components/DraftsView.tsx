@@ -171,7 +171,7 @@ export function DraftSummary({
       )}
       <section className="brief-section">
         <h3>
-          <span className="brief-section-icon">
+          <span className="brief-section-icon" data-tone="red">
             <MailIcon />
           </span>
           <AppLink href="https://mail.google.com/mail/u/0/#drafts" app="Gmail">
@@ -188,7 +188,7 @@ export function DraftSummary({
       {run.chat && (
         <section className="brief-section">
           <h3>
-            <span className="brief-section-icon">
+            <span className="brief-section-icon" data-tone="green">
               <ChatIcon />
             </span>
             Replies for Google Chat

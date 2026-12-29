@@ -87,7 +87,7 @@ function TaskItem({
           {plan.time && <span className="planned">{plan.time}</span>}
           {plan.note && <span className="overdue">{plan.note}</span>}
           {labelsOf(task.labelIds, labels).map((l) => (
-            <span key={l.id} className="label-chip">
+            <span key={l.id} className="label-chip" data-color={l.color}>
               <span className="label-dot" data-color={l.color} />
               {l.name}
             </span>

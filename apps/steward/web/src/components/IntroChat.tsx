@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { api } from "../api.js";
-import { BriefIcon, CalendarIcon, ConflictIcon, MailIcon } from "../icons.js";
+import { BriefIcon, CalendarIcon, ConflictIcon, MailIcon, type Tone } from "../icons.js";
 import { navigate } from "../links.js";
 import type { HomeContext, PartOfDay } from "../types.js";
 import { Composer } from "./Composer.js";
@@ -30,8 +30,8 @@ export function greeting(home: Pick<HomeContext, "partOfDay" | "firstName">): st
 
 /** Scripted opening message and suggestion chips; no model call. */
 export function IntroView({ home, onPrompt, onBrief }: { home: HomeContext; onPrompt: (text: string) => void; onBrief: (threadId: string) => void }) {
-  const chip = (icon: ReactNode, label: string, onClick?: () => void) => (
-    <button type="button" className="prompt-chip" disabled={!onClick} onClick={onClick}>
+  const chip = (icon: ReactNode, label: string, onClick?: () => void, tone?: Tone) => (
+    <button type="button" className="prompt-chip" disabled={!onClick} onClick={onClick} data-tone={tone}>
       {icon}
       {label}
     </button>
@@ -44,12 +44,12 @@ export function IntroView({ home, onPrompt, onBrief }: { home: HomeContext; onPr
         {FOLLOW_UP[home.partOfDay]}
       </div>
       <div className="prompt-chips" role="group" aria-label="Suggestions">
-        {chip(<CalendarIcon />, PROMPTS.next, () => onPrompt(PROMPTS.next))}
+        {chip(<CalendarIcon />, PROMPTS.next, () => onPrompt(PROMPTS.next), "blue")}
         {briefId
-          ? chip(<BriefIcon />, home.brief.status === "failed" ? "Today's brief (failed)" : "Today's brief", () => onBrief(briefId))
+          ? chip(<BriefIcon />, home.brief.status === "failed" ? "Today's brief (failed)" : "Today's brief", () => onBrief(briefId), "amber")
           : chip(<BriefIcon />, "Brief not ready yet")}
-        {chip(<ConflictIcon />, PROMPTS.conflicts, () => onPrompt(PROMPTS.conflicts))}
-        {chip(<MailIcon />, PROMPTS.urgent, () => onPrompt(PROMPTS.urgent))}
+        {chip(<ConflictIcon />, PROMPTS.conflicts, () => onPrompt(PROMPTS.conflicts), "orange")}
+        {chip(<MailIcon />, PROMPTS.urgent, () => onPrompt(PROMPTS.urgent), "red")}
       </div>
     </div>
   );
