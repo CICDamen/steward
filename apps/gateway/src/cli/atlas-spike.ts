@@ -19,6 +19,9 @@ import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 export const CLIENT_NAME = "steward (self-hosted personal assistant, single user)";
 const CLIENT_VERSION = "0.1.0-signin-check";
 export const DEFAULT_REDIRECT_PORT = 33418;
+/** offline_access is what makes Atlas issue a refresh token; without it a sign-in lasts one access token. */
+export const DEFAULT_SCOPE = "atlas:read offline_access";
+const signInScope = (): string => process.env.ATLAS_SCOPE ?? DEFAULT_SCOPE;
 /** The only tool this check may call, with no arguments. Everything else is listing tools. */
 export const READ_TOOL = "list_my_tasks";
 
@@ -80,7 +83,6 @@ export class SpikeProvider implements OAuthClientProvider {
     return this.data.redirectUrl;
   }
   get clientMetadata(): OAuthClientMetadata {
-    const scope = process.env.ATLAS_SCOPE;
     return {
       client_name: CLIENT_NAME,
       software_id: "steward",
@@ -89,7 +91,7 @@ export class SpikeProvider implements OAuthClientProvider {
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
       token_endpoint_auth_method: "none",
-      ...(scope ? { scope } : {}),
+      scope: signInScope(),
     };
   }
   clientInformation(): OAuthClientInformationMixed | undefined {
@@ -282,29 +284,38 @@ export async function signIn(opts: {
     const provider = new SpikeProvider(state, persist, (u) => (authorizationUrl = u), now);
     provider.state = () => oauthState;
     const fetchOpt = opts.fetchFn ? { fetchFn: opts.fetchFn } : {};
+    // The SDK prefers the resource's scopes_supported (only atlas:read) over clientMetadata.scope, so pass it explicitly.
+    const scopeOpt = { scope: signInScope() };
 
     const codePromise = new Promise<string>((resolveCode, reject) => {
       server.on("request", (req, res) => {
         const u = new URL(req.url ?? "/", redirectUrl);
         if (u.pathname !== "/callback") return void res.writeHead(404).end();
+        // A callback carrying another sign-in's state (an older tab or a request Atlas kept pending) is
+        // turned away without ending this sign-in, so the right callback can still arrive.
+        const got = u.searchParams.get("state");
+        if (got !== oauthState) {
+          console.error(`Ignored a callback for another sign-in (state ${got ? fingerprint(got) : "missing"}, expected ${fingerprint(oauthState)}). Still waiting.`);
+          return void res.writeHead(400, { "content-type": "text/plain" }).end("This tab belongs to another sign-in; use the newest one.");
+        }
         const err = u.searchParams.get("error");
         const c = u.searchParams.get("code");
-        if (err || !c || u.searchParams.get("state") !== oauthState) {
+        if (err || !c) {
           res.writeHead(400, { "content-type": "text/plain" }).end("Sign-in failed; see the terminal.");
-          return reject(new Error(err ? `Atlas refused the sign-in: ${err} ${u.searchParams.get("error_description") ?? ""}`.trim() : "missing code or state mismatch"));
+          return reject(new Error(err ? `Atlas refused the sign-in: ${err} ${u.searchParams.get("error_description") ?? ""}`.trim() : "Atlas sent no code."));
         }
         res.writeHead(200, { "content-type": "text/plain" }).end("Done. You can close this tab.");
         resolveCode(c);
       });
     });
 
-    const first = await auth(provider, { serverUrl: opts.atlasUrl, ...fetchOpt }).catch((e: unknown) => {
+    const first = await auth(provider, { serverUrl: opts.atlasUrl, ...scopeOpt, ...fetchOpt }).catch((e: unknown) => {
       throw unwrapAuthError(e);
     });
     if (first !== "REDIRECT" || !authorizationUrl) throw new Error("Atlas did not ask for a browser sign-in.");
     await opts.openUrl(authorizationUrl);
     const code = await codePromise;
-    const second = await auth(provider, { serverUrl: opts.atlasUrl, authorizationCode: code, ...fetchOpt });
+    const second = await auth(provider, { serverUrl: opts.atlasUrl, authorizationCode: code, ...scopeOpt, ...fetchOpt });
     if (second !== "AUTHORIZED") throw new Error("Atlas did not issue tokens for the sign-in.");
     delete state.codeVerifier;
     state.signedInAt = now();

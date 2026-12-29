@@ -1,6 +1,6 @@
 # Atlas sign-in for a service (add-atlas-sync task 1.1)
 
-**Status: not run yet.** Fill in the result tables below. If any row fails, stop `add-atlas-sync`
+**Status: laptop passed (2026-12-29); pod not run yet.** Fill in the pod table below. If any row fails, stop `add-atlas-sync`
 and ask the Atlas team for a supported way in (design D5).
 
 The question: can steward's gateway stay signed in to Atlas without me, using the MCP SDK's OAuth
@@ -22,7 +22,7 @@ Atlas in `atlas-spike.test.ts`). It is not wired into the gateway. It:
 
 | Command | Does |
 | :- | :- |
-| `sign-in` | Laptop only. Browser sign-in with a loopback redirect on `127.0.0.1:33418` (`ATLAS_REDIRECT_PORT`), dynamic client registration, then saves tokens |
+| `sign-in` | Laptop only. Browser sign-in with a loopback redirect on `127.0.0.1:33418` (`ATLAS_REDIRECT_PORT`), dynamic client registration, then saves tokens. A callback carrying another sign-in's `state` is turned away and the sign-in keeps waiting |
 | `check [--read]` | Connects from the saved file, with no browser. If the access token is rejected, the SDK refreshes and the rotated tokens are saved. Reports `expired` (by this machine's clock) and `tokenSaves` (0 = no refresh was needed) |
 | `refresh` | Refreshes now and reports whether the refresh token was replaced |
 | `status` | What's in the state file, without secrets |
@@ -31,7 +31,9 @@ Atlas in `atlas-spike.test.ts`). It is not wired into the gateway. It:
 Environment: `ATLAS_URL` (required for `sign-in`; never commit it), `ATLAS_STATE` or `--state`
 (default `./atlas-spike-state.json`, or `/data/atlas-spike-state.json` in the gateway pod),
 `ATLAS_CLIENT_ID` (a pre-registered client, if Atlas doesn't allow dynamic registration) and
-`ATLAS_SCOPE`. Exit codes: 0 ok, 3 needs a new sign-in, 1 other failure, 2 usage.
+`ATLAS_SCOPE` (default `atlas:read offline_access`). The sign-in passes the scope to the SDK
+explicitly: left alone, the SDK asks for the resource's `scopes_supported`, which is only
+`atlas:read`, and Atlas then issues no refresh token. Exit codes: 0 ok, 3 needs a new sign-in, 1 other failure, 2 usage.
 
 ## Procedure
 
@@ -69,18 +71,25 @@ refresh token on one machine doesn't log out the other.
 
 ## Results
 
-Date: ____  Atlas MCP host: (not recorded here)
+Date: 2026-12-29 (laptop)  Atlas MCP host: (not recorded here)
 
 ### Laptop
 
 | Check | Evidence | Result |
 | :- | :- | :- |
-| Dynamic registration under steward's name accepted | | Not run |
-| Browser sign-in issues a refresh token | | Not run |
-| Tools listed, `list_my_tasks` answers | | Not run |
-| Forced refresh works; refresh token rotates? | | Not run |
-| Refresh after real expiry (`expiresInSeconds` = __) | | Not run |
-| New process connects from the saved file | | Not run |
+| Dynamic registration under steward's name accepted | `clientRegisteredAs: steward (self-hosted personal assistant, single user)`; no pre-registered client needed | Pass |
+| Browser sign-in issues a refresh token | Only with `offline_access` in the requested scope; with `atlas:read` alone, no refresh token. Granted scope `atlas:read offline_access` | Pass |
+| Tools listed, `list_my_tasks` answers | 22 tools, including `list_my_tasks`, `get_task`, `list_tasks`, the project tools, `create_task(s)` and `update_task(s)`; `list_my_tasks` answered (21634 bytes) | Pass |
+| Forced refresh works; refresh token rotates? | Refresh works; the refresh token rotates on every refresh, and the new one is saved | Pass |
+| Refresh after real expiry (`expiresInSeconds` = 900) | `status` showed `expired: true`; `check` refreshed by itself, `tokenSaves: 1` | Pass |
+| New process connects from the saved file | `check` in a new process: `tokenSaves: 0`, 22 tools | Pass |
+
+Notes:
+- Atlas's sign-in can send back a callback for an earlier, unfinished sign-in in the same
+  browser. The script ignores callbacks whose `state` isn't its own; the real helper (task 1.2)
+  must do the same.
+- Atlas advertises only `atlas:read` as a resource scope, yet lists the create and update tools.
+  Whether a write works with this grant is for the write tasks to find out, not this check.
 
 ### Gateway pod
 
