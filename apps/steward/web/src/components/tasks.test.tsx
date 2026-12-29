@@ -99,6 +99,11 @@ describe("task filters", () => {
     expect(bar("?project=2")).toMatch(/<option value="2" selected="">House/);
     expect(bar("")).not.toContain("Old");
     expect(bar("?project=3")).toContain("Old");
+    // Each chip names its current value, and marks one that narrows the list.
+    const chips = [...bar("?project=2&group=project").matchAll(/<label class="filter-chip[^"]*"><span>([^<]*)/g)].map((m) => m[1]);
+    expect(chips).toEqual(["House", "All labels", "Open", "By project"]);
+    expect(bar("?project=2")).toContain('class="filter-chip active"><span>House');
+    expect(bar("")).not.toContain("active");
   });
 });
 

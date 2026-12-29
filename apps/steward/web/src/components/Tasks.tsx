@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { type Dropped, DropHint, useDrop } from "../drop.js";
-import { CalendarIcon, CheckIcon } from "../icons.js";
+import { CalendarIcon, CheckIcon, ChevronDownIcon } from "../icons.js";
 import { navigate } from "../links.js";
 import {
   BLOCKS_PROBLEM,
@@ -129,25 +129,33 @@ export function TaskGroups({
   );
 }
 
+/**
+ * Filters as a row of chips, each naming its current value. A transparent native select covers
+ * each chip, so tapping one opens the platform's own picker and the row never truncates.
+ */
 export function TaskFilterBar({ filters, projects, labels, onChange }: { filters: TaskFilters; projects: Project[]; labels: Label[]; onChange: (f: TaskFilters) => void }) {
-  const select = (label: string, key: keyof TaskFilters, options: [string, string][]) => (
-    <label className="field">
-      {label}
-      <select value={filters[key]} onChange={(e) => onChange({ ...filters, [key]: e.target.value })}>
-        {options.map(([value, name]) => (
-          <option key={value} value={value}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
+  const chip = (label: string, key: keyof TaskFilters, options: [string, string][]) => {
+    const shown = options.find(([value]) => value === filters[key])?.[1] ?? options[0]![1];
+    return (
+      <label className={`filter-chip${filters[key] ? " active" : ""}`}>
+        <span>{shown}</span>
+        <ChevronDownIcon />
+        <select aria-label={label} value={filters[key]} onChange={(e) => onChange({ ...filters, [key]: e.target.value })}>
+          {options.map(([value, name]) => (
+            <option key={value} value={value}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  };
   return (
-    <div className="task-filters">
-      {select("Project", "project", [["", "All projects"], ...choosableProjects(projects, Number(filters.project)).map((p): [string, string] => [String(p.id), p.name]), ["none", "No project"]])}
-      {select("Label", "label", [["", "All labels"], ...labels.map((l): [string, string] => [String(l.id), l.name])])}
-      {select("Status", "status", [["", "Open"], ...Object.entries(STATUS_LABEL)])}
-      {select("Group by", "group", [["", "When"], ["project", "Project"]])}
+    <div className="task-filters" role="group" aria-label="Filters">
+      {chip("Project", "project", [["", "All projects"], ...choosableProjects(projects, Number(filters.project)).map((p): [string, string] => [String(p.id), p.name]), ["none", "No project"]])}
+      {chip("Label", "label", [["", "All labels"], ...labels.map((l): [string, string] => [String(l.id), l.name])])}
+      {chip("Status", "status", [["", "Open"], ...Object.entries(STATUS_LABEL)])}
+      {chip("Group by", "group", [["", "By when"], ["project", "By project"]])}
     </div>
   );
 }

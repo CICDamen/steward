@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.js";
-import { AlertIcon, ChatIcon, MailIcon } from "../icons.js";
+import { AlertIcon, ChatIcon, ChevronDownIcon, MailIcon, SkipIcon } from "../icons.js";
 import { link } from "../links.js";
 import type { DraftItem, DraftRun, DraftsLatest } from "../types.js";
 import { AppLink } from "./BriefView.js";
@@ -197,11 +197,20 @@ export function DraftSummary({
         </section>
       )}
       {skipped.length > 0 && (
-        <section className="brief-section">
-          <h3>
-            Skipped
-            <span className="brief-count">{skipped.length}</span>
-          </h3>
+        // Folded by default: the reasons are there to check, not to read every run.
+        <details className="brief-section fold-section">
+          <summary>
+            <h3>
+              <span className="brief-section-icon">
+                <SkipIcon />
+              </span>
+              Skipped
+              <span className="brief-count">{skipped.length}</span>
+              <span className="fold-chevron">
+                <ChevronDownIcon />
+              </span>
+            </h3>
+          </summary>
           <ul className="skip-list">
             {skipped.map((s) => (
               <li key={s.id}>
@@ -215,7 +224,7 @@ export function DraftSummary({
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       )}
       <p className="muted">
         steward never sends. Review each draft in Gmail, or paste a reply in Google Chat, and send it yourself. Feedback becomes a rule in{" "}

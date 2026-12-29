@@ -27,6 +27,11 @@ export const ChevronIcon = () => (
     <path d="M9 6l6 6-6 6" />
   </Svg>
 );
+export const ChevronDownIcon = () => (
+  <Svg>
+    <path d="M6 9l6 6 6-6" />
+  </Svg>
+);
 export const PlusIcon = () => (
   <Svg>
     <path d="M12 5v14M5 12h14" />
@@ -62,6 +67,12 @@ export const ChatIcon = () => (
 export const WrenchIcon = () => (
   <Svg>
     <path d="M14.7 6.3a4 4 0 0 0 5 5L21 13a6 6 0 0 1-7.6 1.2l-6.2 6.2a2 2 0 0 1-2.8-2.8l6.2-6.2A6 6 0 0 1 11.8 3.8l1.7-1.3z" />
+  </Svg>
+);
+export const SkipIcon = () => (
+  <Svg>
+    <path d="M6 5.5l9 6.5-9 6.5z" />
+    <path d="M18 5.5v13" />
   </Svg>
 );
 export const CheckIcon = () => (

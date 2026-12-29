@@ -215,6 +215,9 @@ export function Menu({
     if (!d) return;
     if (open && !d.open) {
       void refreshThreads();
+      // With autofocus on the dialog itself, showModal focuses the dialog rather than the first
+      // link, so the brand doesn't open wearing a focus ring (iOS shows one on every open).
+      d.setAttribute("autofocus", "");
       d.showModal();
       requestAnimationFrame(() => setShown(true));
     } else if (!open && d.open) {
@@ -237,6 +240,7 @@ export function Menu({
     <dialog
       ref={ref}
       className={`drawer${shown ? " shown" : ""}`}
+      tabIndex={-1}
       aria-label="Menu"
       // Escape fires `cancel`; route it through onClose so the slide-out runs.
       onCancel={(e) => {
