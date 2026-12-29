@@ -87,15 +87,11 @@ I SHALL be able to mark a task done in one tap from the list, undo it right afte
 - **THEN** the task returns to its earlier status
 
 ### Requirement: Delete a task
-I SHALL be able to delete a task that isn't linked to Atlas, after confirming. A task linked to Atlas SHALL NOT be deletable in steward, because Atlas doesn't let tools delete tasks and it would come back.
+I SHALL be able to delete a task after confirming.
 
-#### Scenario: Local task
-- **WHEN** I delete a task that isn't linked to Atlas and confirm
+#### Scenario: Delete after confirming
+- **WHEN** I delete a task and confirm
 - **THEN** the task and its future time blocks are gone
-
-#### Scenario: Linked task
-- **WHEN** I open a task linked to Atlas
-- **THEN** no delete action is offered, and I can mark it done instead
 
 ### Requirement: Tasks are kept
 Tasks, projects and labels SHALL be kept until I delete them. The chat retention job SHALL NOT remove them.
