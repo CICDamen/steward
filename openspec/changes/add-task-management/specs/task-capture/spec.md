@@ -80,7 +80,7 @@ A draft MAY carry a suggested project, labels, due date, priority and estimate. 
 - **THEN** the draft has no project, and no project is created
 
 ### Requirement: Review before saving
-Drafts SHALL be shown for review, and I SHALL be able to edit any field, drop drafts and save the rest in one action. No task SHALL be stored before I save. "Share to Atlas board" and "Block time" SHALL be off on every draft.
+Drafts SHALL be shown for review, and I SHALL be able to edit any field, drop drafts and save the rest in one action. No task SHALL be stored before I save. "Block time" SHALL be off on every draft.
 
 #### Scenario: Drop one, save the rest
 - **WHEN** a capture gives four drafts, I drop one and save

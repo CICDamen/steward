@@ -8,12 +8,7 @@ See proposal.md for motivation. What shapes the approach:
 - **One token today.** The scheduler and the agent call the same `/mcp` endpoint with the same caller token, so every registered tool is visible to the agent.
 - **`decide()` is proved** and works on tool names and action classes. The `approvals` table and the matching logic exist, but nothing creates approvals.
 - **`add-reply-drafts` set the pattern** for a write scope that is broader than needed: a proved gate on the exact method and URL, one guarded transport, and a CI test that it's the only path.
-- **Atlas** is an internal tool at work, reached over MCP. From its tool list and read-only calls:
-  - `list_my_tasks` returns Personal Tasks and assigned project tasks, open and recently done. It has no "changed at" field and no description, which only `get_task` returns.
-  - Writes take an `external_id`, which makes a repeated create an update.
-  - Writing labels replaces the whole list and needs a colour for each label, while task lists are documented to return label names only.
-  - Tasks can't be deleted or moved to another project.
-- **Not confirmed:** how a background service signs in to Atlas. An interactive client on my laptop connects, but a service has not been tried.
+- **Atlas sync** moved to `add-atlas-sync`, with the approvals it needs. Decisions D4, D9 and D11 went with it; the other numbers are kept.
 
 - **The Mac layout is live.** `MenuPanel` renders both the phone drawer and the sidebar shown from 900px. Shortcuts come from the `SHORTCUTS` table, window titles from `sectionLabel`, and pages sit in a 760px column.
 
@@ -22,10 +17,10 @@ See proposal.md for motivation. What shapes the approach:
 **Goals:**
 - Keep the agent's reach exactly as it is: no new tool and no new way to change anything.
 - Make "changes only its own events, notifies nobody" a proved property.
-- Let the parts ship one at a time: tasks and capture, then time blocks, then Atlas.
+- Let the parts ship one at a time: tasks and capture, then time blocks.
 
 **Non-Goals:**
-- Defending against a compromised app pod. Code running there with the app token can write tasks to Atlas and move steward's own blocks. It still can't touch other events or send mail.
+- Defending against a compromised app pod. Code running there with the app token can move steward's own blocks. It still can't touch other events or send mail.
 - An optimal schedule. The planner is greedy and stable.
 
 ## Decisions
@@ -40,9 +35,8 @@ New tables in `steward.db`:
 | `labels`, `task_labels` | name (unique, case-insensitive), colour from Atlas's 12-colour set |
 | `tasks` | the spec's fields, plus `block_time`, `share`, `origin` |
 | `task_blocks` | block ID, task, start, end, state (`pending`, `placed`, `removing`, `past`) |
-| `atlas_links` | task, Atlas task ID, Atlas project ID, last synced field values, sync state, replaced value |
 
-The UI, capture, planner and sync all run in the app, and none of them needs a credential to read tasks.
+The UI, capture and planner all run in the app, and none of them needs a credential to read tasks. `projects.atlas_project_id`, `tasks.share`, `tasks.origin` and the `atlas_sync` job name are already in place for `add-atlas-sync` and stay unused until then.
 
 **Alternative considered:** tasks in the gateway, exposed as tools. Rejected, because it would grow the security boundary with ordinary app data, and nothing in this change lets the agent use tasks.
 
@@ -50,7 +44,7 @@ The UI, capture, planner and sync all run in the app, and none of them needs a c
 
 Each tool gets an `audience`: `agent` (the default) or `app`. `/mcp` serves agent tools with the existing caller token. `/app/mcp` serves every tool with a new `STEWARD_APP_TOKEN`. Each endpoint has its own executor over its own registry, so an app tool called on `/mcp` is `unknown_tool` by the proved rule I1, not by a filter.
 
-The agent's options and environment never contain the app token, and a test asserts it. A missing app token makes the gateway unready only when time blocking or Atlas is enabled.
+The agent's options and environment never contain the app token, and a test asserts it. A missing app token makes the gateway unready only when time blocking is enabled.
 
 **Alternative considered:** one endpoint with a header saying who's calling. Rejected, because the agent process holds the token that would make that claim.
 
@@ -60,19 +54,12 @@ The agent's options and environment never contain the app token, and a test asse
 | :- | :- | :- | :- |
 | `time_block_put`, `time_block_remove` | `write_internal` | no | app |
 | `time_blocks_state` | `read` | no | app |
-| `atlas_my_tasks`, `atlas_task`, `atlas_projects` | `read` | yes | app |
-| `atlas_personal_task_update` | `write_internal` | no | app |
-| `atlas_board_task_write` | `send` | no | app |
 
-Blocks are private, have no guests and belong to steward, so they reach nobody else. That includes removing them, which is why `time_block_remove` isn't `delete`: it can only remove what steward made. A project board is read by colleagues, so writing to it is `send`. `decide()` and its proofs don't change.
+Blocks are private, have no guests and belong to steward, so they reach nobody else. That includes removing them, which is why `time_block_remove` isn't `delete`: it can only remove what steward made. `decide()` and its proofs don't change. The Atlas tools are classed in `add-atlas-sync`.
 
 ### D4. Saving is the approval
 
-For a board write, the app's save handler does two things in one request: `POST /approvals` with session, tool and arguments, then the tool call with the same three. The gateway validates the arguments and computes the hash. The approval lasts `approvals.ttlSeconds` and is used once.
-
-Only route handlers for my requests may create approvals. The function takes the request context, and a CI test fails if the scheduler, sync job, planner or capture modules import it. A failed board write has used up its approval, so repeating it needs a new click. That is why Retry is manual for boards, while Personal Task updates can repeat at the next sync.
-
-**Alternative considered:** a queue that keeps retrying board writes. Rejected, because an approval would then have to outlive the action it stands for.
+Moved to `add-atlas-sync`.
 
 ### D5. Capture is a tool-less model run
 
@@ -122,21 +109,7 @@ The planner runs every 15 minutes in working hours, and 5 seconds after the last
 
 ### D9. Atlas sync compares with the last synced values
 
-Atlas gives no change time, so `atlas_links` keeps the field values from the last sync. For each field:
-
-| Atlas since last sync | Mine since last sync | Result |
-| :- | :- | :- |
-| same | same | nothing |
-| changed | same | take Atlas's |
-| same | changed | keep mine, still "Not synced" |
-| changed | changed | take Atlas's, keep mine as the replaced value |
-
-- **Status** is compared by category (to do, in progress, done). A write sends `done: true` or `false`, or a column of the target category, and only when the category changed. Custom columns survive.
-- **Priority** maps by name. A level the board doesn't have is left out.
-- **Notes** come from `get_task` at import and when I open the task. Before my change to notes is sent, they are read again and compared the same way.
-- **Labels** are sent when a task is first shared, and imported by name once. After that they're separate, because replacing a list without knowing its colours could recolour colleagues' labels.
-- **Creates** use the steward task ID as `external_id`.
-- **Assignee** is my people ID, found by matching `owner.emails` with the project's team.
+Moved to `add-atlas-sync`.
 
 ### D10. The Tasks page fits both layouts
 
@@ -147,18 +120,14 @@ Atlas gives no change time, so `atlas_links` keeps the field values from the las
 
 ### D11. Atlas connection
 
-The gateway uses the MCP SDK's client with an `OAuthClientProvider`. A local helper, `auth:atlas`, mirrors `auth:google`: browser sign-in with a loopback redirect, and the result written to a file for a Kubernetes Secret. Refreshed credentials go to a gateway table and win over the Secret, until the Secret changes. The address comes from `atlas.url` in the private deployment config, never from this public repo; Atlas can't be enabled without it. Allowed Atlas operations are a constant list, checked in the one function that calls them.
-
-Task 8.1 tests this before anything else is built for Atlas. It uses an honest client name. If Atlas refuses the client or gives no lasting sign-in, I ask the Atlas team for a supported way in, and groups 8 and 9 wait. Groups 1 to 7 don't depend on them.
+Moved to `add-atlas-sync`.
 
 ## Risks / Trade-offs
 
-- **[Risk] Atlas sign-in for a service isn't possible.** → D11: tested first, and the rest ships without it.
 - **[Risk] The Google token can change any event on calendars I own.** → D6. The token stays in the gateway pod.
 - **[Risk] Someone with edit access to my calendar can read private titles.** → I accept this. Ordinary colleagues see only busy.
 - **[Risk] Tasks have no backup.** Losing the volume loses steward-only tasks. → Called out in the README. A backup of the volume belongs in `homelab-k3s` and should come before I rely on this.
-- **[Risk] Client data on my homelab and in captures.** → Off by default for Atlas. I should check that this fits my employer's rules before I enable it.
-- **[Risk] The Atlas tools change shape.** → Results are parsed with strict schemas for the fields used. A mismatch fails the sync without changing tasks.
+- **[Risk] Client data in captures.** → Pasted screenshots go to the model provider. I should check that this fits my employer's rules before I paste work material.
 - **[Trade-off] Two caller tokens** to manage instead of one.
 - **[Trade-off] Up to 15 minutes** before a block moves away from a new meeting.
 
@@ -167,7 +136,6 @@ Task 8.1 tests this before anything else is built for Atlas. It uses an honest c
 1. Archive `add-reply-drafts` and `add-mac-desktop-app`, so that the scope requirement and the `desktop-app` changes here build on them.
 2. Ship groups 1 to 3. No new credentials are needed.
 3. Ship groups 4 to 7 with `timeBlocks.enabled: false`. Add the app token Secret to both pods, run `auth:google` again, replace the `gateway-google` Secret, then enable it.
-4. Ship groups 8 and 9 with `atlas.enabled: false`. Run `auth:atlas`, create its Secret, then enable it.
 
 Database migrations only add tables, except `agent_runs` and `job_runs`. Their `CHECK` lists can't be altered, so they are rebuilt the way the reply-drafts migration does it.
 
