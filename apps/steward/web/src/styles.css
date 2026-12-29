@@ -728,3 +728,7 @@ button.danger { background: transparent; color: var(--danger); }
 .example-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 .example-pair pre { margin: var(--space-1) 0 0; white-space: pre-wrap; font: inherit; font-size: var(--text-s); }
 @media (max-width: 520px) { .example-pair { grid-template-columns: 1fr; } }
+
+/* After a tap or click, no focus rings: they are for keyboard users (see input-modality.ts). Last, to win over the rings above. */
+html[data-input="pointer"] :focus-visible,
+html[data-input="pointer"] .filter-chip:has(select:focus-visible) { outline: none; }
