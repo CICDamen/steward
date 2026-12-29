@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests",
     "auth:google": "node dist/cli/auth-google.js",
-    "check:drafts": "node dist/cli/check-drafts.js"
+    "check:drafts": "node dist/cli/check-drafts.js",
+    "check:atlas": "node dist/cli/atlas-signin-check.js"
   },
   "dependencies": {
     "@googleapis/calendar": "20.2.0",
