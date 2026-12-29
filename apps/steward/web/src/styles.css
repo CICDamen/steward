@@ -124,6 +124,10 @@ ul { padding-left: 20px; }
 button { font: inherit; border: 0; border-radius: var(--radius-m); padding: 10px 16px; min-height: var(--tap); background: var(--accent-grad);
   color: var(--accent-text); cursor: pointer; transition: background-color 0.15s, transform 0.1s, box-shadow 0.15s; }
 button:active:not(:disabled) { transform: scale(0.97); }
+/* Rows, links and chips darken under a finger, since touch screens get no hover. */
+:is(.drawer-item, .filter-chip, .prompt-chip, .fold-section summary, .more-menu-list button, .event summary, .reason-summary a, a.stat, .recent-toggle):active { background: var(--surface-2); }
+.task-open:active { background: var(--surface-2); }
+.icon-btn:active:not(:disabled) { background: var(--surface-2); }
 button:disabled { opacity: 0.45; cursor: default; }
 button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--line); }
 .notice { margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-m); background: var(--danger-soft); color: var(--text); }
@@ -493,7 +497,17 @@ dialog.shortcut-help::backdrop { background: var(--backdrop); }
 .filter-chip:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .task-groups { display: flex; flex-direction: column; gap: var(--space-4); }
 .task-list { list-style: none; margin: 0; padding: 0; }
-.task { display: flex; align-items: flex-start; gap: var(--space-1); }
+/* A row is a body over a swipe layer: the body slides aside to show the action underneath. */
+.task { position: relative; touch-action: pan-y; }
+.task:has(.task-swipe) { overflow: hidden; }
+.task-body { position: relative; display: flex; align-items: flex-start; gap: var(--space-1); background: var(--surface-1); transition: transform 0.22s var(--ease); }
+.task-swipe { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 var(--space-5); border-radius: var(--radius-s); color: #fff; }
+.task-swipe.finish { justify-content: flex-start; background: color-mix(in srgb, var(--ok) 55%, var(--surface-1)); }
+.task-swipe.book { justify-content: flex-end; background: color-mix(in srgb, var(--accent) 55%, var(--surface-1)); }
+.task-swipe.finish.armed { background: var(--ok); }
+.task-swipe.book.armed { background: var(--accent); }
+.task-swipe .icon { transition: transform 0.15s var(--ease); }
+.task-swipe.armed .icon { transform: scale(1.2); }
 .task + .task { border-top: 1px solid var(--line); }
 .task-check { flex: none; display: grid; place-items: center; width: var(--tap); padding: 0; background: transparent; color: transparent; }
 .task-check span { display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid var(--text-muted); border-radius: 50%; }
@@ -527,9 +541,10 @@ dialog.shortcut-help::backdrop { background: var(--backdrop); }
 .task.leaving { animation: task-out 0.3s var(--ease) 0.12s forwards; pointer-events: none; }
 @keyframes pop { 50% { transform: scale(1.25); } }
 /* A task just added slides in, lit for a moment. */
-.task.fresh { animation: task-in 0.3s var(--ease), flash 1.6s ease-out; border-radius: var(--radius-s); }
+.task.fresh { animation: task-in 0.3s var(--ease); }
+.task.fresh .task-body { animation: flash 1.6s ease-out; border-radius: var(--radius-s); }
 @keyframes task-in { from { opacity: 0; transform: translateY(-6px); } }
-@keyframes flash { 0%, 30% { background: var(--accent-soft); } 100% { background: transparent; } }
+@keyframes flash { 0%, 30% { background: var(--accent-soft); } 100% { background: var(--surface-1); } }
 @keyframes task-out { to { opacity: 0; transform: translateX(16px); } }
 .empty-state { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-6) var(--space-4); text-align: center; }
 .empty-state p { margin: 0; }
@@ -586,7 +601,18 @@ dialog.modal[open], dialog.shortcut-help[open] { animation: dialog-in 0.22s var(
 dialog.modal[open]::backdrop, dialog.shortcut-help[open]::backdrop { animation: fade-in 0.22s ease; }
 @keyframes dialog-in { from { opacity: 0; transform: scale(0.96); } }
 @keyframes fade-in { from { opacity: 0; } }
+.sheet-grabber { display: none; }
+/* Leaving: a fade and slight shrink, the backdrop fading with it. */
+dialog.modal { transition: opacity 0.2s ease, transform 0.2s var(--ease); }
+dialog.modal::backdrop { transition: opacity 0.2s ease; }
+dialog.modal.closing { opacity: 0; transform: scale(0.96); }
+dialog.modal.closing::backdrop { opacity: 0; }
 @media (max-width: 600px) {
+  /* A sheet slides back down instead, and can be pulled down by its handle or title row. */
+  dialog.modal.closing { opacity: 1; transform: translateY(100%); }
+  /* A thin bar to see, in a taller strip to grab. */
+  .sheet-grabber { display: block; width: 56px; height: 21px; margin: calc(-1 * var(--space-2)) auto 0; padding: 8px 8px; border-radius: var(--radius-pill); background: var(--line); background-clip: content-box; }
+  dialog.modal :is(.sheet-grabber, .modal-head) { touch-action: none; }
   dialog.modal { width: 100%; max-width: 100%; max-height: calc(100dvh - var(--space-6) - env(safe-area-inset-top)); margin: auto 0 0; border-radius: var(--radius-l) var(--radius-l) 0 0; }
   dialog.modal .modal-inner { padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom)); }
   dialog.modal[open] { animation: sheet-up 0.3s var(--ease); }

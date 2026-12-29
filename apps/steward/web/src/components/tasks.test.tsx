@@ -332,6 +332,16 @@ describe("booking time", () => {
     expect(h.match(/class="skeleton-row"/g)).toHaveLength(5);
   });
 
+  it("draws each row as a body over a swipe layer that only appears mid-swipe", () => {
+    const h = groups([task("a")]);
+    expect(h).toContain('<li class="task"><div class="task-body">');
+    expect(h).not.toContain("task-swipe");
+  });
+
+  it("gives a dialog a handle to drag it down by, shown on phones only", () => {
+    expect(html(<TaskManage projects={projects} labels={labels} actions={{} as never} onClose={noop} />)).toContain('<div class="sheet-grabber" aria-hidden="true">');
+  });
+
   it("lights up a task just added, and only that one", () => {
     const h = html(<TaskGroups tasks={[task("a"), task("b")]} today={TODAY} projects={projects} labels={labels} filtered={false} freshId="b" onToggle={noop} onOpen={noop} onBook={noop} />);
     expect(h.match(/class="task fresh"/g)).toHaveLength(1);

@@ -6,7 +6,7 @@ import { isTypingTarget } from "../shortcuts.js";
 import { CAPTURE, type CaptureImage, acceptFiles, base64Of, prepareImage, taskErrorText } from "../tasks.js";
 import type { Label, Project, TaskDraft } from "../types.js";
 import { DropZone } from "./DropZone.js";
-import { Modal } from "./Modal.js";
+import { Modal, useClosing } from "./Modal.js";
 import { TaskFields } from "./TaskForm.js";
 
 /** The input step: text, attached images, and why the last try failed. */
@@ -213,21 +213,23 @@ export function CaptureDialog({
       .catch((e: Error) => !abort.signal.aborted && setError(e.message))
       .finally(() => setBusy(false));
   };
+  // Asking before closing happens first; only then does the dialog animate away.
+  const leave = useClosing(onClose);
   const save = () => {
     setBusy(true);
     setError(null);
-    onSave(drafts!.map(({ key: _key, ...d }) => d)).then(onClose, (e: Error) => {
+    onSave(drafts!.map(({ key: _key, ...d }) => d)).then(leave.close, (e: Error) => {
       setError(taskErrorText(e.message));
       setBusy(false);
     });
   };
   const close = () => {
     const work = drafts ? drafts.length > 0 : text.trim() !== "" || images.length > 0;
-    if (!work || confirm("Close without saving? Nothing here is kept.")) onClose();
+    if (!work || confirm("Close without saving? Nothing here is kept.")) leave.close();
   };
 
   return (
-    <Modal title={drafts ? "Check the tasks" : "Make tasks from text or images"} onClose={close} onDropped={drafts || busy ? undefined : addDropped}>
+    <Modal title={drafts ? "Check the tasks" : "Make tasks from text or images"} onClose={close} closing={leave.closing} onDropped={drafts || busy ? undefined : addDropped}>
       {drafts ? (
         <CaptureReview drafts={drafts} projects={projects} labels={labels} error={error} busy={busy} onChange={setDrafts} onSave={save} onBack={() => (setDrafts(null), setError(null))} />
       ) : (

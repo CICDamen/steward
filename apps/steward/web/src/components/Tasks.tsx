@@ -31,6 +31,66 @@ import { Skeleton } from "./Skeleton.js";
 
 /** How long the tick and slide-away play before a finished task is saved. */
 const FINISH_MS = 420;
+/** How far a row is swiped before letting go acts. */
+const SWIPE_PX = 80;
+
+/**
+ * Swiping a row on a touch screen: it follows the finger sideways, and letting go past SWIPE_PX
+ * runs the action for that side. A vertical move is left to the page's scroll. The tap that ends
+ * a swipe is swallowed, so it doesn't also open the task.
+ */
+function useSwipe(onRight: () => void, onLeft: (() => void) | null) {
+  const [dx, setDx] = useState(0);
+  const start = useRef<{ x: number; y: number; active: boolean } | null>(null);
+  // The click a browser may send after a swipe; not every browser sends one, so it expires.
+  const swallowUntil = useRef(0);
+  const end = (act: boolean) => {
+    const s = start.current;
+    start.current = null;
+    if (!s?.active) return;
+    swallowUntil.current = performance.now() + 400;
+    if (act && dx > SWIPE_PX) {
+      // Finishing: the row fades out where it is, over its green layer; back in place if it stays.
+      onRight();
+      setTimeout(() => setDx(0), 1000);
+      return;
+    }
+    setDx(0);
+    if (act && dx < -SWIPE_PX && onLeft) onLeft();
+  };
+  const handlers = {
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      if (e.pointerType !== "touch") return;
+      start.current = { x: e.clientX, y: e.clientY, active: false };
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+      const s = start.current;
+      if (!s) return;
+      const mx = e.clientX - s.x;
+      if (!s.active) {
+        if (Math.abs(mx) < 10) return;
+        if (Math.abs(e.clientY - s.y) > Math.abs(mx)) {
+          start.current = null;
+          return;
+        }
+        s.active = true;
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }
+      // Past the threshold the row moves at a third of the finger's pace, so it feels held.
+      const clamp = (v: number) => (Math.abs(v) <= SWIPE_PX ? v : Math.sign(v) * (SWIPE_PX + (Math.abs(v) - SWIPE_PX) / 3));
+      setDx(clamp(onLeft ? mx : Math.max(0, mx)));
+    },
+    onPointerUp: () => end(true),
+    onPointerCancel: () => end(false),
+    onClickCapture: (e: React.MouseEvent) => {
+      if (performance.now() > swallowUntil.current) return;
+      swallowUntil.current = 0;
+      e.stopPropagation();
+      e.preventDefault();
+    },
+  };
+  return { dx, handlers };
+}
 
 function TaskItem({
   task,
@@ -77,36 +137,46 @@ function TaskItem({
     setLeaving(true);
     setTimeout(onToggle, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : FINISH_MS);
   };
+  // Swipe right to finish (or reopen), left to book time. The buttons stay for mouse and keyboard.
+  const swipe = useSwipe(finish, done ? null : onBook);
+  const side = swipe.dx > 0 ? "finish" : swipe.dx < 0 ? "book" : null;
   return (
-    <li ref={row} className={`task${leaving ? " leaving" : fresh ? " fresh" : ""}`}>
-      <button type="button" className={`task-check${done || leaving ? " done" : ""}`} aria-label={`${done ? "Reopen" : "Finish"} ${task.title}`} onClick={finish}>
-        <span>
-          <CheckIcon />
-        </span>
-      </button>
-      <button type="button" className="task-open" onClick={onOpen}>
-        <span className="task-title">{task.title}</span>
-        <span className="task-meta">
-          {project && <span>{project}</span>}
-          {task.status === "in_progress" && <span>In progress</span>}
-          {due && <span className={due.overdue && !done ? "overdue" : undefined}>{done ? `Due ${task.dueDate}` : due.text}</span>}
-          {task.priority && <span>{PRIORITY_LABEL[task.priority]}</span>}
-          {task.estimateMinutes !== null && <span>{minutesText(task.estimateMinutes)}</span>}
-          {plan.time && <span className="planned">{plan.time}</span>}
-          {plan.note && <span className="overdue">{plan.note}</span>}
-          {labelsOf(task.labelIds, labels).map((l) => (
-            <span key={l.id} className="label-chip" data-color={l.color}>
-              <span className="label-dot" data-color={l.color} />
-              {l.name}
-            </span>
-          ))}
-        </span>
-      </button>
-      {!done && (
-        <button type="button" className="icon-btn task-book" aria-label={`Book time for ${task.title}`} title="Book time" onClick={onBook}>
-          <CalendarIcon />
-        </button>
+    <li ref={row} className={`task${leaving ? " leaving" : fresh ? " fresh" : ""}`} {...swipe.handlers}>
+      {side && (
+        <div className={`task-swipe ${side}${Math.abs(swipe.dx) > SWIPE_PX ? " armed" : ""}`} aria-hidden="true">
+          {side === "finish" ? <CheckIcon /> : <CalendarIcon />}
+        </div>
       )}
+      <div className="task-body" style={swipe.dx ? { transform: `translateX(${swipe.dx}px)`, transition: "none" } : undefined}>
+        <button type="button" className={`task-check${done || leaving ? " done" : ""}`} aria-label={`${done ? "Reopen" : "Finish"} ${task.title}`} onClick={finish}>
+          <span>
+            <CheckIcon />
+          </span>
+        </button>
+        <button type="button" className="task-open" onClick={onOpen}>
+          <span className="task-title">{task.title}</span>
+          <span className="task-meta">
+            {project && <span>{project}</span>}
+            {task.status === "in_progress" && <span>In progress</span>}
+            {due && <span className={due.overdue && !done ? "overdue" : undefined}>{done ? `Due ${task.dueDate}` : due.text}</span>}
+            {task.priority && <span>{PRIORITY_LABEL[task.priority]}</span>}
+            {task.estimateMinutes !== null && <span>{minutesText(task.estimateMinutes)}</span>}
+            {plan.time && <span className="planned">{plan.time}</span>}
+            {plan.note && <span className="overdue">{plan.note}</span>}
+            {labelsOf(task.labelIds, labels).map((l) => (
+              <span key={l.id} className="label-chip" data-color={l.color}>
+                <span className="label-dot" data-color={l.color} />
+                {l.name}
+              </span>
+            ))}
+          </span>
+        </button>
+        {!done && (
+          <button type="button" className="icon-btn task-book" aria-label={`Book time for ${task.title}`} title="Book time" onClick={onBook}>
+            <CalendarIcon />
+          </button>
+        )}
+      </div>
     </li>
   );
 }
