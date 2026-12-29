@@ -59,6 +59,8 @@ describe("run summary", () => {
     for (const reason of ["asks Anna, not you", "informational, no request", "cap reached"]) expect(t).toContain(reason);
     expect(t).not.toContain("ana@example.com");
     expect(t).toContain("steward never sends");
+    // An empty section's zero fades back.
+    expect(html(<DraftSummary run={{ ...RUN, items: [] }} />)).toContain('<span class="brief-count zero">0</span>');
     // The skips sit in a card that starts folded.
     expect(out).toContain('<details class="brief-section fold-section"><summary>');
   });

@@ -3,6 +3,7 @@ import { Refusals } from "./Refusals.js";
 import { SessionTrace } from "./SessionTrace.js";
 import { Timeline } from "./Timeline.js";
 import { ActivityTabs } from "./parts.js";
+import { LargeTitle } from "../../topbar.js";
 
 /** The Activity section: what the agent did, what was refused and why, and whether the log is intact. */
 export function Activity({ path, search }: { path: string; search: string }) {
@@ -10,7 +11,7 @@ export function Activity({ path, search }: { path: string; search: string }) {
   return (
     <div className="page activity">
       <header className="activity-head">
-        <h2>Activity</h2>
+        <LargeTitle>Activity</LargeTitle>
         <ActivityTabs path={path} />
       </header>
       {session ? (

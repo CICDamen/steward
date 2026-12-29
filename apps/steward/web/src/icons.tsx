@@ -32,6 +32,11 @@ export const ChevronDownIcon = () => (
     <path d="M6 9l6 6 6-6" />
   </Svg>
 );
+export const MoreIcon = () => (
+  <Svg>
+    <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={3} />
+  </Svg>
+);
 export const PlusIcon = () => (
   <Svg>
     <path d="M12 5v14M5 12h14" />

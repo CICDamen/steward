@@ -3,8 +3,9 @@ import { api } from "../api.js";
 import { AlertIcon, ChatIcon, ChevronDownIcon, MailIcon, SkipIcon } from "../icons.js";
 import { link } from "../links.js";
 import type { DraftItem, DraftRun, DraftsLatest } from "../types.js";
-import { AppLink } from "./BriefView.js";
+import { AppLink, Count } from "./BriefView.js";
 import { LiveDraftsTabs } from "./DraftsTabs.js";
+import { LargeTitle } from "../topbar.js";
 
 /** What a failed run's summary says, by its error code. */
 export const RUN_FAILURES: Record<NonNullable<DraftRun["error"]>, string> = {
@@ -59,7 +60,7 @@ export function senderName(from: string): string {
 }
 
 export function runTime(ms: number): string {
-  return new Date(ms).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+  return new Date(ms).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false });
 }
 
 /** A draft entry: sender, subject, a link that opens the draft in Gmail, and a feedback box. */
@@ -158,7 +159,7 @@ export function DraftSummary({
   return (
     <div className="brief drafts">
       <div className="brief-head">
-        <h2>Reply drafts</h2>
+        <LargeTitle>Reply drafts</LargeTitle>
         <p className="brief-generated">
           {run.trigger === "manual" ? "Run by you" : "Scheduled run"}, {runTime(run.startedAt)}
         </p>
@@ -176,7 +177,7 @@ export function DraftSummary({
           <AppLink href="https://mail.google.com/mail/u/0/#drafts" app="Gmail">
             Drafts in Gmail
           </AppLink>
-          <span className="brief-count">{drafts.length}</span>
+          <Count n={drafts.length} />
         </h3>
         {drafts.length === 0 ? (
           <p className="brief-empty">No drafts in this run.</p>
@@ -191,7 +192,7 @@ export function DraftSummary({
               <ChatIcon />
             </span>
             Replies for Google Chat
-            <span className="brief-count">{chats.length}</span>
+            <Count n={chats.length} />
           </h3>
           {run.chat !== "ok" ? <p className="brief-empty failed">{CHAT_PROBLEMS[run.chat]}</p> : chats.length === 0 ? <p className="brief-empty">No replies in this run.</p> : list(chats)}
         </section>
@@ -205,7 +206,7 @@ export function DraftSummary({
                 <SkipIcon />
               </span>
               Skipped
-              <span className="brief-count">{skipped.length}</span>
+              <Count n={skipped.length} />
               <span className="fold-chevron">
                 <ChevronDownIcon />
               </span>

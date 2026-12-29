@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { openShortcutHelp } from "../shortcuts.js";
 import type { Device } from "../types.js";
+import { LargeTitle } from "../topbar.js";
 
 const DEVICE_KEY = "steward.pushDeviceId";
 
@@ -201,7 +202,7 @@ export function Settings() {
 
   return (
     <div className="page">
-      <h2>Settings</h2>
+      <LargeTitle>Settings</LargeTitle>
       <section>
         <h3>Notifications</h3>
         {!supported ? (

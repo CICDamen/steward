@@ -1,4 +1,4 @@
-import { type MouseEvent, useEffect, useRef, useState } from "react";
+import { Fragment, type MouseEvent, useEffect, useRef, useState } from "react";
 import { ActivityIcon, BriefIcon, ChevronIcon, CloseIcon, MailIcon, PlusIcon, SettingsIcon, SidebarIcon, TasksIcon } from "../icons.js";
 import { followInApp, navigate } from "../links.js";
 import { refreshThreads, useThreads } from "../threads-store.js";
@@ -24,7 +24,19 @@ export function recentRows(threads: Thread[], path: string, openThread: Thread |
   return rows;
 }
 
-/** Recent conversations under a heading that folds them away. */
+/** The heading a conversation's day goes under: Today, Yesterday, a weekday this week, then a date. */
+export function dayLabel(ms: number, now = Date.now()): string {
+  const start = (t: number) => new Date(t).setHours(0, 0, 0, 0);
+  const days = Math.round((start(now) - start(ms)) / 86_400_000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  const d = new Date(ms);
+  if (days < 7) return d.toLocaleDateString("en-GB", { weekday: "long" });
+  const sameYear = d.getFullYear() === new Date(now).getFullYear();
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
+/** Recent conversations under a heading that folds them away, grouped by the day they last changed. */
 export function RecentThreads({
   threads,
   path,
@@ -56,14 +68,29 @@ export function RecentThreads({
         <p className="muted drawer-item">No conversations yet.</p>
       ) : (
         <ul className="drawer-threads">
-          {rows.map((t) => (
-            <li key={t.id}>
-              <a className="drawer-item" href={`/t/${t.id}`} aria-current={path === `/t/${t.id}` ? "page" : undefined} onClick={(e) => followInApp(e, () => go(`/t/${t.id}`))}>
-                <span className="name">{threadTitle(t)}</span>
-                <span className="when">{new Date(t.updatedAt).toLocaleDateString()}</span>
-              </a>
-            </li>
-          ))}
+          {rows.map((t, i) => {
+            const day = dayLabel(t.updatedAt);
+            return (
+              <Fragment key={t.id}>
+                {(i === 0 || dayLabel(rows[i - 1]!.updatedAt) !== day) && (
+                  <li className="recent-day" aria-hidden="true">
+                    {day}
+                  </li>
+                )}
+                <li>
+                  <a
+                    className="drawer-item"
+                    href={`/t/${t.id}`}
+                    aria-current={path === `/t/${t.id}` ? "page" : undefined}
+                    aria-label={`${threadTitle(t)}, ${day}`}
+                    onClick={(e) => followInApp(e, () => go(`/t/${t.id}`))}
+                  >
+                    <span className="name">{threadTitle(t)}</span>
+                  </a>
+                </li>
+              </Fragment>
+            );
+          })}
           {threads.length > RECENT_SHOWN && (
             <li>
               <button type="button" className="drawer-item show-all" onClick={() => setAll(!all)}>

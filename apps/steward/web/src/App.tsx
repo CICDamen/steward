@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { api } from "./api.js";
 import { ConflictList } from "./components/ConflictList.js";
 import { BriefsPage } from "./components/Briefs.js";
@@ -17,6 +18,7 @@ import { SHORTCUT_HELP_EVENT, type ShortcutAction, focusComposer, initialShortcu
 import { refreshThreads, useThreads } from "./threads-store.js";
 import { refreshPendingRules, usePendingRules } from "./style-pending.js";
 import { useDocumentTitle } from "./title.js";
+import { LargeTitle, useCollapsedTitle, useScrolled } from "./topbar.js";
 import type { ConflictPair, Thread } from "./types.js";
 import { setPref, togglePref, usePref } from "./ui-prefs.js";
 
@@ -27,10 +29,16 @@ function refreshNav() {
 
 function usePath(): { path: string; search: string } {
   const [loc, setLoc] = useState({ path: location.pathname, search: location.search });
+  const shown = useRef(loc.path);
   useEffect(() => {
     // Every navigation refreshes the lists and counts in the navigation, which covers a chat just started.
     const on = () => {
-      setLoc({ path: location.pathname, search: location.search });
+      const next = { path: location.pathname, search: location.search };
+      // A new page fades in where the browser can; a changed filter on the same page just updates.
+      const fade = next.path !== shown.current && typeof document.startViewTransition === "function" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      shown.current = next.path;
+      if (fade) document.startViewTransition(() => flushSync(() => setLoc(next)));
+      else setLoc(next);
       refreshNav();
     };
     addEventListener("popstate", on);
@@ -214,7 +222,7 @@ function Conflicts() {
   }, []);
   return (
     <div className="page">
-      <h2>Overlapping events today</h2>
+      <LargeTitle>Overlapping events today</LargeTitle>
       {err ? <p className="muted">{err}</p> : data === null ? <p className="muted">Loading…</p> : <ConflictList conflicts={data} />}
     </div>
   );
@@ -232,8 +240,10 @@ export function Header({
   menuButton?: React.Ref<HTMLButtonElement>;
   unseen?: number;
 }) {
+  const title = useCollapsedTitle();
+  const scrolled = useScrolled(typeof location === "undefined" ? "" : location.pathname);
   return (
-    <header className="topbar">
+    <header className={scrolled ? "topbar scrolled" : "topbar"}>
       <button
         ref={menuButton}
         type="button"
@@ -246,9 +256,17 @@ export function Header({
         <MenuIcon />
         {unseen > 0 && <span className="dot" aria-hidden="true" />}
       </button>
-      <a href="/" onClick={link} className="brand">
-        steward
-      </a>
+      {/* A page's large title takes the brand's place once it has scrolled under the bar. */}
+      <div className={title ? "topbar-center titled" : "topbar-center"}>
+        <a href="/" onClick={link} className="brand" tabIndex={title ? -1 : undefined} aria-hidden={title ? true : undefined}>
+          steward
+        </a>
+        {title && (
+          <span className="topbar-title" aria-hidden="true">
+            {title}
+          </span>
+        )}
+      </div>
       <div className="topbar-actions">
         <a href="/settings" onClick={link} className="icon-btn" aria-label="Settings">
           <SettingsIcon />

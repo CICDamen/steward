@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { type Dropped, DropHint, useDrop } from "../drop.js";
-import { CalendarIcon, CheckIcon, ChevronDownIcon } from "../icons.js";
+import { CalendarIcon, CheckIcon, ChevronDownIcon, MoreIcon, PlusIcon } from "../icons.js";
 import { navigate } from "../links.js";
 import {
   BLOCKS_PROBLEM,
@@ -21,11 +21,15 @@ import {
   plannedText,
   taskErrorText,
 } from "../tasks.js";
+import { LargeTitle } from "../topbar.js";
 import type { Label, PlannedTime, Project, Task, TimeBlockStatus } from "../types.js";
 import { BookTime } from "./BookTime.js";
 import { CaptureDialog } from "./Capture.js";
 import { TaskForm } from "./TaskForm.js";
 import { TaskManage } from "./TaskManage.js";
+
+/** How long the tick and slide-away play before a finished task is saved. */
+const FINISH_MS = 420;
 
 function TaskItem({
   task,
@@ -50,9 +54,24 @@ function TaskItem({
   const done = task.status === "done";
   const due = task.dueDate ? dueText(task.dueDate, today) : null;
   const plan = plannedText(done ? undefined : planned, today);
+  // Finishing ticks the box and slides the row away before the list drops it.
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (!leaving) return;
+    // Back in place if the list still has it a while later, say because saving failed.
+    const t = setTimeout(() => setLeaving(false), 5000);
+    return () => clearTimeout(t);
+  }, [leaving]);
+  useEffect(() => setLeaving(false), [task.status]);
+  const finish = () => {
+    if (leaving) return;
+    if (done) return onToggle();
+    setLeaving(true);
+    setTimeout(onToggle, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : FINISH_MS);
+  };
   return (
-    <li className="task">
-      <button type="button" className={`task-check${done ? " done" : ""}`} aria-label={`${done ? "Reopen" : "Finish"} ${task.title}`} onClick={onToggle}>
+    <li className={leaving ? "task leaving" : "task"}>
+      <button type="button" className={`task-check${done || leaving ? " done" : ""}`} aria-label={`${done ? "Reopen" : "Finish"} ${task.title}`} onClick={finish}>
         <span>
           <CheckIcon />
         </span>
@@ -110,7 +129,16 @@ export function TaskGroups({
 }) {
   const groups = byProject ? groupTasks(tasks, projects) : groupByWhen(tasks, today);
   const projectName = (t: Task) => (byProject ? undefined : projects.find((p) => p.id === t.projectId)?.name);
-  if (groups.length === 0) return <p className="quiet">{filtered ? "No tasks match these filters." : "No open tasks. Paste notes or a screenshot here to make some."}</p>;
+  if (groups.length === 0)
+    return (
+      <div className="empty-state">
+        <span className="empty-icon">
+          <CheckIcon />
+        </span>
+        <p>{filtered ? "No tasks match these filters." : "No open tasks."}</p>
+        {!filtered && <p className="muted">Paste notes or a screenshot here to make some.</p>}
+      </div>
+    );
   return (
     <div className="task-groups">
       {groups.map((g) => (
@@ -161,7 +189,7 @@ export function TaskFilterBar({ filters, projects, labels, onChange }: { filters
 }
 
 /** Adds a task from its title alone. Everything else can be filled in later. */
-export function QuickAdd({ onAdd }: { onAdd: (title: string) => Promise<void> }) {
+export function QuickAdd({ onAdd, onNew }: { onAdd: (title: string) => Promise<void>; onNew?: () => void }) {
   const [title, setTitle] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -180,8 +208,13 @@ export function QuickAdd({ onAdd }: { onAdd: (title: string) => Promise<void> })
           .finally(() => setBusy(false));
       }}
     >
-      <div className="field">
-        <input aria-label="Add a task" placeholder="Add a task and press Enter" value={title} maxLength={200} enterKeyHint="done" onChange={(e) => setTitle(e.target.value)} />
+      <div className="quick-add-row">
+        <input aria-label="Add a task" placeholder="Add a task" value={title} maxLength={200} enterKeyHint="done" onChange={(e) => setTitle(e.target.value)} />
+        {onNew && (
+          <button type="button" className="quick-add-new" aria-label="New task" title="New task with details" onClick={onNew}>
+            <PlusIcon />
+          </button>
+        )}
       </div>
       {err && (
         <p className="notice" role="alert">
@@ -189,6 +222,52 @@ export function QuickAdd({ onAdd }: { onAdd: (title: string) => Promise<void> })
         </p>
       )}
     </form>
+  );
+}
+
+/** A "⋯" button with a short menu of less used actions. Escape or a click elsewhere closes it. */
+export function MoreMenu({ label, items, disabled = false }: { label: string; items: [string, () => void][]; disabled?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      ref.current?.querySelector("button")?.focus();
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    ref.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  return (
+    <div className="more-menu" ref={ref}>
+      <button type="button" className="icon-btn" aria-label={label} aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)}>
+        <MoreIcon />
+      </button>
+      {open && (
+        <div className="more-menu-list" role="menu">
+          {items.map(([name, run]) => (
+            <button
+              key={name}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                run();
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -297,21 +376,18 @@ export function TasksPage({ search }: { search: string }) {
   const close = useCallback(() => setDialog(null), []);
 
   return (
-    <div className="page">
+    <div className="page tasks-page">
       {dragging && <DropHint>Drop to make tasks</DropHint>}
       <div className="tasks-head">
-        <h2>Tasks</h2>
-        <div className="row">
-          <button type="button" className="secondary" disabled={!data} onClick={() => setDialog({ kind: "manage" })}>
-            Projects and labels
-          </button>
-          <button type="button" className="secondary" disabled={!data} onClick={() => setDialog({ kind: "capture", text: "", files: [] })}>
-            Paste
-          </button>
-          <button type="button" disabled={!data} onClick={() => setDialog({ kind: "task", task: null })}>
-            New task
-          </button>
-        </div>
+        <LargeTitle>Tasks</LargeTitle>
+        <MoreMenu
+          label="More task actions"
+          disabled={!data}
+          items={[
+            ["Paste notes or a screenshot", () => setDialog({ kind: "capture", text: "", files: [] })],
+            ["Projects and labels", () => setDialog({ kind: "manage" })],
+          ]}
+        />
       </div>
       {err && (
         <p className="notice" role="alert">
@@ -322,7 +398,6 @@ export function TasksPage({ search }: { search: string }) {
         <>
           <TaskFilterBar filters={filters} projects={data.projects} labels={data.labels} onChange={(f) => navigate(`/tasks${filterQuery(f)}`)} />
           {data.timeBlocks && data.timeBlocks.outcome !== "ok" && <p className="notice">{BLOCKS_PROBLEM[data.timeBlocks.outcome]}</p>}
-          <QuickAdd onAdd={quickAdd} />
           <TaskGroups
             {...data}
             filtered={query !== ""}
@@ -335,27 +410,31 @@ export function TasksPage({ search }: { search: string }) {
       ) : (
         !err && <p className="muted">Loading…</p>
       )}
-      <div role="status">
-        {undo && (
-          <div className="undo-bar">
-            <span>Finished: {undo.title}</span>
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => void setStatus(undo.id, undo.status)}
-            >
-              Undo
-            </button>
-          </div>
-        )}
-        {added && !undo && (
-          <div className="undo-bar">
-            <span>Added: {added.title}</span>
-            <button type="button" className="secondary" onClick={() => (setDialog({ kind: "book", task: added }), setAdded(null))}>
-              Book time
-            </button>
-          </div>
-        )}
+      {/* Pinned to the bottom, within thumb reach: what just happened, then the box to add more. */}
+      <div className="task-bar">
+        <div role="status">
+          {undo && (
+            <div className="undo-bar">
+              <span>Finished: {undo.title}</span>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => void setStatus(undo.id, undo.status)}
+              >
+                Undo
+              </button>
+            </div>
+          )}
+          {added && !undo && (
+            <div className="undo-bar">
+              <span>Added: {added.title}</span>
+              <button type="button" className="secondary" onClick={() => (setDialog({ kind: "book", task: added }), setAdded(null))}>
+                Book time
+              </button>
+            </div>
+          )}
+        </div>
+        {data && <QuickAdd onAdd={quickAdd} onNew={() => setDialog({ kind: "task", task: null })} />}
       </div>
       {data && dialog?.kind === "book" && (
         <BookTime

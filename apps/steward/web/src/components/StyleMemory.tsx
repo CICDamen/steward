@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.js";
 import { setPendingRules } from "../style-pending.js";
 import type { StyleExample, StyleMemory, StyleProposal, StyleRule } from "../types.js";
+import { Count } from "./BriefView.js";
 import { LiveDraftsTabs } from "./DraftsTabs.js";
+import { LargeTitle } from "../topbar.js";
 
 const SOURCE: Record<StyleRule["source"], string> = {
   manual: "added by you",
@@ -120,13 +122,13 @@ export function StyleMemoryView({ memory, actions }: { memory: StyleMemory; acti
   return (
     <div className="brief style-memory">
       <div className="brief-head">
-        <h2>Writing style</h2>
+        <LargeTitle>Writing style</LargeTitle>
         <p className="brief-generated">What steward follows when it drafts replies for you.</p>
       </div>
       {memory.proposals.length > 0 && (
         <section className="brief-section">
           <h3>
-            Proposed rules <span className="brief-count">{memory.proposals.length}</span>
+            Proposed rules <Count n={memory.proposals.length} />
           </h3>
           <p className="brief-empty">Learned from drafts you edited before sending. Not used until you accept them.</p>
           <ul className="rule-list">
@@ -138,7 +140,7 @@ export function StyleMemoryView({ memory, actions }: { memory: StyleMemory; acti
       )}
       <section className="brief-section">
         <h3>
-          Rules <span className="brief-count">{memory.rules.length}</span>
+          Rules <Count n={memory.rules.length} />
         </h3>
         {memory.rules.length === 0 ? (
           <p className="brief-empty">No rules yet. Add one, or give feedback on a draft.</p>
@@ -153,7 +155,7 @@ export function StyleMemoryView({ memory, actions }: { memory: StyleMemory; acti
       </section>
       <section className="brief-section">
         <h3>
-          Examples <span className="brief-count">{memory.examples.length}</span>
+          Examples <Count n={memory.examples.length} />
         </h3>
         {memory.examples.length === 0 ? (
           <p className="brief-empty">No examples yet. They appear when you edit a steward draft before sending it.</p>

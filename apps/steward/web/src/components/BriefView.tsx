@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { CalendarIcon, ChatIcon, MailIcon, SunIcon } from "../icons.js";
 import { link } from "../links.js";
 import type { Brief, BriefEvent } from "../types.js";
+import { LargeTitle } from "../topbar.js";
 
 /** "2026-12-28T09:30:00+01:00" → "09:30" (times are already in steward's zone). */
 export const hhmm = (iso: string) => iso.slice(11, 16);
@@ -38,6 +39,9 @@ export function AppLink({ href, app, children }: { href: string | null | undefin
     </a>
   );
 }
+
+/** A section's count; a zero fades back, so an empty section doesn't draw the eye. */
+export const Count = ({ n }: { n: number }) => <span className={n === 0 ? "brief-count zero" : "brief-count"}>{n}</span>;
 
 export const EventTitle = ({ e }: { e: { title: string; link?: string | null } }) => (
   <AppLink href={e.link} app="Google Calendar">
@@ -162,7 +166,7 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
         <p className="eyebrow">
           <SunIcon /> Morning brief
         </p>
-        <h2>{longDate(brief.date)}</h2>
+        <LargeTitle>{longDate(brief.date)}</LargeTitle>
         <p className="brief-generated">Ready at {hhmm(brief.generatedAt)}</p>
       </header>
 

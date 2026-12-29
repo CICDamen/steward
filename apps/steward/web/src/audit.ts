@@ -212,8 +212,8 @@ function withinRun(e: AuditEvent, run: AuditEvent): boolean {
 
 export function formatTime(iso: string, withDate = false): string {
   const d = new Date(iso);
-  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
-  return withDate ? `${d.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}` : time;
+  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+  return withDate ? `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${time}` : time;
 }
 
 export function formatCost(usd: number): string {

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Header } from "../App.js";
 import type { HomeContext, Message, Thread } from "../types.js";
 import { IntroView, greeting } from "./IntroChat.js";
-import { MenuPanel } from "./Menu.js";
+import { MenuPanel, dayLabel } from "./Menu.js";
 import { MessageView } from "./MessageView.js";
 import { takeAutoSend } from "./ThreadView.js";
 import { type Step, ToolRow, ToolSteps } from "./ToolSteps.js";
@@ -36,6 +36,23 @@ describe("MenuPanel", () => {
   const threads: Thread[] = [
     { id: "t1", kind: "chat", title: "Am I free at 3?", updatedAt: 0 },
   ];
+
+  it("puts recent conversations under a heading per day, not a date on every row", () => {
+    const now = new Date(2026, 11, 29, 9).getTime();
+    expect(dayLabel(new Date(2026, 11, 29, 0, 5).getTime(), now)).toBe("Today");
+    expect(dayLabel(new Date(2026, 11, 28, 23).getTime(), now)).toBe("Yesterday");
+    expect(dayLabel(new Date(2026, 11, 24, 12).getTime(), now)).toBe("Thursday");
+    expect(dayLabel(new Date(2026, 11, 2).getTime(), now)).toBe("2 Dec");
+    expect(dayLabel(new Date(2025, 11, 2).getTime(), now)).toBe("2 Dec 2025");
+    const day = Date.now();
+    const rows: Thread[] = [
+      { id: "a", kind: "chat", title: "One", updatedAt: day },
+      { id: "b", kind: "chat", title: "Two", updatedAt: day - 1000 },
+    ];
+    const h = html(<MenuPanel threads={rows} path="/" go={noop} onClose={noop} />);
+    expect(h.match(/class="recent-day"/g)).toHaveLength(1);
+    expect(h).toContain('aria-label="One, Today"');
+  });
 
   it("lists the destinations and recent conversations", () => {
     const h = html(<MenuPanel threads={threads} path="/t/t1" go={noop} onClose={noop} />);

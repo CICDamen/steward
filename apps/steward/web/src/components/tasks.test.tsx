@@ -8,7 +8,7 @@ import { TimeBlocksSection } from "./Settings.js";
 import { CaptureDialog, CaptureInputView, CaptureReview } from "./Capture.js";
 import { TaskForm } from "./TaskForm.js";
 import { TaskManage } from "./TaskManage.js";
-import { QuickAdd, TaskFilterBar, TaskGroups } from "./Tasks.js";
+import { MoreMenu, QuickAdd, TaskFilterBar, TaskGroups } from "./Tasks.js";
 
 const noop = () => {};
 const later = async () => {};
@@ -80,6 +80,8 @@ describe("task list", () => {
 
   it("explains an empty list", () => {
     expect(text(groups([]))).toContain("No open tasks.");
+    expect(groups([])).toContain('class="empty-state"');
+    expect(text(groups([], true))).toBe("No tasks match these filters.");
     expect(text(groups([], true))).toBe("No tasks match these filters.");
   });
 });
@@ -317,5 +319,14 @@ describe("booking time", () => {
 
   it("adds a task from its title", () => {
     expect(html(<QuickAdd onAdd={later} />)).toContain('aria-label="Add a task"');
+    // The round + beside the box opens the full form, when the page offers it.
+    expect(html(<QuickAdd onAdd={later} />)).not.toContain("New task");
+    expect(html(<QuickAdd onAdd={later} onNew={noop} />)).toContain('aria-label="New task"');
+  });
+
+  it("keeps less used actions behind a closed ⋯ menu", () => {
+    const h = html(<MoreMenu label="More task actions" items={[["Projects and labels", noop]]} />);
+    expect(h).toContain('aria-label="More task actions" aria-haspopup="menu" aria-expanded="false"');
+    expect(h).not.toContain("Projects and labels");
   });
 });
