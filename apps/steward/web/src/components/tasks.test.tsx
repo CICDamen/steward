@@ -318,7 +318,7 @@ describe("booking time", () => {
   });
 
   it("adds a task from its title", () => {
-    expect(html(<QuickAdd onAdd={later} />)).toContain('aria-label="Add a task"');
+    expect(html(<QuickAdd onAdd={later} />)).toContain('<input data-task-add="true" aria-label="Add a task"');
     // The round + beside the box opens the full form, when the page offers it.
     expect(html(<QuickAdd onAdd={later} />)).not.toContain("New task");
     expect(html(<QuickAdd onAdd={later} onNew={noop} />)).toContain('aria-label="New task"');

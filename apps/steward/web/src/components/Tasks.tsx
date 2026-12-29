@@ -209,7 +209,7 @@ export function QuickAdd({ onAdd, onNew }: { onAdd: (title: string) => Promise<v
       }}
     >
       <div className="quick-add-row">
-        <input aria-label="Add a task" placeholder="Add a task" value={title} maxLength={200} enterKeyHint="done" onChange={(e) => setTitle(e.target.value)} />
+        <input data-task-add aria-label="Add a task" placeholder="Add a task" value={title} maxLength={200} enterKeyHint="done" onChange={(e) => setTitle(e.target.value)} />
         {onNew && (
           <button type="button" className="quick-add-new" aria-label="New task" title="New task with details" onClick={onNew}>
             <PlusIcon />
@@ -410,8 +410,9 @@ export function TasksPage({ search }: { search: string }) {
       ) : (
         !err && <p className="muted">Loading…</p>
       )}
-      {/* Pinned to the bottom, within thumb reach: what just happened, then the box to add more. */}
-      <div className="task-bar">
+      {/* On phones, pinned to the bottom within thumb reach: what just happened, then the box to add
+          more. In wide windows the box moves under the filters and the message stays at the bottom. */}
+      <div className="task-dock">
         <div role="status">
           {undo && (
             <div className="undo-bar">

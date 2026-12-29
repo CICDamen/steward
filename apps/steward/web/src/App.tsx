@@ -14,7 +14,7 @@ import { TasksPage } from "./components/Tasks.js";
 import { ThreadView } from "./components/ThreadView.js";
 import { MenuIcon, PlusIcon, SettingsIcon, SidebarIcon } from "./icons.js";
 import { link, navigate } from "./links.js";
-import { SHORTCUT_HELP_EVENT, type ShortcutAction, focusComposer, initialShortcutState, isTypingTarget, nextShortcut, openShortcutHelp } from "./shortcuts.js";
+import { SHORTCUT_HELP_EVENT, type ShortcutAction, focusComposer, focusTaskAdd, initialShortcutState, isTypingTarget, nextShortcut, openShortcutHelp } from "./shortcuts.js";
 import { refreshThreads, useThreads } from "./threads-store.js";
 import { refreshPendingRules, usePendingRules } from "./style-pending.js";
 import { useDocumentTitle } from "./title.js";
@@ -103,6 +103,14 @@ function setSidebarHidden(hidden: boolean) {
 function runShortcut(action: ShortcutAction) {
   if (action === "help") openShortcutHelp();
   else if (action === "focus-composer") focusComposer();
+  else if (action === "add-task") {
+    if (focusTaskAdd()) return;
+    // From elsewhere: open Tasks, then focus the box once the list has loaded and drawn it.
+    navigate("/tasks");
+    let tries = 0;
+    const retry = () => !focusTaskAdd() && ++tries < 30 && setTimeout(retry, 100);
+    setTimeout(retry, 0);
+  }
   else if (action === "toggle-sidebar") {
     // Narrow windows have no sidebar, so the key would change something I can't see.
     if (matchMedia("(min-width: 900px)").matches) togglePref("sidebar-hidden");

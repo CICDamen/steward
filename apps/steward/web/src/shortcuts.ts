@@ -3,7 +3,7 @@
  * windows, and differently in each, so steward uses plain keys and ignores any chord.
  */
 
-export type ShortcutAction = "new-chat" | "focus-composer" | "toggle-sidebar" | "help" | `go:${string}`;
+export type ShortcutAction = "new-chat" | "focus-composer" | "add-task" | "toggle-sidebar" | "help" | `go:${string}`;
 
 export interface Shortcut {
   /** Keys as pressed, in order: ["n"] or ["g", "a"]. */
@@ -15,6 +15,7 @@ export interface Shortcut {
 export const SHORTCUTS: readonly Shortcut[] = [
   { keys: ["n"], label: "New chat", action: "new-chat" },
   { keys: ["/"], label: "Focus the message box", action: "focus-composer" },
+  { keys: ["a"], label: "Add a task", action: "add-task" },
   { keys: ["b"], label: "Hide or show the sidebar", action: "toggle-sidebar" },
   { keys: ["g", "b"], label: "Today's brief", action: "go:/brief/today" },
   { keys: ["g", "t"], label: "Tasks", action: "go:/tasks" },
@@ -78,6 +79,13 @@ export function isTypingTarget(el: Element | null, dialogOpen: boolean): boolean
 /** Focuses the message box on screen, if there is one. */
 export function focusComposer(doc: Pick<Document, "querySelector"> = document): boolean {
   const input = doc.querySelector<HTMLInputElement>("[data-composer]");
+  input?.focus();
+  return !!input;
+}
+
+/** Focuses the box that adds a task, if it is on screen. */
+export function focusTaskAdd(doc: Pick<Document, "querySelector"> = document): boolean {
+  const input = doc.querySelector<HTMLInputElement>("[data-task-add]");
   input?.focus();
   return !!input;
 }

@@ -518,10 +518,10 @@ dialog.shortcut-help::backdrop { background: var(--backdrop); }
 .empty-state .muted { font-size: var(--text-s); }
 .empty-icon { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: var(--space-2); border-radius: var(--radius-pill); background: var(--accent-grad); color: var(--accent-text); box-shadow: 0 8px 24px color-mix(in srgb, var(--accent) 35%, transparent); }
 /* Sticks to the bottom, like the chat composer: the latest change above the box to add a task. */
-.task-bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: var(--space-2); margin: auto calc(-1 * var(--space-4)) 0; padding: var(--space-4) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
+.task-dock { position: sticky; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: var(--space-2); margin: auto calc(-1 * var(--space-4)) 0; padding: var(--space-4) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
   background: linear-gradient(to bottom, transparent, var(--surface-0) var(--space-4)); }
-.task-bar .undo-bar { position: static; margin: 0; }
-.task-bar > [role="status"]:empty { display: none; }
+.task-dock .undo-bar { position: static; margin: 0; }
+.task-dock > [role="status"]:empty { display: none; }
 .quick-add-row { display: flex; gap: var(--space-2); }
 .quick-add-row input { flex: 1; min-width: 0; min-height: var(--tap); padding: 10px 18px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface-1);
   color: var(--text); box-shadow: var(--shadow-1); font: var(--text-m) / 1.4 var(--font-ui); }
@@ -613,6 +613,14 @@ button.danger { background: transparent; color: var(--danger); }
   .sidebar-hidden main { grid-area: 1 / 1; }
   .icon-btn.sidebar-show { display: inline-grid; position: fixed; top: var(--space-2); left: var(--space-2); z-index: 10; }
   .sidebar-hidden .page.activity { padding-left: calc(var(--tap) + var(--space-5)); }
+  /* Wide windows: no thumb to reach for, so the box goes back under the filters and the message stays
+     at the bottom, like a toast. The dock dissolves so its two parts can be placed apart. */
+  .tasks-page { padding-bottom: var(--space-4); }
+  .tasks-page > * { order: 2; }
+  .tasks-page > :is(.tasks-head, .notice, .task-filters) { order: 0; }
+  .task-dock { display: contents; }
+  .task-dock > .quick-add { order: 1; margin-bottom: var(--space-4); }
+  .task-dock > [role="status"] { order: 3; position: sticky; bottom: 0; margin-top: auto; padding: var(--space-4) 0 var(--space-4); }
 }
 
 /* Pages cross-fade, with the new one rising a little; the top bar stays put. */
