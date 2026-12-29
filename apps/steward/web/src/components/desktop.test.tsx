@@ -24,7 +24,7 @@ describe("sidebar", () => {
   it("holds three destinations, with home and new chat above and the rest in an icon row below", () => {
     const h = sidebar("/");
     expect(h.match(/<a href="[^"]*" class="drawer-item"/g)).toEqual(["/brief/today", "/tasks", "/drafts/latest"].map((p) => `<a href="${p}" class="drawer-item"`));
-    expect(h).toContain('<a href="/" class="brand" aria-label="steward, home">steward</a>');
+    expect(h).toMatch(/<a href="\/" class="brand" aria-label="steward, home"><svg class="brand-mark"[^>]*aria-hidden="true".*?<\/svg><span class="brand-word">steward<\/span><\/a>/);
     expect(h).toMatch(/<a href="\/" class="icon-btn" aria-label="New chat"/);
     const foot = h.slice(h.indexOf('class="drawer-foot"'));
     for (const label of ["Activity", "Settings", "Keyboard shortcuts"]) expect(foot).toContain(`aria-label="${label}"`);
