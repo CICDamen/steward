@@ -26,6 +26,9 @@ describe("Header", () => {
     expect(h).toContain('aria-label="Menu"');
     expect(h).toContain('aria-expanded="false"');
     expect(h).toContain('aria-label="New chat"');
+    // A chat bubble, not a plus: the button opens the chat.
+    expect(h).toContain("M20 12a7.5 7.5 0 0 1-11 6.6");
+    expect(h).not.toContain("M12 5v14M5 12h14");
     expect(text(h)).toBe("steward");
     expect(h).not.toContain("Conflicts");
     expect(h).toMatch(/<a href="\/settings"[^>]*aria-label="Settings"/);
