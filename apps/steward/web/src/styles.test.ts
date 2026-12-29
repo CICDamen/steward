@@ -23,6 +23,12 @@ describe("styles", () => {
     expect(css).toMatch(/--surface-0: #0e1014;/);
   });
 
+  it("hides focus rings after a tap, last so it wins over the others", () => {
+    const rule = 'html[data-input="pointer"] .filter-chip:has(select:focus-visible) { outline: none; }';
+    expect(css).toContain(rule);
+    expect(css.lastIndexOf(":focus-visible")).toBeLessThan(css.indexOf(rule) + rule.length);
+  });
+
   it("keeps tap targets at 44px", () => {
     expect(css).toMatch(/--tap:\s*44px/);
   });

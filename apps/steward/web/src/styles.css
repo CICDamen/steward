@@ -484,7 +484,10 @@ dialog.shortcut-help::backdrop { background: var(--backdrop); }
 .tasks-head .more-menu { margin-right: calc(-1 * var(--space-2)); }
 .tasks-head h2 { margin: 0; }
 /* One scrolling row of chips; the bleed lets chips scroll to the screen edge on phones. */
-.task-filters { display: flex; gap: var(--space-2); margin: 0 calc(-1 * var(--space-4)) var(--space-4); padding: 2px var(--space-4); overflow-x: auto; scrollbar-width: none; }
+/* Scrolls sideways only: overflow-x alone makes y scrollable too, and the selects reach 4px past each chip.
+   The 6px padding keeps those 4px and the focus ring inside the clip; the negative margins cancel it out. */
+.task-filters { display: flex; gap: var(--space-2); margin: -4px calc(-1 * var(--space-4)) calc(var(--space-4) - 4px); padding: 6px var(--space-4);
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
 .task-filters::-webkit-scrollbar { display: none; }
 .filter-chip { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px 0 14px; border: 1px solid var(--line);
   border-radius: var(--radius-pill); background: var(--surface-0); color: var(--text); font-size: var(--text-s); white-space: nowrap; cursor: pointer; }
@@ -725,3 +728,7 @@ button.danger { background: transparent; color: var(--danger); }
 .example-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 .example-pair pre { margin: var(--space-1) 0 0; white-space: pre-wrap; font: inherit; font-size: var(--text-s); }
 @media (max-width: 520px) { .example-pair { grid-template-columns: 1fr; } }
+
+/* After a tap or click, no focus rings: they are for keyboard users (see input-modality.ts). Last, to win over the rings above. */
+html[data-input="pointer"] :focus-visible,
+html[data-input="pointer"] .filter-chip:has(select:focus-visible) { outline: none; }

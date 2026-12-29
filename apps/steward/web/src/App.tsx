@@ -12,7 +12,7 @@ import { Settings } from "./components/Settings.js";
 import { ShortcutHelp } from "./components/ShortcutHelp.js";
 import { TasksPage } from "./components/Tasks.js";
 import { ThreadView } from "./components/ThreadView.js";
-import { MenuIcon, PlusIcon, SettingsIcon, SidebarIcon } from "./icons.js";
+import { ChatIcon, MenuIcon, SettingsIcon, SidebarIcon } from "./icons.js";
 import { link, navigate } from "./links.js";
 import { SHORTCUT_HELP_EVENT, type ShortcutAction, focusComposer, focusTaskAdd, initialShortcutState, isTypingTarget, nextShortcut, openShortcutHelp } from "./shortcuts.js";
 import { refreshThreads, useThreads } from "./threads-store.js";
@@ -238,7 +238,7 @@ function Conflicts() {
   );
 }
 
-/** Top bar: menu button (dotted while refusals are unseen), brand, settings and new chat. */
+/** Top bar: menu button (dotted while refusals are unseen), brand, settings and a chat bubble that opens a new chat. */
 export function Header({
   menuOpen,
   onMenu,
@@ -282,7 +282,7 @@ export function Header({
           <SettingsIcon />
         </a>
         <button type="button" className="icon-btn" aria-label="New chat" onClick={() => navigate("/")}>
-          <PlusIcon />
+          <ChatIcon />
         </button>
       </div>
     </header>
