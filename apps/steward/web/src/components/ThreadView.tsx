@@ -10,6 +10,7 @@ import { Composer } from "./Composer.js";
 import { threadTitle } from "./Menu.js";
 import { MessageView } from "./MessageView.js";
 import { type Step, ToolSteps } from "./ToolSteps.js";
+import { Skeleton } from "./Skeleton.js";
 
 /** Takes a prompt handed over by the intro chat, once: clearing it keeps a reload from resending. */
 export function takeAutoSend(): string | null {
@@ -120,6 +121,7 @@ export function ThreadView({ id, onOpen }: { id: string; onOpen?: (thread: Threa
         </a>
       </div>
       <div className="messages" aria-live="polite">
+        {thread === null && !problem && <Skeleton kind="cards" />}
         {messages.map((m) => (
           <MessageView key={m.id} m={m} onRetry={m === last && canRetry ? onRetry : undefined} />
         ))}
@@ -128,7 +130,13 @@ export function ThreadView({ id, onOpen }: { id: string; onOpen?: (thread: Threa
             <ToolSteps steps={pending.steps} />
             {pending.text ? <div className="msg assistant pending md">
                 <Markdown text={pending.text} />
-              </div> : !pending.steps.length && <div className="typing">thinking…</div>}
+              </div> : !pending.steps.length && (
+                <div className="typing" role="status" aria-label="Thinking">
+                  <span />
+                  <span />
+                  <span />
+                </div>
+              )}
           </div>
         )}
         {problem && <div className="msg error">{problem}</div>}

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.js";
-import { AlertIcon, ChatIcon, MailIcon } from "../icons.js";
+import { AlertIcon, ChatIcon, ChevronDownIcon, MailIcon, SkipIcon } from "../icons.js";
 import { link } from "../links.js";
 import type { DraftItem, DraftRun, DraftsLatest } from "../types.js";
-import { AppLink } from "./BriefView.js";
+import { AppLink, Count } from "./BriefView.js";
 import { LiveDraftsTabs } from "./DraftsTabs.js";
+import { LargeTitle } from "../topbar.js";
+import { Skeleton } from "./Skeleton.js";
 
 /** What a failed run's summary says, by its error code. */
 export const RUN_FAILURES: Record<NonNullable<DraftRun["error"]>, string> = {
@@ -59,7 +61,7 @@ export function senderName(from: string): string {
 }
 
 export function runTime(ms: number): string {
-  return new Date(ms).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+  return new Date(ms).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false });
 }
 
 /** A draft entry: sender, subject, a link that opens the draft in Gmail, and a feedback box. */
@@ -158,7 +160,7 @@ export function DraftSummary({
   return (
     <div className="brief drafts">
       <div className="brief-head">
-        <h2>Reply drafts</h2>
+        <LargeTitle>Reply drafts</LargeTitle>
         <p className="brief-generated">
           {run.trigger === "manual" ? "Run by you" : "Scheduled run"}, {runTime(run.startedAt)}
         </p>
@@ -170,13 +172,13 @@ export function DraftSummary({
       )}
       <section className="brief-section">
         <h3>
-          <span className="brief-section-icon">
+          <span className="brief-section-icon" data-tone="red">
             <MailIcon />
           </span>
           <AppLink href="https://mail.google.com/mail/u/0/#drafts" app="Gmail">
             Drafts in Gmail
           </AppLink>
-          <span className="brief-count">{drafts.length}</span>
+          <Count n={drafts.length} />
         </h3>
         {drafts.length === 0 ? (
           <p className="brief-empty">No drafts in this run.</p>
@@ -187,21 +189,30 @@ export function DraftSummary({
       {run.chat && (
         <section className="brief-section">
           <h3>
-            <span className="brief-section-icon">
+            <span className="brief-section-icon" data-tone="green">
               <ChatIcon />
             </span>
             Replies for Google Chat
-            <span className="brief-count">{chats.length}</span>
+            <Count n={chats.length} />
           </h3>
           {run.chat !== "ok" ? <p className="brief-empty failed">{CHAT_PROBLEMS[run.chat]}</p> : chats.length === 0 ? <p className="brief-empty">No replies in this run.</p> : list(chats)}
         </section>
       )}
       {skipped.length > 0 && (
-        <section className="brief-section">
-          <h3>
-            Skipped
-            <span className="brief-count">{skipped.length}</span>
-          </h3>
+        // Folded by default: the reasons are there to check, not to read every run.
+        <details className="brief-section fold-section">
+          <summary>
+            <h3>
+              <span className="brief-section-icon">
+                <SkipIcon />
+              </span>
+              Skipped
+              <Count n={skipped.length} />
+              <span className="fold-chevron">
+                <ChevronDownIcon />
+              </span>
+            </h3>
+          </summary>
           <ul className="skip-list">
             {skipped.map((s) => (
               <li key={s.id}>
@@ -215,7 +226,7 @@ export function DraftSummary({
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       )}
       <p className="muted">
         steward never sends. Review each draft in Gmail, or paste a reply in Google Chat, and send it yourself. Feedback becomes a rule in{" "}
@@ -281,7 +292,7 @@ export function DraftsPage({ runId }: { runId?: string | undefined }) {
         </p>
       )}
       {latest === null && !err ? (
-        <p className="muted">Loading…</p>
+        <Skeleton kind="cards" />
       ) : run ? (
         <DraftSummary run={run} onFeedback={async (id, text) => void (await api.draftFeedback(id, text))} />
       ) : latest ? (

@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { CalendarIcon, ChatIcon, MailIcon, SunIcon } from "../icons.js";
+import { CalendarIcon, ChatIcon, MailIcon, SunIcon, type Tone } from "../icons.js";
 import { link } from "../links.js";
 import type { Brief, BriefEvent } from "../types.js";
+import { LargeTitle } from "../topbar.js";
 
 /** "2026-12-28T09:30:00+01:00" → "09:30" (times are already in steward's zone). */
 export const hhmm = (iso: string) => iso.slice(11, 16);
@@ -38,6 +39,9 @@ export function AppLink({ href, app, children }: { href: string | null | undefin
     </a>
   );
 }
+
+/** A section's count; a zero fades back, so an empty section doesn't draw the eye. */
+export const Count = ({ n }: { n: number }) => <span className={n === 0 ? "brief-count zero" : "brief-count"}>{n}</span>;
 
 export const EventTitle = ({ e }: { e: { title: string; link?: string | null } }) => (
   <AppLink href={e.link} app="Google Calendar">
@@ -109,11 +113,13 @@ function EventRow({ e, date, past, today }: { e: BriefEvent; date: string; past:
   );
 }
 
-function Section({ icon, title, count, children }: { icon: ReactNode; title: ReactNode; count?: number; children: ReactNode }) {
+function Section({ icon, tone, title, count, children }: { icon: ReactNode; tone: Tone; title: ReactNode; count?: number; children: ReactNode }) {
   return (
     <section className="brief-section">
       <h3>
-        <span className="brief-section-icon">{icon}</span>
+        <span className="brief-section-icon" data-tone={tone}>
+          {icon}
+        </span>
         {title}
         {count ? <span className="brief-count">{count}</span> : null}
       </h3>
@@ -162,7 +168,7 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
         <p className="eyebrow">
           <SunIcon /> Morning brief
         </p>
-        <h2>{longDate(brief.date)}</h2>
+        <LargeTitle>{longDate(brief.date)}</LargeTitle>
         <p className="brief-generated">Ready at {hhmm(brief.generatedAt)}</p>
       </header>
 
@@ -173,6 +179,7 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
 
       <Section
         icon={<CalendarIcon />}
+        tone="blue"
         title={
           <AppLink href={calendarDayUrl(brief.date)} app="Google Calendar">
             Today
@@ -227,6 +234,7 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
 
       <Section
         icon={<MailIcon />}
+        tone="red"
         title={
           <AppLink href="https://mail.google.com/mail/u/0/#inbox" app="Gmail">
             Mail
@@ -249,6 +257,7 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
 
       <Section
         icon={<ChatIcon />}
+        tone="green"
         title={
           <AppLink href="https://chat.google.com/" app="Google Chat">
             Chat

@@ -22,6 +22,11 @@ describe("nextShortcut", () => {
     expect(press(key("x"))).toEqual([null]);
   });
 
+  it("adds a task with A, and still opens Activity with G then A", () => {
+    expect(press(key("a"))).toEqual(["add-task"]);
+    expect(press(key("g"), key("a", { now: 100 }))).toEqual([null, "go:/activity"]);
+  });
+
   it("maps every g sequence", () => {
     const go = (k: string) => press(key("g"), key(k, { now: 500 }))[1];
     expect(go("b")).toBe("go:/brief/today");
@@ -34,8 +39,9 @@ describe("nextShortcut", () => {
   });
 
   it("drops a g sequence after 1.5 s or on an unknown key", () => {
-    expect(press(key("g"), key("a", { now: 2000 }))).toEqual([null, null]);
-    expect(press(key("g"), key("x", { now: 100 }), key("a", { now: 200 }))).toEqual([null, null, null]);
+    // Once the sequence is dropped, A is its own shortcut again.
+    expect(press(key("g"), key("a", { now: 2000 }))).toEqual([null, "add-task"]);
+    expect(press(key("g"), key("x", { now: 100 }), key("a", { now: 200 }))).toEqual([null, null, "add-task"]);
     // A single-key shortcut after g is the second half of nothing, not "new chat".
     expect(press(key("g"), key("n", { now: 100 }))).toEqual([null, null]);
   });

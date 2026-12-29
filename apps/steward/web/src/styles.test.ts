@@ -15,6 +15,14 @@ describe("styles", () => {
     expect(css).not.toMatch(/@import|url\(\s*["']?https?:/);
   });
 
+  it("colours the browser's bars with the page background in each mode", () => {
+    const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+    expect(page).toContain('<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)" />');
+    expect(page).toContain('<meta name="theme-color" content="#0e1014" media="(prefers-color-scheme: dark)" />');
+    expect(css).toMatch(/--surface-0: #f6f7f9;/);
+    expect(css).toMatch(/--surface-0: #0e1014;/);
+  });
+
   it("keeps tap targets at 44px", () => {
     expect(css).toMatch(/--tap:\s*44px/);
   });

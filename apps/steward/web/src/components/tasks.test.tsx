@@ -8,7 +8,8 @@ import { TimeBlocksSection } from "./Settings.js";
 import { CaptureDialog, CaptureInputView, CaptureReview } from "./Capture.js";
 import { TaskForm } from "./TaskForm.js";
 import { TaskManage } from "./TaskManage.js";
-import { QuickAdd, TaskFilterBar, TaskGroups } from "./Tasks.js";
+import { Skeleton } from "./Skeleton.js";
+import { MoreMenu, QuickAdd, TaskFilterBar, TaskGroups } from "./Tasks.js";
 
 const noop = () => {};
 const later = async () => {};
@@ -80,6 +81,8 @@ describe("task list", () => {
 
   it("explains an empty list", () => {
     expect(text(groups([]))).toContain("No open tasks.");
+    expect(groups([])).toContain('class="empty-state"');
+    expect(text(groups([], true))).toBe("No tasks match these filters.");
     expect(text(groups([], true))).toBe("No tasks match these filters.");
   });
 });
@@ -99,6 +102,11 @@ describe("task filters", () => {
     expect(bar("?project=2")).toMatch(/<option value="2" selected="">House/);
     expect(bar("")).not.toContain("Old");
     expect(bar("?project=3")).toContain("Old");
+    // Each chip names its current value, and marks one that narrows the list.
+    const chips = [...bar("?project=2&group=project").matchAll(/<label class="filter-chip[^"]*"><span>([^<]*)/g)].map((m) => m[1]);
+    expect(chips).toEqual(["House", "All labels", "Open", "By project"]);
+    expect(bar("?project=2")).toContain('class="filter-chip active"><span>House');
+    expect(bar("")).not.toContain("active");
   });
 });
 
@@ -311,6 +319,38 @@ describe("booking time", () => {
   });
 
   it("adds a task from its title", () => {
-    expect(html(<QuickAdd onAdd={later} />)).toContain('aria-label="Add a task"');
+    expect(html(<QuickAdd onAdd={later} />)).toContain('<input data-task-add="true" aria-label="Add a task"');
+    // The round + beside the box opens the full form, when the page offers it.
+    expect(html(<QuickAdd onAdd={later} />)).not.toContain("New task");
+    expect(html(<QuickAdd onAdd={later} onNew={noop} />)).toContain('aria-label="New task"');
+  });
+
+  it("outlines the page while it loads, and still says Loading to a screen reader", () => {
+    const h = html(<Skeleton kind="list" />);
+    expect(h).toContain('role="status"');
+    expect(text(h)).toBe("Loading…");
+    expect(h.match(/class="skeleton-row"/g)).toHaveLength(5);
+  });
+
+  it("draws each row as a body over a swipe layer that only appears mid-swipe", () => {
+    const h = groups([task("a")]);
+    expect(h).toContain('<li class="task"><div class="task-body">');
+    expect(h).not.toContain("task-swipe");
+  });
+
+  it("gives a dialog a handle to drag it down by, shown on phones only", () => {
+    expect(html(<TaskManage projects={projects} labels={labels} actions={{} as never} onClose={noop} />)).toContain('<div class="sheet-grabber" aria-hidden="true">');
+  });
+
+  it("lights up a task just added, and only that one", () => {
+    const h = html(<TaskGroups tasks={[task("a"), task("b")]} today={TODAY} projects={projects} labels={labels} filtered={false} freshId="b" onToggle={noop} onOpen={noop} onBook={noop} />);
+    expect(h.match(/class="task fresh"/g)).toHaveLength(1);
+    expect(h.indexOf('class="task fresh"')).toBeGreaterThan(h.indexOf("Task a"));
+  });
+
+  it("keeps less used actions behind a closed ⋯ menu", () => {
+    const h = html(<MoreMenu label="More task actions" items={[["Projects and labels", noop]]} />);
+    expect(h).toContain('aria-label="More task actions" aria-haspopup="menu" aria-expanded="false"');
+    expect(h).not.toContain("Projects and labels");
   });
 });

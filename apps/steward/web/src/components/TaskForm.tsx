@@ -3,7 +3,7 @@ import { PRIORITY_LABEL, STATUS_LABEL, choosableProjects, emptyDraft, minutesTex
 import type { Label, Project, Task, TaskDraft } from "../types.js";
 import type { Dropped } from "../drop.js";
 import { DropZone } from "./DropZone.js";
-import { Modal } from "./Modal.js";
+import { Modal, useClosing } from "./Modal.js";
 
 /** Common lengths to tap. Pressing the chosen one again clears it. */
 export function EstimateChips({ value, onChange }: { value: number | null; onChange: (minutes: number | null) => void }) {
@@ -168,10 +168,11 @@ export function TaskForm({
   const [value, setValue] = useState(() => (task ? draftOf(task) : { ...emptyDraft(), projectId, status: "todo" as Task["status"] }));
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { closing, close } = useClosing(onClose);
   const run = (fn: () => Promise<void>) => {
     setBusy(true);
     setErr(null);
-    fn().then(onClose, (e: Error) => {
+    fn().then(close, (e: Error) => {
       setErr(taskErrorText(e.message));
       setBusy(false);
     });
@@ -181,7 +182,8 @@ export function TaskForm({
   return (
     <Modal
       title={task ? "Edit task" : "New task"}
-      onClose={onClose}
+      onClose={close}
+      closing={closing}
       onDropped={toCapture}
     >
       <form
@@ -216,7 +218,7 @@ export function TaskForm({
               Delete
             </button>
           )}
-          <button type="button" className="secondary" onClick={onClose}>
+          <button type="button" className="secondary" onClick={close}>
             Cancel
           </button>
           <button type="submit" disabled={busy}>

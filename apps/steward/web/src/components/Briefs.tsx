@@ -3,6 +3,8 @@ import { api } from "../api.js";
 import { link } from "../links.js";
 import type { BriefEntry } from "../types.js";
 import { longDate } from "./BriefView.js";
+import { LargeTitle } from "../topbar.js";
+import { Skeleton } from "./Skeleton.js";
 
 export function BriefList({ briefs }: { briefs: BriefEntry[] }) {
   if (briefs.length === 0) return <p className="muted">No briefs yet.</p>;
@@ -32,8 +34,8 @@ export function BriefsPage() {
   }, []);
   return (
     <div className="page">
-      <h2>Morning briefs</h2>
-      {err ? <p className="muted">The briefs could not be loaded.</p> : briefs === null ? <p className="muted">Loading…</p> : <BriefList briefs={briefs} />}
+      <LargeTitle>Morning briefs</LargeTitle>
+      {err ? <p className="muted">The briefs could not be loaded.</p> : briefs === null ? <Skeleton kind="list" /> : <BriefList briefs={briefs} />}
     </div>
   );
 }

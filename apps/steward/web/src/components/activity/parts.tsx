@@ -57,8 +57,8 @@ export function ActivityStrip({ summary }: { summary: AuditSummary }) {
   const hourly = summary.window.bucket === "hour";
   const label = (iso: string) =>
     hourly
-      ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", hour12: false })
-      : new Date(iso).toLocaleDateString([], { day: "numeric", month: "short" });
+      ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", hour12: false })
+      : new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
   const busiest = b.reduce((m, x) => (x.runs + x.toolCalls > m.runs + m.toolCalls ? x : m), b[0]!);
   const total = b.reduce((n, x) => n + x.runs + x.toolCalls, 0);
   return (

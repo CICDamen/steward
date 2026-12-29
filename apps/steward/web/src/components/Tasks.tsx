@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { type Dropped, DropHint, useDrop } from "../drop.js";
-import { CalendarIcon, CheckIcon } from "../icons.js";
+import { CalendarIcon, CheckIcon, ChevronDownIcon, MoreIcon, PlusIcon } from "../icons.js";
 import { navigate } from "../links.js";
 import {
   BLOCKS_PROBLEM,
@@ -21,11 +21,76 @@ import {
   plannedText,
   taskErrorText,
 } from "../tasks.js";
+import { LargeTitle } from "../topbar.js";
 import type { Label, PlannedTime, Project, Task, TimeBlockStatus } from "../types.js";
 import { BookTime } from "./BookTime.js";
 import { CaptureDialog } from "./Capture.js";
 import { TaskForm } from "./TaskForm.js";
 import { TaskManage } from "./TaskManage.js";
+import { Skeleton } from "./Skeleton.js";
+
+/** How long the tick and slide-away play before a finished task is saved. */
+const FINISH_MS = 420;
+/** How far a row is swiped before letting go acts. */
+const SWIPE_PX = 80;
+
+/**
+ * Swiping a row on a touch screen: it follows the finger sideways, and letting go past SWIPE_PX
+ * runs the action for that side. A vertical move is left to the page's scroll. The tap that ends
+ * a swipe is swallowed, so it doesn't also open the task.
+ */
+function useSwipe(onRight: () => void, onLeft: (() => void) | null) {
+  const [dx, setDx] = useState(0);
+  const start = useRef<{ x: number; y: number; active: boolean } | null>(null);
+  // The click a browser may send after a swipe; not every browser sends one, so it expires.
+  const swallowUntil = useRef(0);
+  const end = (act: boolean) => {
+    const s = start.current;
+    start.current = null;
+    if (!s?.active) return;
+    swallowUntil.current = performance.now() + 400;
+    if (act && dx > SWIPE_PX) {
+      // Finishing: the row fades out where it is, over its green layer; back in place if it stays.
+      onRight();
+      setTimeout(() => setDx(0), 1000);
+      return;
+    }
+    setDx(0);
+    if (act && dx < -SWIPE_PX && onLeft) onLeft();
+  };
+  const handlers = {
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      if (e.pointerType !== "touch") return;
+      start.current = { x: e.clientX, y: e.clientY, active: false };
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+      const s = start.current;
+      if (!s) return;
+      const mx = e.clientX - s.x;
+      if (!s.active) {
+        if (Math.abs(mx) < 10) return;
+        if (Math.abs(e.clientY - s.y) > Math.abs(mx)) {
+          start.current = null;
+          return;
+        }
+        s.active = true;
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }
+      // Past the threshold the row moves at a third of the finger's pace, so it feels held.
+      const clamp = (v: number) => (Math.abs(v) <= SWIPE_PX ? v : Math.sign(v) * (SWIPE_PX + (Math.abs(v) - SWIPE_PX) / 3));
+      setDx(clamp(onLeft ? mx : Math.max(0, mx)));
+    },
+    onPointerUp: () => end(true),
+    onPointerCancel: () => end(false),
+    onClickCapture: (e: React.MouseEvent) => {
+      if (performance.now() > swallowUntil.current) return;
+      swallowUntil.current = 0;
+      e.stopPropagation();
+      e.preventDefault();
+    },
+  };
+  return { dx, handlers };
+}
 
 function TaskItem({
   task,
@@ -33,11 +98,14 @@ function TaskItem({
   labels,
   project,
   planned,
+  fresh = false,
   onToggle,
   onOpen,
   onBook,
 }: {
   task: Task;
+  /** Just added from the box: slides in, lit for a moment, and scrolls into view. */
+  fresh?: boolean;
   today: string;
   labels: Label[];
   /** Named on the row when the list isn't grouped by project. */
@@ -50,36 +118,65 @@ function TaskItem({
   const done = task.status === "done";
   const due = task.dueDate ? dueText(task.dueDate, today) : null;
   const plan = plannedText(done ? undefined : planned, today);
+  // Finishing ticks the box and slides the row away before the list drops it.
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (!leaving) return;
+    // Back in place if the list still has it a while later, say because saving failed.
+    const t = setTimeout(() => setLeaving(false), 5000);
+    return () => clearTimeout(t);
+  }, [leaving]);
+  useEffect(() => setLeaving(false), [task.status]);
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (fresh) row.current?.scrollIntoView?.({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [fresh]);
+  const finish = () => {
+    if (leaving) return;
+    if (done) return onToggle();
+    setLeaving(true);
+    setTimeout(onToggle, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : FINISH_MS);
+  };
+  // Swipe right to finish (or reopen), left to book time. The buttons stay for mouse and keyboard.
+  const swipe = useSwipe(finish, done ? null : onBook);
+  const side = swipe.dx > 0 ? "finish" : swipe.dx < 0 ? "book" : null;
   return (
-    <li className="task">
-      <button type="button" className={`task-check${done ? " done" : ""}`} aria-label={`${done ? "Reopen" : "Finish"} ${task.title}`} onClick={onToggle}>
-        <span>
-          <CheckIcon />
-        </span>
-      </button>
-      <button type="button" className="task-open" onClick={onOpen}>
-        <span className="task-title">{task.title}</span>
-        <span className="task-meta">
-          {project && <span>{project}</span>}
-          {task.status === "in_progress" && <span>In progress</span>}
-          {due && <span className={due.overdue && !done ? "overdue" : undefined}>{done ? `Due ${task.dueDate}` : due.text}</span>}
-          {task.priority && <span>{PRIORITY_LABEL[task.priority]}</span>}
-          {task.estimateMinutes !== null && <span>{minutesText(task.estimateMinutes)}</span>}
-          {plan.time && <span className="planned">{plan.time}</span>}
-          {plan.note && <span className="overdue">{plan.note}</span>}
-          {labelsOf(task.labelIds, labels).map((l) => (
-            <span key={l.id} className="label-chip">
-              <span className="label-dot" data-color={l.color} />
-              {l.name}
-            </span>
-          ))}
-        </span>
-      </button>
-      {!done && (
-        <button type="button" className="icon-btn task-book" aria-label={`Book time for ${task.title}`} title="Book time" onClick={onBook}>
-          <CalendarIcon />
-        </button>
+    <li ref={row} className={`task${leaving ? " leaving" : fresh ? " fresh" : ""}`} {...swipe.handlers}>
+      {side && (
+        <div className={`task-swipe ${side}${Math.abs(swipe.dx) > SWIPE_PX ? " armed" : ""}`} aria-hidden="true">
+          {side === "finish" ? <CheckIcon /> : <CalendarIcon />}
+        </div>
       )}
+      <div className="task-body" style={swipe.dx ? { transform: `translateX(${swipe.dx}px)`, transition: "none" } : undefined}>
+        <button type="button" className={`task-check${done || leaving ? " done" : ""}`} aria-label={`${done ? "Reopen" : "Finish"} ${task.title}`} onClick={finish}>
+          <span>
+            <CheckIcon />
+          </span>
+        </button>
+        <button type="button" className="task-open" onClick={onOpen}>
+          <span className="task-title">{task.title}</span>
+          <span className="task-meta">
+            {project && <span>{project}</span>}
+            {task.status === "in_progress" && <span>In progress</span>}
+            {due && <span className={due.overdue && !done ? "overdue" : undefined}>{done ? `Due ${task.dueDate}` : due.text}</span>}
+            {task.priority && <span>{PRIORITY_LABEL[task.priority]}</span>}
+            {task.estimateMinutes !== null && <span>{minutesText(task.estimateMinutes)}</span>}
+            {plan.time && <span className="planned">{plan.time}</span>}
+            {plan.note && <span className="overdue">{plan.note}</span>}
+            {labelsOf(task.labelIds, labels).map((l) => (
+              <span key={l.id} className="label-chip" data-color={l.color}>
+                <span className="label-dot" data-color={l.color} />
+                {l.name}
+              </span>
+            ))}
+          </span>
+        </button>
+        {!done && (
+          <button type="button" className="icon-btn task-book" aria-label={`Book time for ${task.title}`} title="Book time" onClick={onBook}>
+            <CalendarIcon />
+          </button>
+        )}
+      </div>
     </li>
   );
 }
@@ -93,6 +190,7 @@ export function TaskGroups({
   filtered,
   byProject = false,
   timeBlocks = null,
+  freshId = null,
   onToggle,
   onOpen,
   onBook,
@@ -104,13 +202,23 @@ export function TaskGroups({
   filtered: boolean;
   byProject?: boolean;
   timeBlocks?: TimeBlockStatus;
+  freshId?: string | null;
   onToggle: (t: Task) => void;
   onOpen: (t: Task) => void;
   onBook: (t: Task) => void;
 }) {
   const groups = byProject ? groupTasks(tasks, projects) : groupByWhen(tasks, today);
   const projectName = (t: Task) => (byProject ? undefined : projects.find((p) => p.id === t.projectId)?.name);
-  if (groups.length === 0) return <p className="quiet">{filtered ? "No tasks match these filters." : "No open tasks. Paste notes or a screenshot here to make some."}</p>;
+  if (groups.length === 0)
+    return (
+      <div className="empty-state">
+        <span className="empty-icon">
+          <CheckIcon />
+        </span>
+        <p>{filtered ? "No tasks match these filters." : "No open tasks."}</p>
+        {!filtered && <p className="muted">Paste notes or a screenshot here to make some.</p>}
+      </div>
+    );
   return (
     <div className="task-groups">
       {groups.map((g) => (
@@ -120,7 +228,7 @@ export function TaskGroups({
           </h3>
           <ul className="task-list">
             {g.tasks.map((t) => (
-              <TaskItem key={t.id} task={t} today={today} labels={labels} project={projectName(t)} planned={timeBlocks?.tasks[t.id]} onToggle={() => onToggle(t)} onOpen={() => onOpen(t)} onBook={() => onBook(t)} />
+              <TaskItem key={t.id} task={t} today={today} labels={labels} project={projectName(t)} planned={timeBlocks?.tasks[t.id]} fresh={t.id === freshId} onToggle={() => onToggle(t)} onOpen={() => onOpen(t)} onBook={() => onBook(t)} />
             ))}
           </ul>
         </section>
@@ -129,31 +237,39 @@ export function TaskGroups({
   );
 }
 
+/**
+ * Filters as a row of chips, each naming its current value. A transparent native select covers
+ * each chip, so tapping one opens the platform's own picker and the row never truncates.
+ */
 export function TaskFilterBar({ filters, projects, labels, onChange }: { filters: TaskFilters; projects: Project[]; labels: Label[]; onChange: (f: TaskFilters) => void }) {
-  const select = (label: string, key: keyof TaskFilters, options: [string, string][]) => (
-    <label className="field">
-      {label}
-      <select value={filters[key]} onChange={(e) => onChange({ ...filters, [key]: e.target.value })}>
-        {options.map(([value, name]) => (
-          <option key={value} value={value}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
+  const chip = (label: string, key: keyof TaskFilters, options: [string, string][]) => {
+    const shown = options.find(([value]) => value === filters[key])?.[1] ?? options[0]![1];
+    return (
+      <label className={`filter-chip${filters[key] ? " active" : ""}`}>
+        <span>{shown}</span>
+        <ChevronDownIcon />
+        <select aria-label={label} value={filters[key]} onChange={(e) => onChange({ ...filters, [key]: e.target.value })}>
+          {options.map(([value, name]) => (
+            <option key={value} value={value}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  };
   return (
-    <div className="task-filters">
-      {select("Project", "project", [["", "All projects"], ...choosableProjects(projects, Number(filters.project)).map((p): [string, string] => [String(p.id), p.name]), ["none", "No project"]])}
-      {select("Label", "label", [["", "All labels"], ...labels.map((l): [string, string] => [String(l.id), l.name])])}
-      {select("Status", "status", [["", "Open"], ...Object.entries(STATUS_LABEL)])}
-      {select("Group by", "group", [["", "When"], ["project", "Project"]])}
+    <div className="task-filters" role="group" aria-label="Filters">
+      {chip("Project", "project", [["", "All projects"], ...choosableProjects(projects, Number(filters.project)).map((p): [string, string] => [String(p.id), p.name]), ["none", "No project"]])}
+      {chip("Label", "label", [["", "All labels"], ...labels.map((l): [string, string] => [String(l.id), l.name])])}
+      {chip("Status", "status", [["", "Open"], ...Object.entries(STATUS_LABEL)])}
+      {chip("Group by", "group", [["", "By when"], ["project", "By project"]])}
     </div>
   );
 }
 
 /** Adds a task from its title alone. Everything else can be filled in later. */
-export function QuickAdd({ onAdd }: { onAdd: (title: string) => Promise<void> }) {
+export function QuickAdd({ onAdd, onNew }: { onAdd: (title: string) => Promise<void>; onNew?: () => void }) {
   const [title, setTitle] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -172,8 +288,13 @@ export function QuickAdd({ onAdd }: { onAdd: (title: string) => Promise<void> })
           .finally(() => setBusy(false));
       }}
     >
-      <div className="field">
-        <input aria-label="Add a task" placeholder="Add a task and press Enter" value={title} maxLength={200} enterKeyHint="done" onChange={(e) => setTitle(e.target.value)} />
+      <div className="quick-add-row">
+        <input data-task-add aria-label="Add a task" placeholder="Add a task" value={title} maxLength={200} enterKeyHint="done" onChange={(e) => setTitle(e.target.value)} />
+        {onNew && (
+          <button type="button" className="quick-add-new" aria-label="New task" title="New task with details" onClick={onNew}>
+            <PlusIcon />
+          </button>
+        )}
       </div>
       {err && (
         <p className="notice" role="alert">
@@ -181,6 +302,52 @@ export function QuickAdd({ onAdd }: { onAdd: (title: string) => Promise<void> })
         </p>
       )}
     </form>
+  );
+}
+
+/** A "⋯" button with a short menu of less used actions. Escape or a click elsewhere closes it. */
+export function MoreMenu({ label, items, disabled = false }: { label: string; items: [string, () => void][]; disabled?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      ref.current?.querySelector("button")?.focus();
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    ref.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  return (
+    <div className="more-menu" ref={ref}>
+      <button type="button" className="icon-btn" aria-label={label} aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)}>
+        <MoreIcon />
+      </button>
+      {open && (
+        <div className="more-menu-list" role="menu">
+          {items.map(([name, run]) => (
+            <button
+              key={name}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                run();
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -289,21 +456,18 @@ export function TasksPage({ search }: { search: string }) {
   const close = useCallback(() => setDialog(null), []);
 
   return (
-    <div className="page">
+    <div className="page tasks-page">
       {dragging && <DropHint>Drop to make tasks</DropHint>}
       <div className="tasks-head">
-        <h2>Tasks</h2>
-        <div className="row">
-          <button type="button" className="secondary" disabled={!data} onClick={() => setDialog({ kind: "manage" })}>
-            Projects and labels
-          </button>
-          <button type="button" className="secondary" disabled={!data} onClick={() => setDialog({ kind: "capture", text: "", files: [] })}>
-            Paste
-          </button>
-          <button type="button" disabled={!data} onClick={() => setDialog({ kind: "task", task: null })}>
-            New task
-          </button>
-        </div>
+        <LargeTitle>Tasks</LargeTitle>
+        <MoreMenu
+          label="More task actions"
+          disabled={!data}
+          items={[
+            ["Paste notes or a screenshot", () => setDialog({ kind: "capture", text: "", files: [] })],
+            ["Projects and labels", () => setDialog({ kind: "manage" })],
+          ]}
+        />
       </div>
       {err && (
         <p className="notice" role="alert">
@@ -314,40 +478,45 @@ export function TasksPage({ search }: { search: string }) {
         <>
           <TaskFilterBar filters={filters} projects={data.projects} labels={data.labels} onChange={(f) => navigate(`/tasks${filterQuery(f)}`)} />
           {data.timeBlocks && data.timeBlocks.outcome !== "ok" && <p className="notice">{BLOCKS_PROBLEM[data.timeBlocks.outcome]}</p>}
-          <QuickAdd onAdd={quickAdd} />
           <TaskGroups
             {...data}
             filtered={query !== ""}
             byProject={filters.group === "project"}
+            freshId={added?.id ?? null}
             onToggle={toggle}
             onOpen={(task) => setDialog({ kind: "task", task })}
             onBook={(task) => setDialog({ kind: "book", task })}
           />
         </>
       ) : (
-        !err && <p className="muted">Loading…</p>
+        !err && <Skeleton kind="list" />
       )}
-      <div role="status">
-        {undo && (
-          <div className="undo-bar">
-            <span>Finished: {undo.title}</span>
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => void setStatus(undo.id, undo.status)}
-            >
-              Undo
-            </button>
-          </div>
-        )}
-        {added && !undo && (
-          <div className="undo-bar">
-            <span>Added: {added.title}</span>
-            <button type="button" className="secondary" onClick={() => (setDialog({ kind: "book", task: added }), setAdded(null))}>
-              Book time
-            </button>
-          </div>
-        )}
+      {/* On phones, pinned to the bottom within thumb reach: what just happened, then the box to add
+          more. In wide windows the box moves under the filters and the message stays at the bottom. */}
+      <div className="task-dock">
+        <div role="status">
+          {undo && (
+            <div className="undo-bar">
+              <span>Finished: {undo.title}</span>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => void setStatus(undo.id, undo.status)}
+              >
+                Undo
+              </button>
+            </div>
+          )}
+          {added && !undo && (
+            <div className="undo-bar">
+              <span>Added: {added.title}</span>
+              <button type="button" className="secondary" onClick={() => (setDialog({ kind: "book", task: added }), setAdded(null))}>
+                Book time
+              </button>
+            </div>
+          )}
+        </div>
+        {data && <QuickAdd onAdd={quickAdd} onNew={() => setDialog({ kind: "task", task: null })} />}
       </div>
       {data && dialog?.kind === "book" && (
         <BookTime
