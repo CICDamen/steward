@@ -117,6 +117,9 @@ export function StatusChip({ e }: { e: AuditEvent }) {
   } else if (e.type === "refusal") {
     text = "refused";
     tone = "warn";
+  } else if (e.type === "approval") {
+    text = "approved";
+    tone = "accent";
   } else if (e.type === "run" || e.type === "job") {
     const end = e.run?.endedAt ?? e.job?.endedAt;
     text = e.outcome ?? (end ? "ended" : "running");

@@ -1,7 +1,9 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { UserAction } from "./user-action.js";
 
 export type ToolResult = { ok: true; data: unknown } | { ok: false; message: string };
+export type ApproveResult = { ok: true; approvalId: string; expiresAt: string } | { ok: false; message: string };
 export type PushTemplate = "brief_ready" | "drafts_ready" | "calendar_conflict" | "test";
 
 export interface GatewayClient {
@@ -9,6 +11,11 @@ export interface GatewayClient {
   callTool(session: string, name: string, args: Record<string, unknown>): Promise<ToolResult>;
   /** Like `callTool`, on the app-only endpoint, which also serves the tools the agent can't reach. */
   callAppTool(session: string, name: string, args: Record<string, unknown>): Promise<ToolResult>;
+  /**
+   * Creates the one approval an app-only tool call needs, for exactly these arguments, as the direct
+   * result of my request. Then call the tool with the same session, name and arguments. Never throws.
+   */
+  approve(from: UserAction, session: string, name: string, args: Record<string, unknown>): Promise<ApproveResult>;
   /** Raw passthrough for the push API (`/push/...`), with the caller token added. */
   pushRequest(method: string, path: string, body?: unknown): Promise<Response>;
   sendPush(template: PushTemplate): Promise<boolean>;
@@ -65,6 +72,27 @@ export function createGatewayClient(opts: {
     callTool: (session, name, args) => call("/mcp", opts.callerToken, session, name, args),
     callAppTool: async (session, name, args) =>
       opts.appToken ? call("/app/mcp", opts.appToken, session, name, args) : { ok: false, message: "STEWARD_APP_TOKEN is not set" },
+    async approve(from, session, name, args) {
+      // The type already demands a UserAction; this catches one forged with a cast.
+      const method = from?.request instanceof Request ? from.request.method.toUpperCase() : "";
+      if (!method || method === "GET" || method === "HEAD") return { ok: false, message: "approvals come only from my own requests" };
+      if (!opts.appToken) return { ok: false, message: "STEWARD_APP_TOKEN is not set" };
+      try {
+        const res = await doFetch(`${base}/approvals`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${opts.appToken}`, "content-type": "application/json" },
+          body: JSON.stringify({ sessionId: session, tool: name, args }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        const body = (await res.json().catch(() => ({}))) as { approvalId?: string; expiresAt?: string; error?: string };
+        if (res.status !== 201 || !body.approvalId || !body.expiresAt) {
+          return { ok: false, message: `approval refused: ${body.error ?? `HTTP ${res.status}`}` };
+        }
+        return { ok: true, approvalId: body.approvalId, expiresAt: body.expiresAt };
+      } catch (e) {
+        return { ok: false, message: `gateway unreachable: ${e instanceof Error ? e.message : String(e)}` };
+      }
+    },
     pushRequest,
     async audit<T>(path: string, query: Record<string, string | number | undefined> = {}): Promise<T> {
       const qs = new URLSearchParams();

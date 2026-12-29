@@ -3,11 +3,12 @@ import { type ServerType, serve } from "@hono/node-server";
 import type { AddressInfo } from "node:net";
 import { createApp } from "./app.js";
 import { type DB, openDb } from "./db.js";
-import { createExecutor } from "./executor.js";
+import { APPROVAL_MISSING, createExecutor } from "./executor.js";
 import { type ToolDef, ToolRegistry, agentTools } from "./registry.js";
 
 export const TEST_TOKEN = "test-caller-token";
 export const TEST_APP_TOKEN = "test-app-token";
+export const TEST_APPROVAL_TTL_MS = 600_000;
 
 export interface TestGateway {
   url: string;
@@ -22,13 +23,15 @@ export async function startTestGateway(
   const db = openDb(":memory:");
   const registry = new ToolRegistry(agentTools(tools));
   const fullRegistry = new ToolRegistry(tools);
-  const executorFor = (r: ToolRegistry) => createExecutor({ db, registry: r, ...(opts.now ? { now: opts.now } : {}), log: () => {} });
+  const executorFor = (r: ToolRegistry, needsApprovalMessage?: string) =>
+    createExecutor({ db, registry: r, ...(opts.now ? { now: opts.now } : {}), log: () => {}, ...(needsApprovalMessage ? { needsApprovalMessage } : {}) });
   const app = createApp({
     db,
     registry,
     executor: executorFor(registry),
     callerToken: TEST_TOKEN,
-    appOnly: { registry: fullRegistry, executor: executorFor(fullRegistry), token: TEST_APP_TOKEN },
+    appOnly: { registry: fullRegistry, executor: executorFor(fullRegistry, APPROVAL_MISSING), token: TEST_APP_TOKEN, approvalTtlMs: TEST_APPROVAL_TTL_MS },
+    ...(opts.now ? { now: opts.now } : {}),
     version: "test",
     readinessProblems: opts.readinessProblems ?? (() => []),
   });

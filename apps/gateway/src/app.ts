@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { approvalRoutes } from "./approvals.js";
 import { auditRoutes } from "./audit-api.js";
 import { bearerMatches } from "./auth.js";
 import type { DB } from "./db.js";
@@ -13,8 +14,10 @@ export interface AppDeps {
   executor: Executor;
   callerToken: string;
   /** Serves every tool, app-only ones included, on `/app/mcp`. Without a token of its own, the route doesn't exist. */
-  appOnly?: { registry: ToolRegistry; executor: Executor; token: string } | undefined;
+  appOnly?: { registry: ToolRegistry; executor: Executor; token: string; approvalTtlMs: number } | undefined;
   version: string;
+  /** Clock for approval expiry; tests set it. */
+  now?: () => number;
   /** Names of missing settings; empty when ready. Never values. */
   readinessProblems: () => string[];
   /** Absent when the VAPID Secret is missing; push routes then answer 503. */
@@ -42,6 +45,7 @@ export function createApp(deps: AppDeps): Hono {
     const appMcp = mcpHandler({ db: deps.db, registry, executor, callerToken: token, version: deps.version });
     app.post("/app/mcp", (c) => appMcp(c));
     app.on(["GET", "DELETE"], "/app/mcp", (c) => c.json({ error: "method not allowed (stateless server)" }, 405));
+    app.route("/approvals", approvalRoutes({ db: deps.db, registry, token, ttlMs: deps.appOnly.approvalTtlMs, ...(deps.now ? { now: deps.now } : {}) }));
   }
 
   app.route("/audit", auditRoutes(deps));

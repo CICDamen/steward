@@ -5,10 +5,15 @@ export const REASONS: Record<string, string> = {
   approved: "Allowed with a single-use approval",
   unknown_tool: "The tool doesn't exist on the gateway",
   invalid_arguments: "The arguments didn't match the tool's schema",
-  approval_required: "Needs an approval, which this version can't give",
+  approval_required: "Needs a single-use approval, and none matched this exact call",
+  approval_created: "Approval for one exact change, created when I saved it in the app",
   // Gateway request rejections
   unauthenticated: "Request without a valid caller token",
   missing_session: "Request without a session ID",
+  // Approval requests the gateway refused
+  agent_tool: "Approval refused: the agent can call that tool, so it can't be approved",
+  invalid_request: "Approval refused: malformed request",
+  invalid_session: "Approval refused: invalid session ID",
   // Egress proxy
   mail_guard_denied: "Gmail request the mail guard doesn't allow",
   calendar_guard_denied: "Calendar request the calendar guard doesn't allow",

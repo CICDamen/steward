@@ -9,6 +9,7 @@ export type AuditEventType =
   | "refusal"
   | "request_rejected"
   | "egress_refused"
+  | "approval"
   | "push";
 
 export type Decision = "allow" | "deny" | "needs_approval" | "reject";
@@ -87,11 +88,12 @@ export const TYPE_LABELS: Record<AuditEventType, string> = {
   refusal: "Refusal",
   request_rejected: "Rejected request",
   egress_refused: "Egress refused",
+  approval: "Approval",
   push: "Push",
 };
 
 /** Types shown when no type filter is set; push events are noise unless asked for. */
-export const DEFAULT_TYPES: AuditEventType[] = ["run", "job", "tool_use", "tool_call", "tool_outcome", "refusal", "request_rejected", "egress_refused"];
+export const DEFAULT_TYPES: AuditEventType[] = ["run", "job", "tool_use", "tool_call", "tool_outcome", "refusal", "request_rejected", "egress_refused", "approval"];
 
 export interface Filters {
   types: AuditEventType[];
