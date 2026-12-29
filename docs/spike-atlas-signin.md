@@ -1,6 +1,6 @@
 # Atlas sign-in for a service (add-atlas-sync task 1.1)
 
-**Status: laptop passed (2026-12-29); pod not run yet.** Fill in the pod table below. If any row fails, stop `add-atlas-sync`
+**Status: laptop and pod passed (2026-12-29); idle-lifetime check pending.** Fill in the last pod row after a few idle days. If any row fails, stop `add-atlas-sync`
 and ask the Atlas team for a supported way in (design D5).
 
 The question: can steward's gateway stay signed in to Atlas without me, using the MCP SDK's OAuth
@@ -71,7 +71,7 @@ refresh token on one machine doesn't log out the other.
 
 ## Results
 
-Date: 2026-12-29 (laptop)  Atlas MCP host: (not recorded here)
+Date: 2026-12-29 (laptop and pod)  Atlas MCP host: (not recorded here)
 
 ### Laptop
 
@@ -95,10 +95,10 @@ Notes:
 
 | Check | Evidence | Result |
 | :- | :- | :- |
-| Pod reaches Atlas | | Not run |
-| Imported grant connects | | Not run |
-| Refresh after real expiry | | Not run |
-| Connects after `rollout restart` | | Not run |
+| Pod reaches Atlas | `check --read` from the homelab pod: 22 tools, `list_my_tasks` answered (21634 bytes). The gateway's existing public-443 egress is enough | Pass |
+| Imported grant connects | Separate grant (own client registration), imported over stdin to `/data`; laptop copy deleted | Pass |
+| Refresh after real expiry | The imported access token had expired (`ageSeconds` 1186 of 900); the first `check` refreshed by itself, `tokenSaves: 1` | Pass |
+| Connects after `rollout restart` | New pod, `check`: `tokenSaves: 0`, 22 tools | Pass |
 | Still signed in after __ days idle | | Not run |
 
 ### Conclusion

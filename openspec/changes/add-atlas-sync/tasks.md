@@ -2,9 +2,10 @@
 
 ## 1. Atlas connection
 
-- [ ] 1.1 Test the sign-in first (design D5): from my laptop and from the gateway pod, connect with the MCP SDK client under an honest name, refresh after the access token expires, and connect again after a restart. Record the result in `docs/`. If any step fails, stop this change and ask the Atlas team for a supported way in.
-- [ ] 1.2 Add the `auth:atlas` helper and the credential table, with refreshed credentials winning until the Secret changes. Verify with tests for a refresh, a restart and a new Secret, and that no credential reaches logs, results or the audit log.
+- [x] 1.1 Test the sign-in first (design D5): from my laptop and from the gateway pod, connect with the MCP SDK client under an honest name, refresh after the access token expires, and connect again after a restart. Record the result in `docs/`. If any step fails, stop this change and ask the Atlas team for a supported way in. Passed on both: see `docs/spike-atlas-signin.md`; its idle-lifetime row is filled in later.
+- [ ] 1.2 Add the `auth:atlas` helper and the credential table, with refreshed credentials winning until the Secret changes. Like the sign-in check, the helper requests `offline_access` and passes the scope to the SDK itself, saves each rotated refresh token, and ignores sign-in callbacks carrying another sign-in's `state`. Verify with tests for a refresh, a restart and a new Secret, and that no credential reaches logs, results or the audit log.
 - [ ] 1.3 Add the Atlas client with its fixed list of operations and strict result schemas, and the five Atlas tools of design D2, registered only when `atlas.enabled` is on, plus the `atlas` config (enabled, url, which is required when enabled). Verify with invented fixtures, an operation outside the list, an expired sign-in and a refused edit.
+- [ ] 1.4 Remove the sign-in check once 1.2 is in: `atlas-signin-check.ts`, `atlas-spike.ts` and its test, the `check:atlas` script, the `atlas-*state.json` line in `.gitignore`, `/data/atlas-spike-state.json` in the pod, and the test clients under Atlas Settings, Connected apps. Keep `docs/spike-atlas-signin.md` as the record.
 
 ## 2. Approvals in the gateway
 
