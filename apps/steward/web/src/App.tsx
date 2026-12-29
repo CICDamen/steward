@@ -21,6 +21,7 @@ import { useDocumentTitle } from "./title.js";
 import { LargeTitle, useCollapsedTitle, useScrolled } from "./topbar.js";
 import type { ConflictPair, Thread } from "./types.js";
 import { setPref, togglePref, usePref } from "./ui-prefs.js";
+import { Skeleton } from "./components/Skeleton.js";
 
 function refreshNav() {
   void refreshThreads();
@@ -182,7 +183,8 @@ export function Sidebar({
 
 /** Opens today's brief, checking again every few seconds while it is being written. */
 function TodayBrief() {
-  const [state, setState] = useState<string>("Loading…");
+  // Null while the first check runs, shown as the brief's outline.
+  const [state, setState] = useState<string | null>(null);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let live = true;
@@ -204,7 +206,7 @@ function TodayBrief() {
   }, []);
   return (
     <div className="page">
-      <p className="muted">{state}</p>
+      {state === null ? <Skeleton kind="cards" /> : <p className="muted">{state}</p>}
       <a href="/briefs" onClick={link}>
         Previous briefs
       </a>

@@ -8,6 +8,7 @@ import { TimeBlocksSection } from "./Settings.js";
 import { CaptureDialog, CaptureInputView, CaptureReview } from "./Capture.js";
 import { TaskForm } from "./TaskForm.js";
 import { TaskManage } from "./TaskManage.js";
+import { Skeleton } from "./Skeleton.js";
 import { MoreMenu, QuickAdd, TaskFilterBar, TaskGroups } from "./Tasks.js";
 
 const noop = () => {};
@@ -322,6 +323,19 @@ describe("booking time", () => {
     // The round + beside the box opens the full form, when the page offers it.
     expect(html(<QuickAdd onAdd={later} />)).not.toContain("New task");
     expect(html(<QuickAdd onAdd={later} onNew={noop} />)).toContain('aria-label="New task"');
+  });
+
+  it("outlines the page while it loads, and still says Loading to a screen reader", () => {
+    const h = html(<Skeleton kind="list" />);
+    expect(h).toContain('role="status"');
+    expect(text(h)).toBe("Loading…");
+    expect(h.match(/class="skeleton-row"/g)).toHaveLength(5);
+  });
+
+  it("lights up a task just added, and only that one", () => {
+    const h = html(<TaskGroups tasks={[task("a"), task("b")]} today={TODAY} projects={projects} labels={labels} filtered={false} freshId="b" onToggle={noop} onOpen={noop} onBook={noop} />);
+    expect(h.match(/class="task fresh"/g)).toHaveLength(1);
+    expect(h.indexOf('class="task fresh"')).toBeGreaterThan(h.indexOf("Task a"));
   });
 
   it("keeps less used actions behind a closed ⋯ menu", () => {

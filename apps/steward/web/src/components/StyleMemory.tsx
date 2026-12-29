@@ -5,6 +5,7 @@ import type { StyleExample, StyleMemory, StyleProposal, StyleRule } from "../typ
 import { Count } from "./BriefView.js";
 import { LiveDraftsTabs } from "./DraftsTabs.js";
 import { LargeTitle } from "../topbar.js";
+import { Skeleton } from "./Skeleton.js";
 
 const SOURCE: Record<StyleRule["source"], string> = {
   manual: "added by you",
@@ -205,7 +206,7 @@ export function StylePage() {
           {err}
         </p>
       )}
-      {memory ? <StyleMemoryView memory={memory} actions={actions} /> : !err && <p className="muted">Loading…</p>}
+      {memory ? <StyleMemoryView memory={memory} actions={actions} /> : !err && <Skeleton kind="list" />}
     </div>
   );
 }

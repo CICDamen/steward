@@ -12,6 +12,14 @@ const noop = () => {};
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 const text = (s: string) => s.replace(/<[^>]+>/g, " ").replaceAll("&#x27;", "'").replace(/\s+/g, " ").trim();
 
+describe("message motion", () => {
+  it("slides in a message sent now, but not one loaded from history", () => {
+    const m = (id: number): Message => ({ id, threadId: "t", role: "user", content: "hi", createdAt: 0 });
+    expect(html(<MessageView m={m(-5)} />)).toContain('class="msg user fresh"');
+    expect(html(<MessageView m={m(5)} />)).toContain('class="msg user"');
+  });
+});
+
 describe("Header", () => {
   it("shows only icon buttons for menu, settings and new chat around the brand", () => {
     const h = html(<Header menuOpen={false} onMenu={noop} />);

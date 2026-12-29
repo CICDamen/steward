@@ -6,6 +6,7 @@ import type { DraftItem, DraftRun, DraftsLatest } from "../types.js";
 import { AppLink, Count } from "./BriefView.js";
 import { LiveDraftsTabs } from "./DraftsTabs.js";
 import { LargeTitle } from "../topbar.js";
+import { Skeleton } from "./Skeleton.js";
 
 /** What a failed run's summary says, by its error code. */
 export const RUN_FAILURES: Record<NonNullable<DraftRun["error"]>, string> = {
@@ -291,7 +292,7 @@ export function DraftsPage({ runId }: { runId?: string | undefined }) {
         </p>
       )}
       {latest === null && !err ? (
-        <p className="muted">Loading…</p>
+        <Skeleton kind="cards" />
       ) : run ? (
         <DraftSummary run={run} onFeedback={async (id, text) => void (await api.draftFeedback(id, text))} />
       ) : latest ? (

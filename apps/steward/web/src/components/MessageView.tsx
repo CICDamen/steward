@@ -30,7 +30,8 @@ export function MessageView({ m, onRetry }: { m: Message; onRetry?: (() => void)
       </div>
     );
   return (
-    <div className={`msg ${m.role}`}>
+    // A message sent in this session (it has a local, negative ID until reload) slides in; history doesn't.
+    <div className={`msg ${m.role}${m.id < 0 ? " fresh" : ""}`}>
       {m.content}
       {m.role === "error" && onRetry && (
         <button type="button" className="link" onClick={onRetry}>

@@ -27,6 +27,7 @@ import { BookTime } from "./BookTime.js";
 import { CaptureDialog } from "./Capture.js";
 import { TaskForm } from "./TaskForm.js";
 import { TaskManage } from "./TaskManage.js";
+import { Skeleton } from "./Skeleton.js";
 
 /** How long the tick and slide-away play before a finished task is saved. */
 const FINISH_MS = 420;
@@ -37,11 +38,14 @@ function TaskItem({
   labels,
   project,
   planned,
+  fresh = false,
   onToggle,
   onOpen,
   onBook,
 }: {
   task: Task;
+  /** Just added from the box: slides in, lit for a moment, and scrolls into view. */
+  fresh?: boolean;
   today: string;
   labels: Label[];
   /** Named on the row when the list isn't grouped by project. */
@@ -63,6 +67,10 @@ function TaskItem({
     return () => clearTimeout(t);
   }, [leaving]);
   useEffect(() => setLeaving(false), [task.status]);
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (fresh) row.current?.scrollIntoView?.({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [fresh]);
   const finish = () => {
     if (leaving) return;
     if (done) return onToggle();
@@ -70,7 +78,7 @@ function TaskItem({
     setTimeout(onToggle, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : FINISH_MS);
   };
   return (
-    <li className={leaving ? "task leaving" : "task"}>
+    <li ref={row} className={`task${leaving ? " leaving" : fresh ? " fresh" : ""}`}>
       <button type="button" className={`task-check${done || leaving ? " done" : ""}`} aria-label={`${done ? "Reopen" : "Finish"} ${task.title}`} onClick={finish}>
         <span>
           <CheckIcon />
@@ -112,6 +120,7 @@ export function TaskGroups({
   filtered,
   byProject = false,
   timeBlocks = null,
+  freshId = null,
   onToggle,
   onOpen,
   onBook,
@@ -123,6 +132,7 @@ export function TaskGroups({
   filtered: boolean;
   byProject?: boolean;
   timeBlocks?: TimeBlockStatus;
+  freshId?: string | null;
   onToggle: (t: Task) => void;
   onOpen: (t: Task) => void;
   onBook: (t: Task) => void;
@@ -148,7 +158,7 @@ export function TaskGroups({
           </h3>
           <ul className="task-list">
             {g.tasks.map((t) => (
-              <TaskItem key={t.id} task={t} today={today} labels={labels} project={projectName(t)} planned={timeBlocks?.tasks[t.id]} onToggle={() => onToggle(t)} onOpen={() => onOpen(t)} onBook={() => onBook(t)} />
+              <TaskItem key={t.id} task={t} today={today} labels={labels} project={projectName(t)} planned={timeBlocks?.tasks[t.id]} fresh={t.id === freshId} onToggle={() => onToggle(t)} onOpen={() => onOpen(t)} onBook={() => onBook(t)} />
             ))}
           </ul>
         </section>
@@ -402,13 +412,14 @@ export function TasksPage({ search }: { search: string }) {
             {...data}
             filtered={query !== ""}
             byProject={filters.group === "project"}
+            freshId={added?.id ?? null}
             onToggle={toggle}
             onOpen={(task) => setDialog({ kind: "task", task })}
             onBook={(task) => setDialog({ kind: "book", task })}
           />
         </>
       ) : (
-        !err && <p className="muted">Loading…</p>
+        !err && <Skeleton kind="list" />
       )}
       {/* On phones, pinned to the bottom within thumb reach: what just happened, then the box to add
           more. In wide windows the box moves under the filters and the message stays at the bottom. */}
