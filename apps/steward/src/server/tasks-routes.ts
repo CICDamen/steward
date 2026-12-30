@@ -41,7 +41,7 @@ const rowId = z.coerce.number().int().positive();
 const Filter = z.object({
   project: z.union([z.literal("none"), rowId]).optional(),
   label: rowId.optional(),
-  status: z.enum(["open", ...STATUSES]).optional(),
+  status: z.enum(["open", "gone", ...STATUSES]).optional(),
 });
 const SlotQuery = z.object({ minutes: z.coerce.number().int().min(5).max(480) });
 const SLOTS_OFFERED = 4;

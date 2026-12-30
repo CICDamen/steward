@@ -383,8 +383,7 @@ export const MIGRATIONS: readonly string[] = [
     synced           TEXT    NOT NULL,        -- JSON: the last synced title, notes, status, due date, priority
     state            TEXT    NOT NULL CHECK (state IN ('synced', 'not_synced', 'gone')),
     error            TEXT    CHECK (error IN ('auth_expired', 'not_found', 'not_allowed', 'rejected', 'unexpected_result', 'unavailable', 'approval_required')),
-    replaced         TEXT,                    -- JSON: my values an Atlas change won over
-    synced_at        INTEGER                  -- epoch ms of the last sync that reached Atlas
+    replaced         TEXT                     -- JSON: my values an Atlas change won over
   );
   CREATE INDEX atlas_links_project ON atlas_links (atlas_project_id);
   `,

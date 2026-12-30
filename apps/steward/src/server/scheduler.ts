@@ -14,7 +14,7 @@ export function weekdayPattern(hhmm: string): string {
   return `${m} ${h} * * 1-5`;
 }
 
-/** Cron pattern for every 15 minutes in the working hours of `timeBlocks`. */
+/** Cron pattern for every 15 minutes in the working hours of `timeBlocks`, which Atlas sync shares. */
 export function workingHoursPattern({ start, end, days }: StewardConfig["timeBlocks"]): string {
   const hour = (hhmm: string) => Number(hhmm.slice(0, 2));
   return `*/15 ${hour(start)}-${hour(end)} * * ${days.map((d) => d % 7).join(",")}`;
@@ -28,6 +28,8 @@ export interface Jobs {
   drafts?: () => Promise<unknown>;
   /** Checks the calendar time planned for tasks. Scheduled only while `timeBlocks.enabled` is on. */
   timeBlocks?: () => Promise<unknown>;
+  /** Reads my Atlas tasks. Scheduled only while `atlas.enabled` is on. */
+  atlasSync?: () => Promise<unknown>;
   /** Runs once at startup (brief catch-up). */
   startup?: () => Promise<unknown>;
 }
@@ -60,6 +62,10 @@ export function startScheduler(config: StewardConfig, jobs: Jobs, log: (m: strin
   if (config.timeBlocks.enabled && jobs.timeBlocks) {
     crons.push(new Cron(workingHoursPattern(config.timeBlocks), { timezone: tz, protect: true, name: "time blocks" }, safe("time blocks", jobs.timeBlocks)));
     void safe("time blocks", jobs.timeBlocks)();
+  }
+  if (config.atlas.enabled && jobs.atlasSync) {
+    crons.push(new Cron(workingHoursPattern(config.timeBlocks), { timezone: tz, protect: true, name: "atlas sync" }, safe("atlas sync", jobs.atlasSync)));
+    void safe("atlas sync", jobs.atlasSync)();
   }
   if (jobs.startup) void safe("startup", jobs.startup)();
   return crons;
