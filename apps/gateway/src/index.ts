@@ -8,6 +8,7 @@ import { allowedHosts, createEgressProxy } from "./proxy.js";
 import { ToolRegistry, agentTools } from "./registry.js";
 import { readAppToken, readSecrets } from "./secrets.js";
 import { buildTools } from "./tools/index.js";
+import { ATLAS_CREDENTIAL_VAR, type AtlasSecret, AtlasSecretError, parseAtlasSecret } from "./atlas/credential.js";
 import { sendNotification } from "web-push";
 
 const VERSION = process.env.STEWARD_VERSION ?? "0.1.0";
@@ -21,10 +22,18 @@ function main(): void {
     process.exit(1);
   }
   const { secrets, missing } = readSecrets();
-  const appToken = readAppToken(config.timeBlocks.enabled);
+  const appToken = readAppToken(config.timeBlocks.enabled || config.atlas.enabled);
   if (appToken.problem) missing.push(appToken.problem);
   const db = openDb(process.env.GATEWAY_DB ?? "/data/gateway.db");
-  const tools = buildTools(config, secrets, db);
+  // A broken Atlas Secret leaves the gateway ready: the Atlas tools then answer auth_expired.
+  let atlasSecret: AtlasSecret | undefined;
+  try {
+    atlasSecret = parseAtlasSecret(process.env[ATLAS_CREDENTIAL_VAR]);
+  } catch (e) {
+    if (!(e instanceof AtlasSecretError)) throw e;
+    console.error(e.message);
+  }
+  const tools = buildTools(config, secrets, db, atlasSecret);
   const registry = new ToolRegistry(agentTools(tools));
   const executor = createExecutor({ db, registry });
   const fullRegistry = new ToolRegistry(tools);

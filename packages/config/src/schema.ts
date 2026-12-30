@@ -128,6 +128,14 @@ export const configSchema = z
         maxBlockMinutes: z.number().int().min(60).max(480).default(120),
       })
       .prefault({}),
+    /** Atlas sync (add-atlas-sync): my Atlas tasks in steward, through app-only gateway tools. Off: no Atlas tool exists. */
+    atlas: z
+      .object({
+        enabled: z.boolean().default(false),
+        /** Atlas's MCP address. Kept in the private deployment config, never in this repo. */
+        url: z.url({ protocol: /^https$/ }).optional(),
+      })
+      .prefault({}),
     approvals: z
       .object({
         ttlSeconds: z.number().int().min(1).default(600),
@@ -147,6 +155,9 @@ export const configSchema = z
         path: ["owner", "emails"],
         message: "reply drafting needs my addresses (owner.emails or STEWARD_OWNER_EMAILS) to tell my mail from others'",
       });
+    }
+    if (cfg.atlas.enabled && !cfg.atlas.url) {
+      ctx.addIssue({ code: "custom", path: ["atlas", "url"], message: "Atlas sync needs atlas.url, Atlas's MCP address" });
     }
     if (cfg.timeBlocks.end <= cfg.timeBlocks.start) {
       ctx.addIssue({ code: "custom", path: ["timeBlocks", "end"], message: "must be later than timeBlocks.start" });

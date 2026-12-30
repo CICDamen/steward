@@ -106,6 +106,13 @@ gateway:
     expect(issuesOf(() => parseConfig({ gateway, timeBlocks: { days: [] } }))[0]).toMatch(/^timeBlocks\.days:/);
   });
 
+  it("keeps Atlas sync off by default and needs an https address to turn it on", () => {
+    expect(parseConfig({ gateway }).atlas).toEqual({ enabled: false });
+    expect(issuesOf(() => parseConfig({ gateway, atlas: { enabled: true } }))[0]).toMatch(/^atlas\.url:/);
+    expect(issuesOf(() => parseConfig({ gateway, atlas: { url: "http://atlas.example.com/v1/mcp" } }))[0]).toMatch(/^atlas\.url:/);
+    expect(parseConfig({ gateway, atlas: { enabled: true, url: "https://atlas.example.com/v1/mcp" } }).atlas.enabled).toBe(true);
+  });
+
   it("rejects an invalid drafting time", () => {
     expect(issuesOf(() => parseConfig({ gateway, drafts: { times: ["8:30"] } }))[0]).toMatch(/^drafts\.times\.0:/);
     expect(issuesOf(() => parseConfig({ gateway, drafts: { times: [] } }))[0]).toMatch(/^drafts\.times:/);

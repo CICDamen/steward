@@ -94,6 +94,16 @@ const MIGRATIONS: readonly Migration[] = [
     created_at  TEXT    NOT NULL
   );
   `,
+  `
+  CREATE TABLE atlas_credential (
+    id          INTEGER PRIMARY KEY CHECK (id = 1),
+    secret_hash TEXT    NOT NULL,           -- sha256 of the Secret these tokens descend from
+    client_id   TEXT    NOT NULL,
+    tokens      TEXT,                       -- JSON OAuth tokens; NULL once Atlas refused them
+    refreshed   INTEGER NOT NULL DEFAULT 0, -- 1 once Atlas rotated the Secret's tokens
+    updated_at  TEXT    NOT NULL
+  );
+  `,
 ];
 
 /** The previous hash of the first chain entry. */

@@ -1,4 +1,6 @@
 import type { StewardConfig } from "@steward/config";
+import { createAtlasClient } from "../atlas/client.js";
+import { AtlasCredentials, type AtlasSecret } from "../atlas/credential.js";
 import type { ToolDef } from "../registry.js";
 import { type DB, audit } from "../db.js";
 import type { GatewaySecrets } from "../secrets.js";
@@ -12,12 +14,25 @@ import { chatTool } from "./google/chat.js";
 import { mailTool } from "./google/mail.js";
 import { createBlockStore, timeBlockTools } from "./google/time-blocks.js";
 import { draftReplyTool, replyCandidatesTool, sentReplyTool, threadReadTool } from "./google/reply.js";
+import { atlasTools } from "./atlas.js";
 
 /**
- * All gateway tools. Without Google credentials there are none (and the gateway is not ready).
+ * All gateway tools. The Atlas tools exist only while Atlas sync is enabled; without a valid Atlas
+ * sign-in they answer `auth_expired` and everything else keeps working.
+ */
+export function buildTools(config: StewardConfig, secrets: Partial<GatewaySecrets>, db: DB, atlasSecret?: AtlasSecret): ToolDef[] {
+  const atlas =
+    config.atlas.enabled && config.atlas.url
+      ? atlasTools(createAtlasClient({ url: config.atlas.url, credentials: new AtlasCredentials(db, atlasSecret), db }))
+      : [];
+  return [...googleTools(config, secrets, db), ...atlas];
+}
+
+/**
+ * The Google tools. Without Google credentials there are none (and the gateway is not ready).
  * The reply-draft tools exist only while drafting is enabled, and the time block tools while time blocking is.
  */
-export function buildTools(config: StewardConfig, secrets: Partial<GatewaySecrets>, db: DB): ToolDef[] {
+function googleTools(config: StewardConfig, secrets: Partial<GatewaySecrets>, db: DB): ToolDef[] {
   const { googleClientId, googleClientSecret, googleRefreshToken } = secrets;
   if (!googleClientId || !googleClientSecret || !googleRefreshToken) return [];
   const auth = oauthClient(googleClientId, googleClientSecret, googleRefreshToken);

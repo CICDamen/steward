@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests",
     "auth:google": "node dist/cli/auth-google.js",
+    "auth:atlas": "node dist/cli/auth-atlas.js",
     "check:drafts": "node dist/cli/check-drafts.js",
     "check:atlas": "node dist/cli/atlas-signin-check.js"
   },
