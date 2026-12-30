@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { atlasSyncText, emptyDraft, parseFilters, replacedText } from "../tasks.js";
 import type { AtlasLink, AtlasStatus, Label, Project, Task } from "../types.js";
 import { AtlasTaskState, TaskForm } from "./TaskForm.js";
-import { LinkAtlasForm, TaskManage } from "./TaskManage.js";
-import { AtlasLine, TaskFilterBar, TaskGroups } from "./Tasks.js";
+import { LinkAtlasForm, TaskManage, atlasProjectOptions } from "./TaskManage.js";
+import { AtlasLine, TaskFilterBar, TaskGroups, statusFilterOptions } from "./Tasks.js";
 
 const noop = () => {};
 const later = async () => {};
@@ -45,8 +45,9 @@ describe("Atlas on the task list", () => {
 
   it("offers the tasks no longer mine in Atlas as a status filter only while Atlas sync is on", () => {
     const bar = (on: boolean) => html(<TaskFilterBar filters={parseFilters("")} projects={projects} labels={labels} atlas={on} onChange={noop} />);
-    expect(bar(true)).toContain('<option value="gone">No longer yours in Atlas</option>');
-    expect(bar(false)).not.toContain("gone");
+    expect(statusFilterOptions(true)).toContainEqual(["gone", "No longer yours in Atlas"]);
+    expect(statusFilterOptions(false).map(([v]) => v)).not.toContain("gone");
+    expect(bar(true)).toMatch(/aria-label="Status"/);
     expect(parseFilters("?status=gone").status).toBe("gone");
   });
 
@@ -88,7 +89,7 @@ describe("a linked task", () => {
 
   it("keeps a board task in its project and says the team sees changes", () => {
     const h = form(task("a", { projectId: 1, atlas: link({ board: true }) }));
-    expect(h).toMatch(/<select disabled="">/);
+    expect(h).toMatch(/Project<button[^>]*disabled=""/);
     expect(text(h)).toContain("On the Atlas board: the project team sees this task and every change you save to it.");
   });
 
@@ -135,7 +136,12 @@ describe("linking a project", () => {
         onCancel={noop}
       />,
     );
-    expect(h).toContain('<option value="y">Home move</option>');
+    expect(atlasProjectOptions([
+      { id: "x", name: "Acme rollout", linkedTo: 1 },
+      { id: "y", name: "Home move", linkedTo: null },
+    ])).toEqual([["", "Choose a project"], ["y", "Home move"]]);
+    expect(atlasProjectOptions([{ id: "x", name: "Acme rollout", linkedTo: 1 }])[0]).toEqual(["", "No Atlas project left to link"]);
+    expect(atlasProjectOptions(null)).toEqual([["", "Reading Atlas…"]]);
     expect(h).not.toContain("Acme rollout");
     expect(text(h)).toContain("Tasks already in Home stay in steward until you share one.");
     expect(html(<LinkAtlasForm project={projects[1]!} atlasProjects={null} onLink={later} onCancel={noop} />)).toContain("Reading Atlas");

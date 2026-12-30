@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { type Dropped, DropHint, useDrop } from "../drop.js";
-import { CalendarIcon, CheckIcon, ChevronDownIcon, MoreIcon, PlusIcon } from "../icons.js";
+import { CalendarIcon, CheckIcon, MoreIcon, PlusIcon } from "../icons.js";
 import { navigate } from "../links.js";
 import {
   BLOCKS_PROBLEM,
@@ -29,6 +29,7 @@ import { BookTime } from "./BookTime.js";
 import { CaptureDialog } from "./Capture.js";
 import { TaskForm } from "./TaskForm.js";
 import { TaskManage } from "./TaskManage.js";
+import { Select, type SelectOption } from "./Select.js";
 import { Skeleton } from "./Skeleton.js";
 
 /** How long the tick and slide-away play before a finished task is saved. */
@@ -260,29 +261,30 @@ export function TaskFilterBar({
   onChange: (f: TaskFilters) => void;
 }) {
   const chip = (label: string, key: keyof TaskFilters, options: [string, string][]) => {
-    const shown = options.find(([value]) => value === filters[key])?.[1] ?? options[0]![1];
     return (
-      <label className={`filter-chip${filters[key] ? " active" : ""}`}>
-        <span>{shown}</span>
-        <ChevronDownIcon />
-        <select aria-label={label} value={filters[key]} onChange={(e) => onChange({ ...filters, [key]: e.target.value })}>
-          {options.map(([value, name]) => (
-            <option key={value} value={value}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        key={key}
+        label={label}
+        className={`filter-chip${filters[key] ? " active" : ""}`}
+        value={filters[key]}
+        options={options}
+        onChange={(v) => onChange({ ...filters, [key]: v })}
+      />
     );
   };
   return (
     <div className="task-filters" role="group" aria-label="Filters">
       {chip("Project", "project", [["", "All projects"], ...choosableProjects(projects, Number(filters.project)).map((p): [string, string] => [String(p.id), p.name]), ["none", "No project"]])}
       {chip("Label", "label", [["", "All labels"], ...labels.map((l): [string, string] => [String(l.id), l.name])])}
-      {chip("Status", "status", [["", "Open"], ...Object.entries(STATUS_LABEL), ...(atlas ? [["gone", GONE_LABEL] as [string, string]] : [])])}
+      {chip("Status", "status", statusFilterOptions(atlas))}
       {chip("Group by", "group", [["", "By when"], ["project", "By project"]])}
     </div>
   );
+}
+
+/** The status filter's choices; tasks no longer mine in Atlas only while Atlas sync is on. */
+export function statusFilterOptions(atlas: boolean): SelectOption[] {
+  return [["", "Open"], ...Object.entries(STATUS_LABEL), ...(atlas ? [["gone", GONE_LABEL] as SelectOption] : [])];
 }
 
 /** When steward last synced with Atlas, and what to do when the latest sync failed. */
