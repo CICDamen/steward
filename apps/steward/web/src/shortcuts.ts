@@ -63,12 +63,12 @@ export function nextShortcut(state: ShortcutState, input: KeyInput): { state: Sh
   return { state: initialShortcutState, action: hit?.action ?? null };
 }
 
-/** True when typed keys belong to a field, or a modal dialog owns the keyboard. */
+/** True when typed keys belong to a field (a select's letters pick an option), or a modal dialog owns the keyboard. */
 export function isTypingTarget(el: Element | null, dialogOpen: boolean): boolean {
   if (dialogOpen) return true;
   if (!el) return false;
   const tag = el.tagName;
-  if (tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (tag === "TEXTAREA" || tag === "SELECT" || el.getAttribute?.("role") === "combobox") return true;
   if (tag === "INPUT") {
     const type = (el as HTMLInputElement).type;
     return !["button", "checkbox", "radio", "submit", "reset", "range", "color", "file", "image"].includes(type);

@@ -24,7 +24,7 @@ describe("styles", () => {
   });
 
   it("hides focus rings after a tap, last so it wins over the others", () => {
-    const rule = 'html[data-input="pointer"] .filter-chip:has(select:focus-visible) { outline: none; }';
+    const rule = 'html[data-input="pointer"] :focus-visible { outline: none; }';
     expect(css).toContain(rule);
     expect(css.lastIndexOf(":focus-visible")).toBeLessThan(css.indexOf(rule) + rule.length);
   });

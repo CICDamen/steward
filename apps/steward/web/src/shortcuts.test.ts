@@ -66,6 +66,7 @@ describe("isTypingTarget", () => {
     expect(isTypingTarget(el("INPUT", { type: "search" }), false)).toBe(true);
     expect(isTypingTarget(el("TEXTAREA"), false)).toBe(true);
     expect(isTypingTarget(el("SELECT"), false)).toBe(true);
+    expect(isTypingTarget(el("BUTTON", { getAttribute: (n: string) => (n === "role" ? "combobox" : null) }), false)).toBe(true);
     expect(isTypingTarget(el("DIV", { isContentEditable: true }), false)).toBe(true);
     expect(isTypingTarget(el("BUTTON"), true)).toBe(true);
   });

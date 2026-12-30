@@ -4,6 +4,7 @@ import type { AtlasStatus, Label, Project, Task, TaskDraft } from "../types.js";
 import type { Dropped } from "../drop.js";
 import { DropZone } from "./DropZone.js";
 import { Modal, useClosing } from "./Modal.js";
+import { Select, type SelectOption } from "./Select.js";
 
 /** Common lengths to tap. Pressing the chosen one again clears it. */
 export function EstimateChips({ value, onChange }: { value: number | null; onChange: (minutes: number | null) => void }) {
@@ -53,14 +54,12 @@ export function TaskFields<T extends TaskDraft>({
       <div className="fields-grid">
         <label className="field">
           Project
-          <select value={value.projectId ?? ""} disabled={projectLocked} onChange={(e) => set({ projectId: e.target.value ? Number(e.target.value) : null })}>
-            <option value="">No project</option>
-            {choosableProjects(projects, value.projectId).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+          <Select
+            value={String(value.projectId ?? "")}
+            disabled={projectLocked}
+            options={[["", "No project"], ...choosableProjects(projects, value.projectId).map((p): SelectOption => [String(p.id), p.name])]}
+            onChange={(v) => set({ projectId: v ? Number(v) : null })}
+          />
         </label>
         <label className="field">
           Due date
@@ -68,14 +67,11 @@ export function TaskFields<T extends TaskDraft>({
         </label>
         <label className="field">
           Priority
-          <select value={value.priority ?? ""} onChange={(e) => set({ priority: (e.target.value || null) as TaskDraft["priority"] })}>
-            <option value="">None</option>
-            {Object.entries(PRIORITY_LABEL).map(([k, name]) => (
-              <option key={k} value={k}>
-                {name}
-              </option>
-            ))}
-          </select>
+          <Select
+            value={value.priority ?? ""}
+            options={[["", "None"], ...Object.entries(PRIORITY_LABEL)]}
+            onChange={(v) => set({ priority: (v || null) as TaskDraft["priority"] })}
+          />
         </label>
       </div>
       <div className="estimate">
@@ -249,13 +245,7 @@ export function TaskForm({
         {task && (
           <label className="field" style={{ marginTop: "var(--space-3)" }}>
             Status
-            <select value={value.status} onChange={(e) => setValue({ ...value, status: e.target.value as Task["status"] })}>
-              {Object.entries(STATUS_LABEL).map(([k, name]) => (
-                <option key={k} value={k}>
-                  {name}
-                </option>
-              ))}
-            </select>
+            <Select value={value.status} options={Object.entries(STATUS_LABEL)} onChange={(v) => setValue({ ...value, status: v as Task["status"] })} />
           </label>
         )}
         {err && (

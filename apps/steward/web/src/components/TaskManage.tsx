@@ -2,6 +2,7 @@ import { useState } from "react";
 import { LABEL_COLORS, taskErrorText } from "../tasks.js";
 import type { AtlasProject, Label, Project } from "../types.js";
 import { Modal } from "./Modal.js";
+import { Select, type SelectOption } from "./Select.js";
 
 export interface ManageActions {
   addProject: (name: string) => Promise<unknown>;
@@ -49,13 +50,7 @@ function NameForm({
       {initialColor !== undefined && (
         <label className="field">
           Colour
-          <select value={color} onChange={(e) => setColor(e.target.value)}>
-            {LABEL_COLORS.map((c) => (
-              <option key={c} value={c}>
-                {c[0]!.toUpperCase() + c.slice(1)}
-              </option>
-            ))}
-          </select>
+          <Select value={color} options={LABEL_COLORS.map((c): SelectOption => [c, c[0]!.toUpperCase() + c.slice(1)])} onChange={setColor} />
         </label>
       )}
       <button type="submit" className="secondary">
@@ -79,6 +74,13 @@ export interface AtlasLinking {
   link: (projectId: number, atlasProjectId: string) => Promise<unknown>;
 }
 
+/** The Atlas projects not linked yet, after a first choice that says what to do or that they are being read. */
+export function atlasProjectOptions(atlasProjects: AtlasProject[] | null): SelectOption[] {
+  const free = (atlasProjects ?? []).filter((a) => a.linkedTo === null);
+  const prompt = atlasProjects ? (free.length ? "Choose a project" : "No Atlas project left to link") : "Reading Atlas…";
+  return [["", prompt], ...free.map((a): SelectOption => [a.id, a.name])];
+}
+
 /** Picks the Atlas project to link a steward project to. Tasks already in the project stay unshared. */
 export function LinkAtlasForm({
   project,
@@ -92,7 +94,6 @@ export function LinkAtlasForm({
   onLink: (atlasProjectId: string) => Promise<unknown>;
   onCancel: () => void;
 }) {
-  const free = (atlasProjects ?? []).filter((a) => a.linkedTo === null);
   const [chosen, setChosen] = useState("");
   const [err, setErr] = useState<string | null>(null);
   return (
@@ -107,14 +108,12 @@ export function LinkAtlasForm({
     >
       <label className="field">
         Atlas project for {project.name}
-        <select value={chosen} disabled={!atlasProjects} onChange={(e) => setChosen(e.target.value)}>
-          <option value="">{atlasProjects ? (free.length ? "Choose a project" : "No Atlas project left to link") : "Reading Atlas…"}</option>
-          {free.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
+        <Select
+          value={chosen}
+          disabled={!atlasProjects}
+          options={atlasProjectOptions(atlasProjects)}
+          onChange={setChosen}
+        />
       </label>
       <span className="muted small">Its Atlas tasks assigned to you show up here. Tasks already in {project.name} stay in steward until you share one.</span>
       <button type="submit" className="secondary" disabled={!chosen}>

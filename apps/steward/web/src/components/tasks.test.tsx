@@ -99,13 +99,13 @@ describe("task filters", () => {
 
   it("show the chosen values, and an archived project only when it is chosen", () => {
     const bar = (search: string) => html(<TaskFilterBar filters={parseFilters(search)} projects={projects} labels={labels} onChange={noop} />);
-    expect(bar("?project=2")).toMatch(/<option value="2" selected="">House/);
+    expect(bar("?project=2")).toMatch(/aria-label="Project"[^>]*><span class="select-value">House/);
     expect(bar("")).not.toContain("Old");
     expect(bar("?project=3")).toContain("Old");
     // Each chip names its current value, and marks one that narrows the list.
-    const chips = [...bar("?project=2&group=project").matchAll(/<label class="filter-chip[^"]*"><span>([^<]*)/g)].map((m) => m[1]);
+    const chips = [...bar("?project=2&group=project").matchAll(/class="filter-chip[^"]*"[^>]*><span class="select-value">([^<]*)/g)].map((m) => m[1]);
     expect(chips).toEqual(["House", "All labels", "Open", "By project"]);
-    expect(bar("?project=2")).toContain('class="filter-chip active"><span>House');
+    expect(bar("?project=2")).toMatch(/class="filter-chip active"[^>]*><span class="select-value">House/);
     expect(bar("")).not.toContain("active");
   });
 });
@@ -118,9 +118,9 @@ describe("task form", () => {
     const h = form(task("a", { notes: "side door", projectId: 2, dueDate: "2027-01-08", priority: "urgent", labelIds: [1], estimateMinutes: 30 }));
     expect(h).toContain('value="Task a"');
     expect(h).toContain("side door");
-    expect(h).toMatch(/<option value="2" selected="">House/);
+    expect(h).toMatch(/Project<button[^>]*role="combobox"[^>]*><span class="select-value">House/);
     expect(h).toContain('value="2027-01-08"');
-    expect(h).toMatch(/<option value="urgent" selected="">Urgent/);
+    expect(h).toMatch(/Priority<button[^>]*><span class="select-value">Urgent/);
     expect(h).toMatch(/aria-pressed="true"><span class="label-dot" data-color="orange"><\/span>waiting/);
     expect(h).toMatch(/aria-pressed="false"><span class="label-dot" data-color="blue"><\/span>phone/);
     expect(h).toContain('value="30"');
@@ -136,7 +136,7 @@ describe("task form", () => {
   });
 
   it("starts a new task in the project the list is filtered on", () => {
-    expect(form(null, 1)).toMatch(/<option value="1" selected="">Garden/);
+    expect(form(null, 1)).toMatch(/Project<button[^>]*><span class="select-value">Garden/);
   });
 
   it("is a dialog, so single-key shortcuts are off while it is open", () => {
