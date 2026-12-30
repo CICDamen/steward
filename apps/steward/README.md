@@ -225,7 +225,7 @@ Both apps read `steward.yaml` from `STEWARD_CONFIG` (default `/etc/steward/stewa
 | `timeBlocks.horizonDays` | `10` | How many working days ahead blocks may be placed |
 | `timeBlocks.maxBlockMinutes` | `120` | Longer tasks are split into blocks of at most this length |
 | `atlas.enabled` | `false` | Atlas sync on or off. While on, both pods need `STEWARD_APP_TOKEN` and the gateway needs `ATLAS_CREDENTIAL` |
-| `atlas.url` | unset | Atlas's MCP address. Required while Atlas sync is on. Kept in the private deployment config, never in this repo |
+| `atlas.url` | unset | Atlas's MCP address. Required while Atlas sync is on. Usually from `STEWARD_ATLAS_URL`, never kept in this repo |
 | `drafts.chat` | `true` | Also write replies for Google Chat while drafting is on. Needs `google.chat.enabled` and `google.chat.selfUserId` |
 | `drafts.enabled` | `false` | Reply drafting on or off. Off also removes the gateway's reply tools |
 | `drafts.times` | `08:30`, `12:30`, `16:30` | Drafting times, Monday to Friday, in `timezone` |
@@ -247,6 +247,7 @@ Environment:
 | `STEWARD_DATA` | `/data` | `steward.db`, `claude/` (`CLAUDE_CONFIG_DIR`), `capture/` (one config directory per running capture) and `work/` (empty CLI working directory) |
 | `STEWARD_CALLER_TOKEN` | required | Shared secret for the gateway's MCP and push API |
 | `STEWARD_APP_TOKEN` | unset | Shared secret for the gateway's app-only tools. Required while `timeBlocks.enabled` or `atlas.enabled` is on. The agent never gets it |
+| `STEWARD_ATLAS_URL` | unset | Atlas's MCP address (overrides `atlas.url`). Comes from a Secret so the address stays out of the public config repo. The gateway reads it too |
 | `STEWARD_OWNER_EMAILS` | unset | My email addresses, comma-separated (overrides `owner.emails`). Comes from a Secret so the addresses stay out of the public config repo. The gateway reads it too |
 | `PORT` | `3000` | HTTP port |
 | `STEWARD_UI_DIR` | `public/` next to `dist/` | Built PWA |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigError, parseConfig, parseConfigYaml, withOwnerEmails } from "./index.js";
+import { ConfigError, parseConfig, parseConfigYaml, withAtlasUrl, withOwnerEmails } from "./index.js";
 
 const gateway = { url: "http://gateway:8080", proxyUrl: "http://gateway:3128" };
 
@@ -143,5 +143,24 @@ describe("STEWARD_OWNER_EMAILS", () => {
   it("satisfies the drafting requirement", () => {
     const cfg = parseConfig(withOwnerEmails({ ...raw, drafts: { enabled: true } }, { STEWARD_OWNER_EMAILS: "ada@work.example" }));
     expect(cfg.drafts.enabled).toBe(true);
+  });
+});
+
+describe("STEWARD_ATLAS_URL", () => {
+  const raw = { gateway, atlas: { enabled: true } };
+
+  it("leaves the config alone when the variable is unset", () => {
+    expect(withAtlasUrl(raw, {})).toBe(raw);
+  });
+
+  it("supplies atlas.url, which Atlas sync needs", () => {
+    expect(issuesOf(() => parseConfig(raw))[0]).toMatch(/^atlas\.url:.*STEWARD_ATLAS_URL/);
+    expect(parseConfig(withAtlasUrl(raw, { STEWARD_ATLAS_URL: " https://atlas.example/v1/mcp " })).atlas).toEqual({ enabled: true, url: "https://atlas.example/v1/mcp" });
+  });
+
+  it("is checked like the config value, without echoing it", () => {
+    const issues = issuesOf(() => parseConfig(withAtlasUrl(raw, { STEWARD_ATLAS_URL: "http://atlas.example/secret-path" })));
+    expect(issues[0]).toMatch(/^atlas\.url:/);
+    expect(issues.join(" ")).not.toContain("secret-path");
   });
 });

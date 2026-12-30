@@ -132,7 +132,7 @@ export const configSchema = z
     atlas: z
       .object({
         enabled: z.boolean().default(false),
-        /** Atlas's MCP address. Kept in the private deployment config, never in this repo. */
+        /** Atlas's MCP address. Usually supplied by STEWARD_ATLAS_URL (a Secret), never kept in this repo. */
         url: z.url({ protocol: /^https$/ }).optional(),
       })
       .prefault({}),
@@ -157,7 +157,7 @@ export const configSchema = z
       });
     }
     if (cfg.atlas.enabled && !cfg.atlas.url) {
-      ctx.addIssue({ code: "custom", path: ["atlas", "url"], message: "Atlas sync needs atlas.url, Atlas's MCP address" });
+      ctx.addIssue({ code: "custom", path: ["atlas", "url"], message: "Atlas sync needs atlas.url or STEWARD_ATLAS_URL, Atlas's MCP address" });
     }
     if (cfg.timeBlocks.end <= cfg.timeBlocks.start) {
       ctx.addIssue({ code: "custom", path: ["timeBlocks", "end"], message: "must be later than timeBlocks.start" });

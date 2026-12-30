@@ -72,7 +72,7 @@ Atlas gives no change time, so `atlas_links` keeps the field values from the las
 
 ### D5. Atlas connection
 
-The gateway uses the MCP SDK's client with an `OAuthClientProvider`. A local helper, `auth:atlas`, mirrors `auth:google`: browser sign-in with a loopback redirect, and the result written to a file for a Kubernetes Secret. Refreshed credentials go to a gateway table and win over the Secret, until the Secret changes. The address comes from `atlas.url` in the private deployment config, never from this public repo; Atlas can't be enabled without it. Allowed Atlas operations are a constant list, checked in the one function that calls them.
+The gateway uses the MCP SDK's client with an `OAuthClientProvider`. A local helper, `auth:atlas`, mirrors `auth:google`: browser sign-in with a loopback redirect, and the result written to a file for a Kubernetes Secret. Refreshed credentials go to a gateway table and win over the Secret, until the Secret changes. The address is `atlas.url`, supplied by the `STEWARD_ATLAS_URL` Secret because the deployment config repo is public too; it is never in a repo, and Atlas can't be enabled without it. Allowed Atlas operations are a constant list, checked in the one function that calls them.
 
 Task 1.1 tests this before anything else is built. It uses an honest client name. If Atlas refuses the client or gives no lasting sign-in, I ask the Atlas team for a supported way in, and the rest of this change waits.
 
