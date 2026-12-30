@@ -25,10 +25,14 @@ export const ATLAS_SESSION = "scheduler:atlas_sync";
 /** The session of writes made from my requests in the app. */
 export const UI_SESSION = "ui:atlas";
 
-/** A Personal Task has no board: its statuses are the categories, and its priorities the four levels. Confirmed in rollout (4.1). */
+/**
+ * A Personal Task has no board. Its statuses are To do, In progress, In Review and Done; In Review counts as in
+ * progress, so steward never moves a task out of it. Its priorities are the four levels.
+ */
 const PERSONAL_COLUMNS: AtlasColumn[] = [
   { key: "todo", name: "To do", category: "todo" },
   { key: "in_progress", name: "In progress", category: "in_progress" },
+  { key: "in_review", name: "In Review", category: "in_progress" },
   { key: "done", name: "Done", category: "done" },
 ];
 const PERSONAL_PRIORITIES = ["Low", "Medium", "High", "Urgent"];
@@ -195,7 +199,7 @@ export function createAtlasSync(deps: AtlasSyncDeps) {
   /** Atlas's values in steward's terms. A status or priority steward can't place is left out. */
   function atlasValues(t: AtlasTask, project: AtlasProject | null, notes?: string | null): Partial<SyncValues> {
     const out: Partial<SyncValues> = { title: cleanLine(t.title), dueDate: t.dueDate };
-    const status = statusCategory(t.status, project?.columns ?? []);
+    const status = statusCategory(t.status, project?.columns ?? PERSONAL_COLUMNS);
     if (status) out.status = status;
     const priority = priorityFromAtlas(t.priority);
     if (priority !== undefined) out.priority = priority;
@@ -374,7 +378,7 @@ export function createAtlasSync(deps: AtlasSyncDeps) {
     const fresh: { t: AtlasTask; notes: string | null }[] = [];
     for (const t of listed) {
       const p = await project(t.projectId);
-      if (linkOf(t) || !mine(t, p) || statusCategory(t.status, p?.columns ?? []) === "done") continue;
+      if (linkOf(t) || !mine(t, p) || statusCategory(t.status, p?.columns ?? PERSONAL_COLUMNS) === "done") continue;
       const { task } = await read("atlas_task", { id: t.id, ...(t.projectId ? { projectId: t.projectId } : {}) }, OneTask);
       fresh.push({ t, notes: task.notes });
     }
@@ -438,7 +442,7 @@ export function createAtlasSync(deps: AtlasSyncDeps) {
 
       for (const { link, found } of left) {
         const p = projects.get(link.atlasProjectId ?? "") ?? null;
-        const doneInAtlas = found && statusCategory(found.status, p?.columns ?? []) === "done";
+        const doneInAtlas = found && statusCategory(found.status, p?.columns ?? PERSONAL_COLUMNS) === "done";
         if (doneInAtlas) {
           tasks.update(link.taskId, { status: "done" });
           saveLink({ ...link, synced: { ...link.synced, status: "done" } });

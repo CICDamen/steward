@@ -299,3 +299,27 @@ describe("the page's Atlas routes", () => {
     expect((await send("PUT", `/api/projects/${other.id}/atlas`, { atlasProjectId: BOARD })).status).toBe(409);
   });
 });
+
+describe("Personal Task statuses", () => {
+  it("reads In Review, by key or name, as in progress, and leaves it there when other fields change", async () => {
+    fake.atlas.tasks = [personal("a1", { status: "in_review" }), personal("a2", { status: "In Review" })];
+    await sync.sync();
+    expect([byTitle("Personal a1").status, byTitle("Personal a2").status]).toEqual(["in_progress", "in_progress"]);
+    fake.atlas.calls.length = 0;
+    await send("PATCH", `/api/tasks/${byTitle("Personal a1").id}`, { dueDate: "2027-01-20" });
+    expect(fake.writes().map((w) => w.args)).toEqual([{ id: "a1", dueDate: "2027-01-20" }]);
+    expect(atlasTask("a1").status).toBe("in_review");
+  });
+
+  it("closes an In Review task with done, and starts a to-do task as In progress", async () => {
+    fake.atlas.tasks = [personal("a1", { status: "in_review" }), personal("a2")];
+    await sync.sync();
+    fake.atlas.calls.length = 0;
+    await send("PATCH", `/api/tasks/${byTitle("Personal a1").id}`, { status: "done" });
+    await send("PATCH", `/api/tasks/${byTitle("Personal a2").id}`, { status: "in_progress" });
+    expect(fake.writes().map((w) => w.args)).toEqual([
+      { id: "a1", done: true },
+      { id: "a2", status: "in_progress" },
+    ]);
+  });
+});
