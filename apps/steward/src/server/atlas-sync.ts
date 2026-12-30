@@ -91,7 +91,7 @@ const Project = z.object({
     name: z.string(),
     columns: z.array(z.object({ key: z.string(), name: z.string(), category: z.enum(["todo", "in_progress", "done"]) })),
     priorities: z.array(z.string()),
-    team: z.array(z.object({ peopleId: z.string(), email: z.string().nullable() })),
+    team: z.array(z.object({ peopleId: z.string(), name: z.string().nullable(), email: z.string().nullable() })),
   }),
 });
 interface AtlasProject {
@@ -99,8 +99,8 @@ interface AtlasProject {
   name: string;
   columns: AtlasColumn[];
   priorities: string[];
-  /** My people ID on this project, from owner.emails; null when none of my addresses is on the team. */
-  me: string | null;
+  /** Me on this project's team, found by owner.emails; null when none of my addresses is on it. */
+  me: { peopleId: string; name: string | null } | null;
 }
 
 interface LinkRow {
@@ -192,7 +192,8 @@ export function createAtlasSync(deps: AtlasSyncDeps) {
 
   async function readProject(id: string): Promise<AtlasProject> {
     const { project: p } = await read("atlas_projects", { projectId: id }, Project);
-    const me = p.team.find((m) => m.email && myEmails.has(m.email.toLowerCase()))?.peopleId ?? null;
+    const member = p.team.find((m) => m.email && myEmails.has(m.email.toLowerCase()));
+    const me = member ? { peopleId: member.peopleId, name: member.name } : null;
     return { id: p.id, name: p.name, columns: p.columns, priorities: p.priorities, me };
   }
 
@@ -207,7 +208,11 @@ export function createAtlasSync(deps: AtlasSyncDeps) {
     return out;
   }
 
-  const mine = (t: AtlasTask, project: AtlasProject | null) => !project?.me || !t.projectId || t.assignees.includes(project.me);
+  /** Atlas names a task's assignees by name; my people ID matches too. */
+  const mine = (t: AtlasTask, project: AtlasProject | null) => {
+    const me = project?.me;
+    return !me || !t.projectId || t.assignees.some((a) => a === me.peopleId || (me.name !== null && a === me.name));
+  };
 
   /** A free project name for a new Atlas project: its own name, or with "(Atlas)" when that is taken. */
   function projectName(name: string): string {
@@ -272,7 +277,7 @@ export function createAtlasSync(deps: AtlasSyncDeps) {
         ...statusWrite("todo", mine.status, project.columns),
         ...(priority !== undefined ? { priority } : {}),
         ...(task.labelIds.length ? { labels: labelsOf(task) } : {}),
-        assigneePeopleIds: [project.me],
+        assigneePeopleIds: [project.me.peopleId],
       },
       from,
     );

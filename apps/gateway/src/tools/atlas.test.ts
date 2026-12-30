@@ -70,7 +70,7 @@ describe("Atlas tools", () => {
       priority: null,
       dueDate: null,
       labels: ["Design"],
-      assignees: ["p-me"],
+      assignees: ["Me"],
     });
     const out = JSON.stringify(r);
     expect(out).not.toContain("Invented meeting title");
@@ -93,8 +93,8 @@ describe("Atlas tools", () => {
       priorities: ["Low", "Medium", "High", "Urgent"],
       labels: ["Design"],
       team: [
-        { peopleId: "p-me", email: "me@example.com" },
-        { peopleId: "p-sam", email: "sam@example.com" },
+        { peopleId: "p-me", name: "Me", email: "me@example.com" },
+        { peopleId: "p-sam", name: "Sam", email: "sam@example.com" },
       ],
     });
   });

@@ -4,6 +4,8 @@
 import type { GatewayClient, ToolResult } from "../server/gateway.js";
 
 export const ME = "p-me";
+/** Atlas names assignees by name, not people ID. */
+export const ME_NAME = "Me";
 export const BOARD = "proj-1";
 
 export interface FakeTask {
@@ -42,7 +44,7 @@ export const boardTask = (id: string, over: Partial<FakeTask> = {}): FakeTask =>
   title: `Board ${id}`,
   status: "backlog",
   priority: "Medium",
-  assignees: [ME],
+  assignees: [ME_NAME],
   ...over,
 });
 
@@ -58,8 +60,8 @@ const PROJECT = {
   priorities: ["Low", "Medium", "High"],
   labels: ["client"],
   team: [
-    { peopleId: ME, email: "me@example.com" },
-    { peopleId: "p-sam", email: "sam@example.com" },
+    { peopleId: ME, name: ME_NAME, email: "me@example.com" },
+    { peopleId: "p-sam", name: "Sam", email: "sam@example.com" },
   ],
 };
 
@@ -88,7 +90,7 @@ export function fakeAtlas() {
     if (a.done === true) t.status = "done";
     if (a.done === false) t.status = t.projectId ? "backlog" : "todo";
     if (Array.isArray(a.labels)) t.labels = (a.labels as { name: string }[]).map((l) => l.name);
-    if (Array.isArray(a.assigneePeopleIds)) t.assignees = a.assigneePeopleIds as string[];
+    if (Array.isArray(a.assigneePeopleIds)) t.assignees = (a.assigneePeopleIds as string[]).map((id) => PROJECT.team.find((m) => m.peopleId === id)?.name ?? id);
   };
 
   const answer = (session: string, name: string, args: Record<string, unknown>): ToolResult => {

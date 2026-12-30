@@ -47,7 +47,7 @@ describe("first sync", () => {
   });
 
   it("leaves out a colleague's task on a board", async () => {
-    fake.atlas.tasks = [boardTask("b1"), boardTask("b2", { assignees: ["p-sam"], title: "Sam's task" })];
+    fake.atlas.tasks = [boardTask("b1"), boardTask("b2", { assignees: ["Sam"], title: "Sam's task" })];
     await sync.sync();
     expect(tasks.list().map((t) => t.title)).toEqual(["Board b1"]);
   });
@@ -190,7 +190,7 @@ describe("tasks that leave my list", () => {
   it("moves a reassigned task out of my open list, keeps it findable and drops its calendar time", async () => {
     const id = byTitle("Board b1").id;
     tasks.update(id, { blockTime: true });
-    fake.atlas.elsewhere.set("b1", { ...fake.atlas.tasks[0]!, assignees: ["p-sam"] });
+    fake.atlas.elsewhere.set("b1", { ...fake.atlas.tasks[0]!, assignees: ["Sam"] });
     fake.atlas.tasks = [personal("a1")];
     expect(await sync.sync()).toMatchObject({ gone: 1 });
     expect(tasks.list().map((t) => t.id)).not.toContain(id);
