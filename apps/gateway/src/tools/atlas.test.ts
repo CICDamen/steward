@@ -104,6 +104,8 @@ describe("Atlas tools", () => {
     expect(atlas.calls.at(-1)).toEqual({ name: "update_tasks", args: { tasks: [{ id: PERSONAL.id, done: true, due_date: null }] } });
     expect(() => tools.atlas_personal_task_update!.input.parse({ id: PERSONAL.id, projectId: "proj-acme", done: true })).toThrow();
     expect(() => tools.atlas_personal_task_update!.input.parse({ id: PERSONAL.id })).toThrow();
+    await run("atlas_personal_task_update", { id: PERSONAL.id, priority: "Urgent" });
+    expect(atlas.calls.at(-1)).toEqual({ name: "update_tasks", args: { tasks: [{ id: PERSONAL.id, priority: "Urgent" }] } });
   });
 
   it("creates a board task with steward's id as external_id, and updates one by its Atlas id", async () => {
