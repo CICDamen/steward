@@ -28,7 +28,7 @@ reach them.
 
 ## Tools
 
-Every tool except `gmail_draft_reply` and the time block tools is `read` and `untrusted`, so using it taints the session. Google content is
+Every Google tool except `gmail_draft_reply` and the time block tools is `read` and `untrusted`, so using it taints the session. Google content is
 fetched per call and never stored. The reply-draft tools exist only while `drafts.enabled` is on, and `chat_reply_candidates` also needs `drafts.chat`.
 
 | Tool | Returns | Google call |
@@ -59,6 +59,31 @@ detection is off and the tool says so. *Assumption to confirm in the live check:
 the account's Google id (OpenID `sub`).
 
 Google errors are reported only as `auth_expired`, `permission_denied`, `rate_limited` or `unavailable`.
+
+### Atlas tools
+
+Atlas is the project tool I use at work, reached over MCP at `atlas.url`. Its five tools have `audience: "app"`, so only
+the app reaches them, on `/app/mcp`, and they exist only while `atlas.enabled` is on. Results keep only the fields sync
+uses, parsed strictly: activity, meetings and other people's details are dropped.
+
+| Tool | Class | What it does | Atlas operation |
+| :- | :- | :- | :- |
+| `atlas_my_tasks` | `read`, untrusted | My Personal Tasks and the project tasks assigned to me, open and recently done: ID, project, external ID, title, status, priority, due date, label names, assignees | `list_my_tasks` |
+| `atlas_task` | `read`, untrusted | One task with its notes | `get_task` |
+| `atlas_projects` | `read`, untrusted | My projects; with `projectId`, its columns, priorities, label names and team (people ID and email) | `list_projects`, `get_project` |
+| `atlas_personal_task_update` | `write_internal` | Changes fields of one of my Personal Tasks. No project is ever sent, so it can't reach a board | `update_tasks` |
+| `atlas_board_task_write` | `send` | Creates or changes one task on a project board, which the project team sees. A create carries steward's task ID as `external_id`, so a repeat updates the same task. Needs an approval from `POST /approvals` | `create_tasks`, `update_tasks` |
+
+The client calls no other Atlas operation: the allowed list is a constant in `src/atlas/client.ts`, and anything else is
+refused before it leaves the pod, with an `egress_refused` audit record (reason `atlas_operation_refused`). Atlas errors
+are reported only as `auth_expired`, `not_found`, `not_allowed`, `rejected`, `unexpected_result` or `unavailable`; Atlas's
+own text never leaves the client. Atlas can't delete tasks or move them between projects, and neither can steward.
+
+**Sign-in:** `auth:atlas` (`ATLAS_URL=… pnpm --filter @steward/gateway auth:atlas` on a laptop) signs in in the browser
+with a loopback redirect, asking for `atlas:read offline_access`, and writes `atlas-credential.json` (mode 0600) for the
+`gateway-atlas` Secret. Atlas lists the client as "steward (self-hosted personal assistant, single user)". Refresh
+tokens rotate, so the gateway keeps the newest in `atlas_credential` and uses it until the Secret changes. To revoke
+steward's access, remove it in Atlas under Settings, Connected apps.
 
 Automatic replies (`Auto-Submitted: auto-replied` or `X-Autoreply`, such as an out-of-office message) are left out of
 every reply tool's view of a thread: they don't count as my answer, aren't returned as thread text, and aren't taken
@@ -131,7 +156,7 @@ stored per `X-Steward-Session` value, which steward sets to the chat thread id.
 ## Configuration
 
 `steward.yaml` (path from `STEWARD_CONFIG`, default `/etc/steward/steward.yaml`) is shared with the app.
-See `packages/config/src/schema.ts`. The gateway uses `model`, `google`, `timezone`, `approvals`, `timeBlocks` and `publicUrl`.
+See `packages/config/src/schema.ts`. The gateway uses `model`, `google`, `timezone`, `approvals`, `timeBlocks`, `atlas` and `publicUrl`.
 
 | Env var | Default | Purpose |
 | :- | :- | :- |
@@ -147,7 +172,8 @@ environment and never logged or returned.
 | Env var | Secret | Used for |
 | :- | :- | :- |
 | `STEWARD_CALLER_TOKEN` | `steward-caller` | Authenticating steward's MCP calls (shared with the app) |
-| `STEWARD_APP_TOKEN` | `steward-app` | Authenticating the app on `/app/mcp`. Never given to the agent, and refused when it equals the caller token. Required only while `timeBlocks.enabled` is on |
+| `STEWARD_APP_TOKEN` | `steward-app` | Authenticating the app on `/app/mcp`. Never given to the agent, and refused when it equals the caller token. Required while `timeBlocks.enabled` or `atlas.enabled` is on |
+| `ATLAS_CREDENTIAL` | `gateway-atlas` | The Atlas sign-in from `auth:atlas`: client ID, refresh token and redirect URL, as JSON. Only while `atlas.enabled` is on; a malformed value is logged without its content and the Atlas tools answer `auth_expired` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | `gateway-google` | Google Workspace reads, and Gmail drafts and time blocks through their guards |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | `gateway-vapid` | Web push |
 
@@ -165,6 +191,7 @@ request is rejected.
 | `push_subscriptions` | Browser push endpoints and keys |
 | `reply_drafts` | One row per thread steward drafted in: `thread_id`, `answered_message_id`, `draft_id`, `content_hash` (SHA-256 of the normalised body), `created_at`, `resolved`. No bodies, subjects or addresses |
 | `time_blocks` | One row per calendar event steward created: `block_id`, `event_id`, `placed`, `created_at`. The calendar guard allows changes to these events only. No titles or times |
+| `atlas_credential` | One row: the hash of the `gateway-atlas` Secret it came from, the client ID and the current tokens. A new Secret replaces it |
 
 `audit_log` columns:
 
@@ -175,12 +202,12 @@ request is rejected.
 | `session_id`, `tool` | Who and what (the tool is null when unknown) |
 | `args_hash` | SHA-256 of the canonical `{tool, args}`. Arguments themselves are never stored |
 | `decision` | `allow`, `deny`, `needs_approval` or `reject` |
-| `reason` | The policy reason (`allowed`, `unknown_tool`, `invalid_arguments`, `approval_required`, `approved`), `approval_created`, or the rejection reason (`unauthenticated`, `missing_session`, `host_not_allowed`, `port_not_allowed`, `bad_target`, `not_connect`, `mail_guard_denied`, `calendar_guard_denied`, and for `POST /approvals` with `detail` `approval`: `invalid_request`, `invalid_session`, `unknown_tool`, `agent_tool`, `invalid_arguments`) |
+| `reason` | The policy reason (`allowed`, `unknown_tool`, `invalid_arguments`, `approval_required`, `approved`), `approval_created`, or the rejection reason (`unauthenticated`, `missing_session`, `host_not_allowed`, `port_not_allowed`, `bad_target`, `not_connect`, `mail_guard_denied`, `calendar_guard_denied`, `atlas_operation_refused`, and for `POST /approvals` with `detail` `approval`: `invalid_request`, `invalid_session`, `unknown_tool`, `agent_tool`, `invalid_arguments`) |
 | `tainted` | The session's taint after the decision |
 | `outcome` | `ok` or `error:<category>` |
 | `detail` | Non-sensitive detail, e.g. the refused egress target |
 
-Google content is never written here or anywhere else on disk.
+Google and Atlas content is never written here or anywhere else on disk.
 
 ### Hash chain
 

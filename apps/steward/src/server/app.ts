@@ -22,6 +22,9 @@ export interface ServerDeps extends ChatDeps, RouteDeps {
   capture?: TaskRouteDeps["capture"];
   /** Calendar time for tasks; absent while it is off. */
   timeBlocks?: TaskRouteDeps["timeBlocks"];
+  /** Atlas sync; absent while it is off. */
+  atlas?: TaskRouteDeps["atlas"];
+  atlasJob?: TaskRouteDeps["atlasJob"];
   /** Built UI (vite output); omitted in API-only tests. */
   uiDir?: string | undefined;
 }
@@ -57,6 +60,8 @@ export function createServer(deps: ServerDeps): Hono {
       tasks: createTaskStore(deps.db, deps.now),
       gateway: deps.gateway,
       timeBlocks: deps.timeBlocks,
+      atlas: deps.atlas,
+      atlasJob: deps.atlasJob,
       capture: deps.capture ?? (async () => ({ ok: false, kind: "failed" })),
       ...(deps.now ? { now: deps.now } : {}),
     }),

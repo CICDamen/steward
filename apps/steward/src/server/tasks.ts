@@ -46,8 +46,8 @@ export interface TaskFilter {
   /** A project ID, or "none" for tasks without a project. */
   project?: number | "none" | undefined;
   label?: number | undefined;
-  /** Default: every open task. */
-  status?: TaskStatus | "open" | undefined;
+  /** Default: every open task. "gone": tasks that are no longer mine in Atlas, which leave the open list. */
+  status?: TaskStatus | "open" | "gone" | undefined;
 }
 
 export class TaskError extends Error {
@@ -56,7 +56,7 @@ export class TaskError extends Error {
   }
 }
 
-const cleanLine = (s: string) => s.replace(/\s+/g, " ").trim();
+export const cleanLine = (s: string) => s.replace(/\s+/g, " ").trim();
 export const nameKey = (name: string) => cleanLine(name).normalize("NFC").toLowerCase();
 
 interface TaskRow {
@@ -174,7 +174,9 @@ export function createTaskStore(db: DB, now: () => number = Date.now) {
       const where: string[] = [];
       const args: (string | number)[] = [];
       const status = f.status ?? "open";
-      if (status === "open") where.push("t.status <> 'done'");
+      const gone = "t.id IN (SELECT task_id FROM atlas_links WHERE state = 'gone')";
+      if (status === "open") where.push("t.status <> 'done'", `NOT ${gone}`);
+      else if (status === "gone") where.push(gone);
       else {
         where.push("t.status = ?");
         args.push(status);

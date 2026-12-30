@@ -27,8 +27,11 @@ It holds no Google or push credentials. Those live in the gateway (`apps/gateway
 | `GET /api/style` | `{rules, examples, proposals}` (pending proposals only) |
 | `POST /api/style/rules`, `PUT`/`DELETE /api/style/rules/:id`, `DELETE /api/style/examples/:id` | Add, edit and delete rules; delete examples |
 | `POST /api/style/proposals/:id/accept` (optional `{text}`), `POST /api/style/proposals/:id/reject` | Decide a proposal. Accepting with `text` saves my wording |
-| `GET /api/tasks` | `{today, tasks, timeBlocks}`: open tasks by due date, priority and age. Filters: `project` (an ID or `none`), `label`, `status` (`open`, `todo`, `in_progress`, `done`). Tasks of an archived project show only when it is asked for. `timeBlocks` is null while time blocking is off, otherwise `{outcome, tasks}` with the planned times and a note per task |
-| `POST /api/tasks`, `GET`/`PATCH`/`DELETE /api/tasks/:id` | Add, read, edit (only the given fields change) and delete a task |
+| `GET /api/tasks` | `{today, tasks, timeBlocks, atlas}`: open tasks by due date, priority and age. Filters: `project` (an ID or `none`), `label`, `status` (`open`, `todo`, `in_progress`, `done`, or `gone` for tasks no longer mine in Atlas). Tasks of an archived project show only when it is asked for. `timeBlocks` is null while time blocking is off, otherwise `{outcome, tasks}` with the planned times and a note per task. `atlas` is null while Atlas sync is off, otherwise `{lastSyncAt, problem, linkedProjects}`, and each task has `atlas`: its link (`{state, error, replaced, board}`) or null |
+| `POST /api/tasks`, `GET`/`PATCH`/`DELETE /api/tasks/:id` | Add, read, edit (only the given fields change) and delete a task. `share: true` shares it to its project's Atlas board (400 `not_shareable` outside a linked project). A linked task can't be deleted (409 `linked`), and a board task can't be unshared or moved (409 `shared`). An edit of a linked task is sent to Atlas straight away |
+| `POST /api/tasks/:id/atlas/retry` | Sends a linked task's unsynced change again. The only way a failed board change is repeated. 502 with the task when it fails again |
+| `POST /api/atlas/sync` | Syncs with Atlas now, recorded as an `atlas_sync` job; with `{ifOlderThanMinutes}` only when the last good sync is older. Answers the sync state |
+| `GET /api/atlas/projects`, `PUT /api/projects/:id/atlas` | My Atlas projects, each with the project it is linked to; and `{atlasProjectId}` to link a project (409 `already_linked` when either side is linked) |
 | `GET /api/time-blocks`, `DELETE /api/time-blocks` | `{enabled, upcoming}`; and remove every future time block and switch "Block time" off for its task. 502 when some are still in the calendar |
 | `GET /api/tasks/slots?minutes=N` | `{slots: [{start, end}]}`: up to 4 free times of that length (5 to 480 minutes) in the next two weeks, on weekdays within `brief.workdayStart` and `brief.workdayEnd`. 502 when the calendar can't be read |
 | `POST /api/tasks/capture` | `{text, images}` (base64) to `{drafts}`. Stores nothing. 400 names the limit that was hit; 502 has the kind and a message when the model run fails |
@@ -117,6 +120,35 @@ estimate (30 minutes when it has none). The planner is plain code (`planBlocks` 
 The table `task_blocks` holds each block's task, time and title, and whether the calendar has confirmed it. Changes are
 stored before they are sent, so a restart finishes the plan. A failed calendar read changes nothing.
 
+### Atlas sync
+
+With `atlas.enabled` on, my tasks in Atlas, the project tool I use at work, show up here, and my edits go back. The app
+reaches Atlas only through the gateway's app-only Atlas tools ([apps/gateway/README.md](../gateway/README.md#atlas-tools));
+the agent has no Atlas tool.
+
+- **What is read:** my open Personal Tasks and the open project tasks assigned to me, with title, status, due date,
+  priority, label names and notes, and the columns, priorities and team of their projects. A colleague's task isn't read
+  into steward. Done tasks aren't imported unless steward already has them.
+- **When:** every 15 minutes in the working hours of `timeBlocks`, at startup, when I open the Tasks page and the last
+  good sync is over 2 minutes old, and from "Sync with Atlas now". The scheduled sync never changes a project board; it
+  only sends a failed Personal Task change again.
+- **What is written:** only what I change and save. The title, notes, status, due date and priority of a linked task, and
+  only the fields that changed. Status goes as its category, so a custom column survives; a priority the board doesn't
+  have stays in steward. Time blocks, estimates and later label changes stay in steward.
+- **Who sees it:** a Personal Task is mine alone. A task on a project board is seen by the project team, so a board
+  change needs a single-use approval that only my save creates (design D3 of `add-atlas-sync`). "Share to Atlas board"
+  is off by default and offered only in a project linked to an Atlas project; it creates the task there, assigned to me.
+- **When both changed:** Atlas wins, and the task shows the value of mine it replaced. Notes are read again before mine
+  are sent.
+- **When a change fails:** the task is marked "Not synced" with the reason. A board change is sent again only when I tap
+  Retry. When a task leaves my Atlas list, steward marks it done if it is done there, and otherwise moves it to "No
+  longer yours in Atlas" without its planned time. It deletes nothing.
+- **Turning it off:** set `atlas.enabled: false` and restart both pods. Imported tasks stay in steward. To end steward's
+  access in Atlas itself, remove it under Settings, Connected apps.
+
+The table `atlas_links` holds each linked task's Atlas IDs, the field values of the last sync, its state and error, and
+the replaced values. My people ID on a project comes from matching `owner.emails` with the project's team.
+
 ### Capture
 
 Capture turns pasted text and images into draft tasks that I review before saving.
@@ -186,12 +218,14 @@ Both apps read `steward.yaml` from `STEWARD_CONFIG` (default `/etc/steward/stewa
 | `conflicts.schedule` | `*/30 6-22 * * *` | Conflict check (cron, in `timezone`) |
 | `retention.chatDays` | `90` | Messages, briefs and agent transcripts older than this are deleted daily at 03:15 |
 | `owner.name` | unset | My name, so the agent recognises my own mail, invites and notifications and addresses me as "you" |
-| `owner.emails` | `[]` | My addresses (usually from `STEWARD_OWNER_EMAILS`). Required when drafting is on |
+| `owner.emails` | `[]` | My addresses (usually from `STEWARD_OWNER_EMAILS`). Required when drafting is on. Atlas sync finds me on a project team by them |
 | `publicUrl` | unset | Where I open steward. Used in links back to it, such as in a time block's description |
 | `timeBlocks.enabled` | `false` | Calendar time for tasks. While on, both pods need `STEWARD_APP_TOKEN` |
-| `timeBlocks.days`, `.start`, `.end` | `[1, 2, 3, 4, 5]`, `09:00`, `17:30` | Working days (1 is Monday) and hours, in `timezone`, that blocks stay inside |
+| `timeBlocks.days`, `.start`, `.end` | `[1, 2, 3, 4, 5]`, `09:00`, `17:30` | Working days (1 is Monday) and hours, in `timezone`, that blocks stay inside. Atlas sync runs in these hours too |
 | `timeBlocks.horizonDays` | `10` | How many working days ahead blocks may be placed |
 | `timeBlocks.maxBlockMinutes` | `120` | Longer tasks are split into blocks of at most this length |
+| `atlas.enabled` | `false` | Atlas sync on or off. While on, both pods need `STEWARD_APP_TOKEN` and the gateway needs `ATLAS_CREDENTIAL` |
+| `atlas.url` | unset | Atlas's MCP address. Required while Atlas sync is on. Kept in the private deployment config, never in this repo |
 | `drafts.chat` | `true` | Also write replies for Google Chat while drafting is on. Needs `google.chat.enabled` and `google.chat.selfUserId` |
 | `drafts.enabled` | `false` | Reply drafting on or off. Off also removes the gateway's reply tools |
 | `drafts.times` | `08:30`, `12:30`, `16:30` | Drafting times, Monday to Friday, in `timezone` |
@@ -212,7 +246,7 @@ Environment:
 |---|---|---|
 | `STEWARD_DATA` | `/data` | `steward.db`, `claude/` (`CLAUDE_CONFIG_DIR`), `capture/` (one config directory per running capture) and `work/` (empty CLI working directory) |
 | `STEWARD_CALLER_TOKEN` | required | Shared secret for the gateway's MCP and push API |
-| `STEWARD_APP_TOKEN` | unset | Shared secret for the gateway's app-only tools. Required while `timeBlocks.enabled` is on. The agent never gets it |
+| `STEWARD_APP_TOKEN` | unset | Shared secret for the gateway's app-only tools. Required while `timeBlocks.enabled` or `atlas.enabled` is on. The agent never gets it |
 | `STEWARD_OWNER_EMAILS` | unset | My email addresses, comma-separated (overrides `owner.emails`). Comes from a Secret so the addresses stay out of the public config repo. The gateway reads it too |
 | `PORT` | `3000` | HTTP port |
 | `STEWARD_UI_DIR` | `public/` next to `dist/` | Built PWA |

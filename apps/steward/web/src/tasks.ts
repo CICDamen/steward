@@ -1,4 +1,4 @@
-import type { Label, PlannedTime, Project, Slot, Task, TaskDraft } from "./types.js";
+import type { AtlasError, AtlasLink, Label, PlannedTime, Project, Slot, Task, TaskDraft } from "./types.js";
 import { isTypingTarget } from "./shortcuts.js";
 
 /** The list's filters, kept in the page's address. */
@@ -22,7 +22,7 @@ export function parseFilters(search: string): TaskFilters {
   return {
     project: project === "none" ? "none" : id(project),
     label: id(q.get("label")),
-    status: status && status in STATUS_LABEL ? status : "",
+    status: status && (status in STATUS_LABEL || status === "gone") ? status : "",
     group: q.get("group") === "project" ? "project" : "",
   };
 }
@@ -113,6 +113,10 @@ const ERRORS: Record<string, string> = {
   unknown_project: "That project no longer exists.",
   unknown_label: "That label no longer exists.",
   not_found: "That no longer exists.",
+  not_shareable: "Only a task in a project linked to Atlas can be shared.",
+  shared: "A task on an Atlas board stays shared and in its project.",
+  linked: "A task linked to Atlas can't be deleted. Mark it done instead.",
+  already_linked: "That project or Atlas project is already linked.",
   empty: "Paste some text or an image first.",
   text_too_long: "The text is longer than 20,000 characters.",
   too_many_images: "The limit is 5 images.",
@@ -199,6 +203,41 @@ export function plannedText(p: PlannedTime | undefined, today: string): { time: 
   const [next, ...rest] = p?.blocks ?? [];
   const t = next && slotText(next, today);
   return { time: t ? `Planned: ${t.day} ${t.time}${rest.length > 0 ? ` and ${rest.length} more` : ""}` : null, note: p?.note ? NOTES[p.note] : null };
+}
+
+/* Atlas */
+
+export const GONE_LABEL = "No longer yours in Atlas";
+
+/** Why Atlas didn't take a change or couldn't be read, and what to do. Tasks keep working in steward meanwhile. */
+export const ATLAS_PROBLEM: Record<AtlasError, string> = {
+  auth_expired: "Atlas needs a new sign-in. Run auth:atlas on your laptop and update the gateway-atlas Secret. Tasks keep working in steward meanwhile.",
+  not_allowed: "Atlas didn't allow the change. Allow AI tools to edit your tasks in Atlas under Settings, Connected apps, then tap Retry.",
+  not_found: "Atlas can't find this task, or you can't see it any more.",
+  rejected: "Atlas refused the change.",
+  unexpected_result: "Atlas answered in a way steward doesn't know, so nothing was changed.",
+  unavailable: "Atlas couldn't be reached.",
+  approval_required: "The change wasn't sent. Tap Retry to send it.",
+};
+
+/** The page's line about Atlas: when it last synced, and what went wrong if the latest sync failed. */
+export function atlasSyncText(lastSyncAt: string | null, problem: AtlasError | null, timeZone?: string): string {
+  const at = lastSyncAt
+    ? new Intl.DateTimeFormat("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", ...(timeZone ? { timeZone } : {}) }).format(new Date(lastSyncAt))
+    : null;
+  const last = at ? `Last synced with Atlas: ${at}.` : "Not synced with Atlas yet.";
+  return problem ? `${ATLAS_PROBLEM[problem]} ${last}` : last;
+}
+
+const FIELD_NAME: Record<keyof AtlasLink["replaced"], string> = { title: "title", notes: "notes", status: "status", dueDate: "due date", priority: "priority" };
+
+/** The values of mine a change in Atlas replaced, in words. */
+export function replacedText(link: AtlasLink): string[] {
+  return (Object.entries(link.replaced) as [keyof AtlasLink["replaced"], unknown][]).map(([field, value]) => {
+    const shown =
+      value === null || value === "" ? "empty" : field === "status" ? STATUS_LABEL[value as Task["status"]] : field === "priority" ? PRIORITY_LABEL[value as NonNullable<Task["priority"]>] : String(value);
+    return `Atlas changed the ${FIELD_NAME[field]}. Yours was: ${shown}`;
+  });
 }
 
 export const BLOCKS_PROBLEM = {

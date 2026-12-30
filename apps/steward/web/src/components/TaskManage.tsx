@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { LABEL_COLORS, taskErrorText } from "../tasks.js";
-import type { Label, Project } from "../types.js";
+import type { AtlasProject, Label, Project } from "../types.js";
 import { Modal } from "./Modal.js";
 
 export interface ManageActions {
@@ -71,14 +71,92 @@ function NameForm({
   );
 }
 
-/** Projects (add, rename, archive, restore) and labels (add, edit, delete). */
-export function TaskManage({ projects, labels, actions, onClose }: { projects: Project[]; labels: Label[]; actions: ManageActions; onClose: () => void }) {
+/** Linking projects to Atlas; given while Atlas sync is on. */
+export interface AtlasLinking {
+  linkedProjects: number[];
+  /** My Atlas projects, read when I start linking one. */
+  projects: () => Promise<AtlasProject[]>;
+  link: (projectId: number, atlasProjectId: string) => Promise<unknown>;
+}
+
+/** Picks the Atlas project to link a steward project to. Tasks already in the project stay unshared. */
+export function LinkAtlasForm({
+  project,
+  atlasProjects,
+  onLink,
+  onCancel,
+}: {
+  project: Project;
+  /** null while they are being read. */
+  atlasProjects: AtlasProject[] | null;
+  onLink: (atlasProjectId: string) => Promise<unknown>;
+  onCancel: () => void;
+}) {
+  const free = (atlasProjects ?? []).filter((a) => a.linkedTo === null);
+  const [chosen, setChosen] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <form
+      className="manage-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!chosen) return;
+        setErr(null);
+        onLink(chosen).then(onCancel, (x: Error) => setErr(taskErrorText(x.message)));
+      }}
+    >
+      <label className="field">
+        Atlas project for {project.name}
+        <select value={chosen} disabled={!atlasProjects} onChange={(e) => setChosen(e.target.value)}>
+          <option value="">{atlasProjects ? (free.length ? "Choose a project" : "No Atlas project left to link") : "Reading Atlas…"}</option>
+          {free.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <span className="muted small">Its Atlas tasks assigned to you show up here. Tasks already in {project.name} stay in steward until you share one.</span>
+      <button type="submit" className="secondary" disabled={!chosen}>
+        Link
+      </button>
+      <button type="button" className="link" onClick={onCancel}>
+        Cancel
+      </button>
+      {err && <span role="alert">{err}</span>}
+    </form>
+  );
+}
+
+/** Projects (add, rename, archive, restore, link to Atlas) and labels (add, edit, delete). */
+export function TaskManage({
+  projects,
+  labels,
+  actions,
+  atlas,
+  onClose,
+}: {
+  projects: Project[];
+  labels: Label[];
+  actions: ManageActions;
+  atlas?: AtlasLinking | undefined;
+  onClose: () => void;
+}) {
   const [editing, setEditing] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const done = () => setEditing(null);
   const act = (p: Promise<unknown>) => {
     setErr(null);
     p.catch((e: Error) => setErr(taskErrorText(e.message)));
+  };
+  const [atlasProjects, setAtlasProjects] = useState<AtlasProject[] | null>(null);
+  const startLinking = (p: Project) => {
+    setEditing(`a${p.id}`);
+    setAtlasProjects(null);
+    atlas?.projects().then(setAtlasProjects, () => {
+      setEditing(null);
+      setErr("Atlas projects couldn't be read.");
+    });
   };
   return (
     <Modal title="Projects and labels" onClose={onClose}>
@@ -93,11 +171,19 @@ export function TaskManage({ projects, labels, actions, onClose }: { projects: P
           <li key={p.id}>
             {editing === `p${p.id}` ? (
               <NameForm label="Project name" submitLabel="Save" name={p.name} submit={(name) => actions.updateProject(p.id, { name })} onCancel={done} />
+            ) : editing === `a${p.id}` && atlas ? (
+              <LinkAtlasForm project={p} atlasProjects={atlasProjects} onLink={(id) => atlas.link(p.id, id)} onCancel={done} />
             ) : (
               <>
                 <span className="name">
                   {p.name} {p.archived && <span className="muted small">archived</span>}
+                  {atlas?.linkedProjects.includes(p.id) && <span className="muted small">linked to Atlas</span>}
                 </span>
+                {atlas && !atlas.linkedProjects.includes(p.id) && (
+                  <button type="button" className="link" aria-label={`Link ${p.name} to Atlas`} onClick={() => startLinking(p)}>
+                    Link to Atlas
+                  </button>
+                )}
                 <button type="button" className="link" aria-label={`Rename ${p.name}`} onClick={() => setEditing(`p${p.id}`)}>
                   Rename
                 </button>

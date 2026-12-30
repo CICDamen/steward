@@ -5,6 +5,8 @@ import { CalendarIcon, CheckIcon, ChevronDownIcon, MoreIcon, PlusIcon } from "..
 import { navigate } from "../links.js";
 import {
   BLOCKS_PROBLEM,
+  GONE_LABEL,
+  atlasSyncText,
   PRIORITY_LABEL,
   STATUS_LABEL,
   type TaskFilters,
@@ -22,7 +24,7 @@ import {
   taskErrorText,
 } from "../tasks.js";
 import { LargeTitle } from "../topbar.js";
-import type { Label, PlannedTime, Project, Task, TimeBlockStatus } from "../types.js";
+import type { AtlasStatus, Label, PlannedTime, Project, Task, TimeBlockStatus } from "../types.js";
 import { BookTime } from "./BookTime.js";
 import { CaptureDialog } from "./Capture.js";
 import { TaskForm } from "./TaskForm.js";
@@ -157,6 +159,8 @@ function TaskItem({
           <span className="task-title">{task.title}</span>
           <span className="task-meta">
             {project && <span>{project}</span>}
+            {task.atlas?.state === "not_synced" && <span className="overdue">Not synced</span>}
+            {task.atlas?.state === "gone" && <span className="overdue">{GONE_LABEL}</span>}
             {task.status === "in_progress" && <span>In progress</span>}
             {due && <span className={due.overdue && !done ? "overdue" : undefined}>{done ? `Due ${task.dueDate}` : due.text}</span>}
             {task.priority && <span>{PRIORITY_LABEL[task.priority]}</span>}
@@ -241,7 +245,20 @@ export function TaskGroups({
  * Filters as a row of chips, each naming its current value. A transparent native select covers
  * each chip, so tapping one opens the platform's own picker and the row never truncates.
  */
-export function TaskFilterBar({ filters, projects, labels, onChange }: { filters: TaskFilters; projects: Project[]; labels: Label[]; onChange: (f: TaskFilters) => void }) {
+export function TaskFilterBar({
+  filters,
+  projects,
+  labels,
+  atlas = false,
+  onChange,
+}: {
+  filters: TaskFilters;
+  projects: Project[];
+  labels: Label[];
+  /** Atlas sync is on, so tasks can be no longer mine in Atlas. */
+  atlas?: boolean;
+  onChange: (f: TaskFilters) => void;
+}) {
   const chip = (label: string, key: keyof TaskFilters, options: [string, string][]) => {
     const shown = options.find(([value]) => value === filters[key])?.[1] ?? options[0]![1];
     return (
@@ -262,9 +279,21 @@ export function TaskFilterBar({ filters, projects, labels, onChange }: { filters
     <div className="task-filters" role="group" aria-label="Filters">
       {chip("Project", "project", [["", "All projects"], ...choosableProjects(projects, Number(filters.project)).map((p): [string, string] => [String(p.id), p.name]), ["none", "No project"]])}
       {chip("Label", "label", [["", "All labels"], ...labels.map((l): [string, string] => [String(l.id), l.name])])}
-      {chip("Status", "status", [["", "Open"], ...Object.entries(STATUS_LABEL)])}
+      {chip("Status", "status", [["", "Open"], ...Object.entries(STATUS_LABEL), ...(atlas ? [["gone", GONE_LABEL] as [string, string]] : [])])}
       {chip("Group by", "group", [["", "By when"], ["project", "By project"]])}
     </div>
+  );
+}
+
+/** When steward last synced with Atlas, and what to do when the latest sync failed. */
+export function AtlasLine({ status }: { status: NonNullable<AtlasStatus> }) {
+  const text = atlasSyncText(status.lastSyncAt, status.problem);
+  return status.problem ? (
+    <p className="notice" role="alert">
+      {text}
+    </p>
+  ) : (
+    <p className="muted small">{text}</p>
   );
 }
 
@@ -357,7 +386,7 @@ export function TasksPage({ search }: { search: string }) {
   const filters = parseFilters(search);
   // Grouping happens here, so it neither reloads the list nor counts as a filter.
   const query = filterQuery({ ...filters, group: "" });
-  const [data, setData] = useState<{ today: string; tasks: Task[]; timeBlocks: TimeBlockStatus; projects: Project[]; labels: Label[] } | null>(null);
+  const [data, setData] = useState<{ today: string; tasks: Task[]; timeBlocks: TimeBlockStatus; atlas: AtlasStatus; projects: Project[]; labels: Label[] } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   /** Adding a task by hand on top of the capture box, which keeps its input. */
@@ -385,6 +414,24 @@ export function TasksPage({ search }: { search: string }) {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [load]);
+
+  // Opening the page syncs with Atlas when the last sync is over 2 minutes old.
+  const atlasOn = !!data?.atlas;
+  const syncAtlas = useCallback(
+    (ifOlderThanMinutes?: number) =>
+      api.atlasSync(ifOlderThanMinutes).then(
+        () => load(),
+        () => setErr("Atlas couldn't be synced."),
+      ),
+    [load],
+  );
+  useEffect(() => {
+    if (!atlasOn) return;
+    void syncAtlas(2);
+    const onVisible = () => document.visibilityState === "visible" && void syncAtlas(2);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [atlasOn, syncAtlas]);
 
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
@@ -466,6 +513,7 @@ export function TasksPage({ search }: { search: string }) {
           items={[
             ["Paste notes or a screenshot", () => setDialog({ kind: "capture", text: "", files: [] })],
             ["Projects and labels", () => setDialog({ kind: "manage" })],
+            ...(data?.atlas ? [["Sync with Atlas now", () => void syncAtlas()] as [string, () => void]] : []),
           ]}
         />
       </div>
@@ -476,8 +524,9 @@ export function TasksPage({ search }: { search: string }) {
       )}
       {data ? (
         <>
-          <TaskFilterBar filters={filters} projects={data.projects} labels={data.labels} onChange={(f) => navigate(`/tasks${filterQuery(f)}`)} />
+          <TaskFilterBar filters={filters} projects={data.projects} labels={data.labels} atlas={!!data.atlas} onChange={(f) => navigate(`/tasks${filterQuery(f)}`)} />
           {data.timeBlocks && data.timeBlocks.outcome !== "ok" && <p className="notice">{BLOCKS_PROBLEM[data.timeBlocks.outcome]}</p>}
+          {data.atlas && <AtlasLine status={data.atlas} />}
           <TaskGroups
             {...data}
             filtered={query !== ""}
@@ -534,6 +583,8 @@ export function TasksPage({ search }: { search: string }) {
           projects={data.projects}
           labels={data.labels}
           canBlock={!!data.timeBlocks}
+          atlas={data.atlas}
+          onRetry={dialog.task ? () => change(() => api.retryAtlas(dialog.task!.id).catch(() => undefined)) : undefined}
           {...(!dialog.task && { onCapture: toCapture })}
           onSave={(v) => change(() => (dialog.task ? api.updateTask(dialog.task.id, v) : api.addTask(v)))}
           onDelete={() => change(() => api.deleteTask(dialog.task!.id))}
@@ -565,6 +616,13 @@ export function TasksPage({ search }: { search: string }) {
         <TaskManage
           projects={data.projects}
           labels={data.labels}
+          {...(data.atlas && {
+            atlas: {
+              linkedProjects: data.atlas.linkedProjects,
+              projects: () => api.atlasProjects().then((r) => r.projects),
+              link: (id: number, atlasProjectId: string) => change(() => api.linkProject(id, atlasProjectId)),
+            },
+          })}
           onClose={close}
           actions={{
             addProject: (name) => change(() => api.addProject(name)),

@@ -17,6 +17,7 @@ export const REASONS: Record<string, string> = {
   // Egress proxy
   mail_guard_denied: "Gmail request the mail guard doesn't allow",
   calendar_guard_denied: "Calendar request the calendar guard doesn't allow",
+  atlas_operation_refused: "Atlas operation outside the list steward may use",
   host_not_allowed: "Connection to a host outside the model allowlist",
   port_not_allowed: "Connection to a port other than 443",
   bad_target: "Malformed connection target",
@@ -30,9 +31,14 @@ export const REASONS: Record<string, string> = {
   gateway_unreachable: "Couldn't reach the gateway",
   failed: "The run failed",
   // Tool error categories
-  auth_expired: "Google access needs to be authorized again",
+  auth_expired: "Google or Atlas needs a new sign-in",
   rate_limited: "Google rate limit hit",
-  unavailable: "Google was unavailable",
+  unavailable: "Google or Atlas couldn't be reached",
+  not_found: "Atlas has no such task or project, or I can't see it",
+  not_allowed: "Atlas didn't allow the change: AI tools may not edit it",
+  rejected: "Atlas refused the request",
+  unexpected_result: "Atlas answered in a shape steward doesn't know; nothing changed",
+  operation_refused: "That Atlas operation is not one steward may use",
   invalid_window: "Requested time window too large",
   internal: "The tool failed unexpectedly",
   // Jobs

@@ -373,6 +373,20 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX task_blocks_task ON task_blocks (task_id);
   `,
+  `
+  -- Tasks linked to Atlas. synced holds the field values both sides agreed on at the last sync, so
+  -- a change on either side shows as a difference from it (Atlas gives no change time).
+  CREATE TABLE atlas_links (
+    task_id          TEXT    PRIMARY KEY REFERENCES tasks (id),
+    atlas_task_id    TEXT    UNIQUE,          -- NULL until a shared task is created on the board
+    atlas_project_id TEXT,                    -- NULL for a Personal Task
+    synced           TEXT    NOT NULL,        -- JSON: the last synced title, notes, status, due date, priority
+    state            TEXT    NOT NULL CHECK (state IN ('synced', 'not_synced', 'gone')),
+    error            TEXT    CHECK (error IN ('auth_expired', 'not_found', 'not_allowed', 'rejected', 'unexpected_result', 'unavailable', 'approval_required')),
+    replaced         TEXT                     -- JSON: my values an Atlas change won over
+  );
+  CREATE INDEX atlas_links_project ON atlas_links (atlas_project_id);
+  `,
 ];
 
 export function migrate(db: DB): void {

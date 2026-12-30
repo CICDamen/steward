@@ -93,6 +93,7 @@ describe("reason glossary", () => {
     "not_gateway_tool", "permission_denied",
     "model_auth", "model_unreachable", "gateway_unreachable", "failed",
     "auth_expired", "rate_limited", "unavailable", "invalid_window", "internal",
+    "not_found", "not_allowed", "rejected", "unexpected_result", "operation_refused", "atlas_operation_refused",
     "ready", "exists", "busy", "calendar_error", "pushed", "exception",
   ];
   it("has a sentence for every emitted code", () => {

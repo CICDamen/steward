@@ -21,6 +21,7 @@ import { learnFromSent } from "./learn.js";
 import { createStore } from "./store.js";
 import { createTaskStore } from "./tasks.js";
 import { BLOCKS_SESSION, createTimeBlocks, debounce } from "./time-blocks.js";
+import { atlasSyncJob, createAtlasSync } from "./atlas-sync.js";
 import { createStyleStore, pruneStyle } from "./style.js";
 
 function main(): void {
@@ -40,7 +41,7 @@ function main(): void {
   const callerToken = process.env.STEWARD_CALLER_TOKEN?.trim() ?? "";
   const missing = [...missingCredentials(config.model.auth, process.env), ...(callerToken ? [] : ["STEWARD_CALLER_TOKEN"])];
   const appToken = process.env.STEWARD_APP_TOKEN?.trim();
-  if (config.timeBlocks.enabled && !appToken) missing.push("STEWARD_APP_TOKEN");
+  if ((config.timeBlocks.enabled || config.atlas.enabled) && !appToken) missing.push("STEWARD_APP_TOKEN");
 
   const db = openDb(`${dataDir}/steward.db`);
   const store = createStore(db);
@@ -75,6 +76,8 @@ function main(): void {
   const blocksJob = blocks
     ? () => recordJob(audit, "time_blocks", BLOCKS_SESSION, blocks.sync, (r) => ({ outcome: r === "ok" ? "ok" : "error", detail: r === "ok" ? null : r }), log)
     : undefined;
+  const atlas = config.atlas.enabled ? createAtlasSync({ db, tasks, gateway, ownerEmails: config.owner.emails }) : null;
+  const atlasJob = atlas ? atlasSyncJob(audit, atlas, log) : undefined;
   const captureDeps = { tasks, audit, runtime, queryFn, captureDir, log };
   const app = createServer({
     db,
@@ -91,6 +94,8 @@ function main(): void {
       blocks && blocksJob
         ? { blocks, sync: blocksJob, changed: debounce(() => void blocksJob().catch((e: unknown) => log(`time blocks job failed: ${String(e)}`)), 5000) }
         : undefined,
+    atlas: atlas ?? undefined,
+    atlasJob,
     capture: (input, abort) => runCapture(captureDeps, input, abort),
     log,
     readinessProblems: () => [...missing],
@@ -107,6 +112,7 @@ function main(): void {
       brief: briefJob,
       drafts: () => draftsJob("schedule"),
       ...(blocksJob ? { timeBlocks: blocksJob } : {}),
+      ...(atlasJob ? { atlasSync: atlasJob } : {}),
       conflicts: () =>
         recordJob(audit, "conflict_check", CONFLICT_SESSION, () => checkConflicts({ db, gateway, config }), (r) => ({
           outcome: r.status === "ok" ? "ok" : "error",

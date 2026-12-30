@@ -7,6 +7,8 @@ import { CAPTURE_LIMITS, type CaptureInput, type CaptureResult, isRealDate, snif
 import type { GatewayClient } from "./gateway.js";
 import { turnErrorText } from "./chat.js";
 import type { TimeBlocks } from "./time-blocks.js";
+import { type AtlasSync, type AtlasSyncOutcome, LinkError } from "./atlas-sync.js";
+import { userAction } from "./user-action.js";
 import { ESTIMATE_MAX, LABEL_COLORS, NAME_MAX, NOTES_MAX, PRIORITIES, STATUSES, TITLE_MAX, TaskError, type TaskInput, type TaskStore } from "./tasks.js";
 
 export interface TaskRouteDeps {
@@ -16,6 +18,10 @@ export interface TaskRouteDeps {
   capture: (input: CaptureInput, abort: AbortController) => Promise<CaptureResult>;
   /** Absent while time blocking is off. */
   timeBlocks?: { blocks: TimeBlocks; /** Runs a check now. */ sync: () => Promise<unknown>; /** Runs one shortly after the last change. */ changed: () => void } | undefined;
+  /** Absent while Atlas sync is off. */
+  atlas?: AtlasSync | undefined;
+  /** Runs a sync as a recorded job; defaults to an unrecorded `atlas.sync`. */
+  atlasJob?: (() => Promise<AtlasSyncOutcome>) | undefined;
   now?: () => number;
 }
 
@@ -30,7 +36,10 @@ const fields = {
   blockTime: z.boolean().optional(),
 };
 const NewTask = z.strictObject({ title: z.string().max(TITLE_MAX), ...fields });
-const TaskPatch = z.strictObject({ title: z.string().max(TITLE_MAX).optional(), ...fields });
+/** "Share to Atlas board": only for a task in a linked project, and a shared task stays shared. */
+const share = z.boolean().optional();
+const SavedTask = NewTask.extend({ share });
+const TaskPatch = z.strictObject({ title: z.string().max(TITLE_MAX).optional(), ...fields, share });
 const Batch = z.strictObject({ tasks: z.array(NewTask).min(1).max(CAPTURE_LIMITS.drafts) });
 const Name = z.string().max(NAME_MAX);
 const NewProject = z.strictObject({ name: Name });
@@ -41,9 +50,11 @@ const rowId = z.coerce.number().int().positive();
 const Filter = z.object({
   project: z.union([z.literal("none"), rowId]).optional(),
   label: rowId.optional(),
-  status: z.enum(["open", ...STATUSES]).optional(),
+  status: z.enum(["open", "gone", ...STATUSES]).optional(),
 });
 const SlotQuery = z.object({ minutes: z.coerce.number().int().min(5).max(480) });
+const AtlasSyncBody = z.strictObject({ ifOlderThanMinutes: z.number().int().min(1).max(60).optional() });
+const AtlasProjectLink = z.strictObject({ atlasProjectId: z.string().min(1).max(100) });
 const SLOTS_OFFERED = 4;
 
 const CaptureBody = z.strictObject({ text: z.string().default(""), images: z.array(z.string()).default([]) });
@@ -85,6 +96,7 @@ export function taskRoutes(deps: TaskRouteDeps): Hono {
   const app = new Hono();
   app.onError((e, c) => {
     if (e instanceof TaskError) return c.json({ error: e.code }, STATUS[e.code]);
+    if (e instanceof LinkError) return c.json({ error: e.code }, e.code === "not_found" ? 404 : 409);
     throw e;
   });
 
@@ -99,6 +111,8 @@ export function taskRoutes(deps: TaskRouteDeps): Hono {
     const parsed = schema.safeParse(await c.req.json().catch(() => null));
     return parsed.success ? c.json(fn(parsed.data) as object, status) : c.json({ error: "invalid" }, 400);
   };
+  /** Only a task in a project linked to Atlas has a board to be shared to. */
+  const shareable = (projectId: number | null) => projectId !== null && !!deps.atlas?.atlasProjectOf(projectId);
   const id = (c: Context) => {
     const parsed = rowId.safeParse(c.req.param("id"));
     if (!parsed.success) throw new TaskError("not_found");
@@ -108,9 +122,29 @@ export function taskRoutes(deps: TaskRouteDeps): Hono {
   app.get("/tasks", (c) => {
     const f = Filter.safeParse(c.req.query());
     if (!f.success) return c.json({ error: "invalid" }, 400);
-    return c.json({ today: localDate(now(), deps.config.timezone), tasks: tasks.list(f.data), timeBlocks: deps.timeBlocks?.blocks.status() ?? null });
+    const { atlas } = deps;
+    return c.json({
+      today: localDate(now(), deps.config.timezone),
+      tasks: atlas ? tasks.list(f.data).map((t) => ({ ...t, atlas: atlas.view(t.id) })) : tasks.list(f.data),
+      timeBlocks: deps.timeBlocks?.blocks.status() ?? null,
+      atlas: atlas?.status() ?? null,
+    });
   });
-  app.post("/tasks", (c) => withBody(c, NewTask, 201, (b) => tasks.add(b as TaskInput)));
+  /** The task with its Atlas link, as the page shows it. */
+  const view = (id: string) => {
+    const task = tasks.get(id)!;
+    return deps.atlas ? { ...task, atlas: deps.atlas.view(id) } : task;
+  };
+
+  app.post("/tasks", async (c) => {
+    const parsed = SavedTask.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid" }, 400);
+    const { share: wantShare, ...input } = parsed.data;
+    if (wantShare && !shareable(input.projectId ?? null)) return c.json({ error: "not_shareable" }, 400);
+    const task = tasks.add(input as TaskInput);
+    if (wantShare) await deps.atlas!.share(task.id, userAction(c));
+    return c.json(view(task.id), 201);
+  });
   app.post("/tasks/batch", (c) => withBody(c, Batch, 201, (b) => ({ tasks: tasks.addAll(b.tasks as TaskInput[]) })));
   app.post("/tasks/capture", bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.json({ error: "image_too_large" }, 413) }), async (c) => {
     const parsed = CaptureBody.safeParse(await c.req.json().catch(() => null));
@@ -146,12 +180,37 @@ export function taskRoutes(deps: TaskRouteDeps): Hono {
     });
     return c.json({ slots: slots.map((s) => ({ start: formatInZone(s.start, timezone), end: formatInZone(s.end, timezone) })) });
   });
-  app.get("/tasks/:id", (c) => {
-    const task = tasks.get(c.req.param("id"));
-    return task ? c.json(task) : c.json({ error: "not_found" }, 404);
+  app.get("/tasks/:id", (c) => (tasks.get(c.req.param("id")) ? c.json(view(c.req.param("id"))) : c.json({ error: "not_found" }, 404)));
+  app.patch("/tasks/:id", async (c) => {
+    const parsed = TaskPatch.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid" }, 400);
+    const { share: wantShare, ...patch } = parsed.data;
+    const taskId = c.req.param("id");
+    const old = tasks.get(taskId);
+    if (!old) return c.json({ error: "not_found" }, 404);
+    const link = deps.atlas?.link(taskId) ?? null;
+    const onBoard = !!link?.atlasProjectId;
+    // Atlas can't move a task between projects or delete it, so a board task stays where it is.
+    if (onBoard && (wantShare === false || (patch.projectId !== undefined && patch.projectId !== old.projectId))) return c.json({ error: "shared" }, 409);
+    if (wantShare && !link && !shareable(patch.projectId === undefined ? old.projectId : patch.projectId)) return c.json({ error: "not_shareable" }, 400);
+    tasks.update(taskId, patch as Partial<TaskInput>);
+    if (deps.atlas) {
+      if (wantShare && !link) await deps.atlas.share(taskId, userAction(c));
+      else if (link) await deps.atlas.push(taskId, userAction(c));
+    }
+    return c.json(view(taskId));
   });
-  app.patch("/tasks/:id", (c) => withBody(c, TaskPatch, 200, (b) => tasks.update(c.req.param("id"), b as Partial<TaskInput>)));
-  app.delete("/tasks/:id", (c) => (tasks.remove(c.req.param("id")) ? c.body(null, 204) : c.json({ error: "not_found" }, 404)));
+  /** Sends a linked task's unsynced changes again. A board change is only ever repeated from here. */
+  app.post("/tasks/:id/atlas/retry", async (c) => {
+    if (!deps.atlas?.link(c.req.param("id"))) return c.json({ error: "not_found" }, 404);
+    const r = await deps.atlas.push(c.req.param("id"), userAction(c));
+    return c.json(view(c.req.param("id")), r.ok ? 200 : 502);
+  });
+  app.delete("/tasks/:id", (c) => {
+    // Atlas doesn't let tools delete tasks, and the task would come back at the next sync.
+    if (deps.atlas?.link(c.req.param("id"))) return c.json({ error: "linked" }, 409);
+    return tasks.remove(c.req.param("id")) ? c.body(null, 204) : c.json({ error: "not_found" }, 404);
+  });
 
   app.get("/time-blocks", (c) => c.json({ enabled: !!deps.timeBlocks, upcoming: deps.timeBlocks?.blocks.upcoming() ?? 0 }));
   /** Takes every future block out of my calendar and switches "Block time" off for their tasks. */
@@ -161,6 +220,27 @@ export function taskRoutes(deps: TaskRouteDeps): Hono {
     await deps.timeBlocks.sync();
     const upcoming = deps.timeBlocks.blocks.upcoming();
     return upcoming === 0 ? c.body(null, 204) : c.json({ error: "calendar_unavailable" }, 502);
+  });
+
+  /** Syncs with Atlas now; with ifOlderThanMinutes only when the last good sync is older, as when I open the page. */
+  app.post("/atlas/sync", async (c) => {
+    if (!deps.atlas) return c.json({ error: "not_found" }, 404);
+    const body = AtlasSyncBody.safeParse(await c.req.json().catch(() => ({})));
+    if (!body.success) return c.json({ error: "invalid" }, 400);
+    const last = deps.atlas.lastSuccessAt();
+    const minutes = body.data.ifOlderThanMinutes;
+    const fresh = minutes !== undefined && last !== null && now() - last < minutes * 60_000;
+    if (!fresh) await (deps.atlasJob ?? deps.atlas.sync)();
+    return c.json(deps.atlas.status());
+  });
+  app.get("/atlas/projects", async (c) => {
+    if (!deps.atlas) return c.json({ error: "not_found" }, 404);
+    const r = await deps.atlas.atlasProjects();
+    return r.ok ? c.json({ projects: r.projects }) : c.json({ error: r.error }, 502);
+  });
+  app.put("/projects/:id/atlas", (c) => {
+    if (!deps.atlas) return c.json({ error: "not_found" }, 404);
+    return withBody(c, AtlasProjectLink, 200, (b) => (deps.atlas!.linkProject(id(c), b.atlasProjectId), deps.atlas!.status()));
   });
 
   app.get("/projects", (c) => c.json({ projects: tasks.projects() }));

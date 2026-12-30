@@ -170,6 +170,36 @@ export interface Task extends TaskDraft {
   createdAt: number;
   updatedAt: number;
   doneAt: number | null;
+  /** Its link to Atlas: null when it has none, absent while Atlas sync is off. */
+  atlas?: AtlasLink | null;
+}
+
+export type AtlasError = "auth_expired" | "not_found" | "not_allowed" | "rejected" | "unexpected_result" | "unavailable" | "approval_required";
+
+export interface AtlasLink {
+  /** not_synced: a change of mine hasn't reached Atlas. gone: no longer mine in Atlas. */
+  state: "synced" | "not_synced" | "gone";
+  error: AtlasError | null;
+  /** My values that a change in Atlas replaced. */
+  replaced: Partial<Pick<Task, "title" | "notes" | "status" | "dueDate" | "priority">>;
+  /** On a project board, which the project team sees. */
+  board: boolean;
+}
+
+/** Null while Atlas sync is off. */
+export type AtlasStatus = {
+  /** ISO time of the last sync that read Atlas. */
+  lastSyncAt: string | null;
+  problem: AtlasError | null;
+  /** Projects linked to an Atlas project; only their tasks can be shared. */
+  linkedProjects: number[];
+} | null;
+
+export interface AtlasProject {
+  id: string;
+  name: string;
+  /** The steward project it is linked to. */
+  linkedTo: number | null;
 }
 
 /** Calendar time steward planned for a task. */
