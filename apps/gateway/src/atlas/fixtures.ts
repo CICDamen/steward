@@ -20,7 +20,7 @@ export const ATLAS_TASKS = [
   },
   {
     id: "6f1c2b8e-1d2a-4c3b-8e4f-5a6b7c8d9e02", projectId: "proj-acme", externalId: null, title: "Invented board task",
-    status: "c-review", statusName: "Client review", priority: null, assignees: ["p-me"], assignee: "p-me", dueDate: null,
+    status: "c-review", statusName: "Client review", priority: null, assignees: ["Me"], assignee: "Me", dueDate: null,
     storyPoints: 2, milestone: null, labels: ["Design"], subtasksDone: 1, subtasksTotal: 2, projectName: "Invented project",
     startDate: "2026-12-20", workstreamId: null, blockedReason: null,
     sourceMeeting: { id: "m-1", title: "Invented meeting title" },

@@ -49,7 +49,7 @@ const projectResult = z.object({
   project: z.object({
     id: z.string().min(1),
     name: z.string(),
-    team: z.array(z.object({ peopleId: z.string().min(1), email: nullableString.optional() })),
+    team: z.array(z.object({ peopleId: z.string().min(1), name: nullableString.optional(), email: nullableString.optional() })),
     columns: z.array(z.object({ key: z.string().min(1), name: z.string(), category: z.enum(["todo", "in_progress", "done"]) })),
     priorities: z.array(z.string()),
     labels: labelNames,
@@ -165,7 +165,8 @@ export function atlasTools(atlas: AtlasClient): ToolDef[] {
           columns: p.columns,
           priorities: p.priorities,
           labels: p.labels,
-          team: p.team.map((m) => ({ peopleId: m.peopleId, email: m.email ?? null })),
+          // A task names its assignees by name, so the name is what finds mine.
+          team: p.team.map((m) => ({ peopleId: m.peopleId, name: m.name ?? null, email: m.email ?? null })),
         },
       };
     },
