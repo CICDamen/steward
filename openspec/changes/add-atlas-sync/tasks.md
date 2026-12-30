@@ -19,7 +19,7 @@
 - [x] 3.2 Implement the import: first sync, linked projects, tasks that leave my list, and recording as an `atlas_sync` job. Verify with tests for each import scenario in `atlas-sync`, that running it twice changes nothing, and that it never calls `atlas_board_task_write`.
 - [x] 3.3 Send my edits: Personal Tasks directly, board tasks with an approval, plus sharing with `external_id`, "Not synced" and Retry. Verify with tests for changed fields only, a failed board write that isn't repeated, a repeated share that makes one task, and sharing from an unlinked project being refused.
 - [x] 3.4 Build the Atlas parts of the page: link a project, the share switch with its warning, sync state, last sync time, replaced value, no delete for linked tasks, and the sign-in and permission messages. Verify with component tests for each state.
-- [ ] 3.5 Document Atlas sync in the READMEs: what is read, what is written, who sees it and how to turn it off. Verify against the tool list in `tools/index.ts`.
+- [x] 3.5 Document Atlas sync in the READMEs: what is read, what is written, who sees it and how to turn it off. Verify against the tool list in `tools/index.ts`.
 
 ## 4. Rollout
 

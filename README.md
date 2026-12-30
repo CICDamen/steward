@@ -15,8 +15,8 @@ of them the same way.
 - **Conflict alerts:** every 30 minutes from 06:00 to 22:30 it checks today's calendar and sends one push per new
   overlap. This check never involves the model.
 
-It can't send, delete or pay. The only thing it writes into my accounts is Gmail reply drafts, and only while
-drafting is on.
+It can't send mail, delete or pay. It writes into my accounts only what I switched on: Gmail reply drafts while
+drafting is on, private time blocks while time blocking is on, and my Atlas tasks while Atlas sync is on.
 
 ## On my phone and my Mac
 
@@ -38,6 +38,26 @@ lands on it. It's off by default. To turn it on:
    events on calendars I own.
 2. Give both pods the same `STEWARD_APP_TOKEN`, different from the caller token.
 3. Set `timeBlocks.enabled: true` and `publicUrl` in `steward.yaml`, and restart both pods.
+
+## Atlas tasks
+
+With Atlas sync on, my tasks in Atlas, the project tool I use at work, show up on the Tasks page, and my edits go back.
+
+- **Read:** my open Personal Tasks and the open project tasks assigned to me. Colleagues' tasks stay in Atlas.
+- **Written:** only the fields I change and save on a linked task: title, notes, status, due date and priority.
+- **Who sees it:** Personal Tasks are mine alone. Project board tasks are seen by the project team, so steward changes
+  a board only as the direct result of my save, each change with its own single-use approval. "Share to Atlas board" is
+  off for every task until I switch it on. The agent has no Atlas tool at all.
+- **Off:** it's off by default. Turning it off leaves the imported tasks in steward.
+
+To turn it on:
+
+1. Run the Atlas sign-in (`auth:atlas`, see [apps/gateway/README.md](apps/gateway/README.md#atlas-tools)) and put the
+   result in the `gateway-atlas` Secret.
+2. Give both pods the same `STEWARD_APP_TOKEN`, as for time blocks.
+3. Set `atlas.enabled: true` and `atlas.url` in the private deployment config, and restart both pods.
+
+Details: [apps/steward/README.md](apps/steward/README.md#atlas-sync).
 
 ## Capabilities
 
@@ -64,13 +84,15 @@ Details per tool, including the exact Google API calls: [apps/gateway/README.md]
 
 - **No built-in tools:** no shell, no file access, no web browsing. The agent's built-in tools are switched off, and
   a guard blocks any tool the gateway doesn't serve.
-- **No credentials:** Google tokens and push keys live only in the gateway. The agent's process gets a short
+- **No credentials:** Google and Atlas tokens and push keys live only in the gateway. The agent's process gets a short
   allowlist of environment variables and nothing else.
 - **No direct network access:** the agent can reach only the gateway. Its model traffic goes through the gateway's
   proxy, which allows only the Anthropic API hosts.
-- **No outbound actions yet:** there's no approval screen, so anything that needs an approval is refused.
+- **No outbound actions:** an approval comes only from a save of mine in the app, for a tool only the app can reach, so
+  anything the agent tries that needs one is refused.
 - **No sending mail:** steward can write drafts, but the gateway refuses every Gmail request other than reads and
   draft writes before it leaves the pod, and may only update drafts it created. I review and send each draft myself.
+- **No Atlas:** the Atlas tools are served only to the app. The agent can't read my work tasks or change them.
 - **No calendar changes:** the tools that write to my calendar are served only to the app, on an endpoint the agent has no
   token for. They keep private time blocks for my tasks, and the gateway refuses any change to an event steward didn't
   create, or one that would notify someone.
@@ -84,7 +106,7 @@ Each tool declares what kind of action it is. On every call, the gateway asks th
 | :- | :- | :- |
 | `read` | Looks something up | Allowed |
 | `write_internal` | Changes something only steward sees, like a task or a preference | Allowed. If the write can make something leave steward (`outboundCapable`), it needs an approval once the session is tainted |
-| `send` | Something leaves steward: an email, a message, an invite reply | Always needs an approval |
+| `send` | Something leaves steward: an email, a message, an invite reply, a change to an Atlas project board | Always needs an approval |
 | `delete` | Removes something | Always needs an approval |
 | `pay` | Spends money | Always needs an approval |
 
