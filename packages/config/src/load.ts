@@ -39,11 +39,22 @@ export function withOwnerEmails(raw: unknown, env: Record<string, string | undef
   return { ...obj, owner: { ...((obj.owner as object | undefined) ?? {}), emails: parsed.data } };
 }
 
-/** Load config from STEWARD_CONFIG (default /etc/steward/steward.yaml), with STEWARD_OWNER_EMAILS applied. */
+/**
+ * Applies STEWARD_ATLAS_URL over `atlas.url` in a raw config. Atlas's address comes from a Secret so it stays out of
+ * the public config repo; the schema checks it like any other value.
+ */
+export function withAtlasUrl(raw: unknown, env: Record<string, string | undefined>): unknown {
+  const url = env.STEWARD_ATLAS_URL?.trim();
+  if (!url) return raw;
+  const obj = (raw ?? {}) as Record<string, unknown>;
+  return { ...obj, atlas: { ...((obj.atlas as object | undefined) ?? {}), url } };
+}
+
+/** Load config from STEWARD_CONFIG (default /etc/steward/steward.yaml), with STEWARD_OWNER_EMAILS and STEWARD_ATLAS_URL applied. */
 export function loadConfig(
   path = process.env.STEWARD_CONFIG ?? "/etc/steward/steward.yaml",
   env: Record<string, string | undefined> = process.env,
 ): StewardConfig {
-  return parseConfig(withOwnerEmails(parse(readFileSync(path, "utf8")), env));
+  return parseConfig(withAtlasUrl(withOwnerEmails(parse(readFileSync(path, "utf8")), env), env));
 }
 

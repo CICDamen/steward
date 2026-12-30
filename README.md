@@ -55,7 +55,8 @@ To turn it on:
 1. Run the Atlas sign-in (`auth:atlas`, see [apps/gateway/README.md](apps/gateway/README.md#atlas-tools)) and put the
    result in the `gateway-atlas` Secret.
 2. Give both pods the same `STEWARD_APP_TOKEN`, as for time blocks.
-3. Set `atlas.enabled: true` and `atlas.url` in the private deployment config, and restart both pods.
+3. Give both pods Atlas's address as `STEWARD_ATLAS_URL` from a Secret, set `atlas.enabled: true` in `steward.yaml`, and
+   restart both pods.
 
 Details: [apps/steward/README.md](apps/steward/README.md#atlas-sync).
 

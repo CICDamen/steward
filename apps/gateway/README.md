@@ -62,7 +62,7 @@ Google errors are reported only as `auth_expired`, `permission_denied`, `rate_li
 
 ### Atlas tools
 
-Atlas is the project tool I use at work, reached over MCP at `atlas.url`. Its five tools have `audience: "app"`, so only
+Atlas is the project tool I use at work, reached over MCP at `atlas.url` (usually from `STEWARD_ATLAS_URL`, a Secret). Its five tools have `audience: "app"`, so only
 the app reaches them, on `/app/mcp`, and they exist only while `atlas.enabled` is on. Results keep only the fields sync
 uses, parsed strictly: activity, meetings and other people's details are dropped.
 
