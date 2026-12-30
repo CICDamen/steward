@@ -40,6 +40,22 @@ export type LinkState = "synced" | "not_synced" | "gone";
 
 export type AtlasSyncOutcome = { ok: true; imported: number; updated: number; gone: number } | { ok: false; error: AtlasErrorCode };
 export type SendOutcome = { ok: true } | { ok: false; error: AtlasErrorCode };
+export interface AtlasStatus {
+  /** ISO time of the last sync that read Atlas, or null before the first. */
+  lastSyncAt: string | null;
+  /** Why the latest sync failed; null when it worked. */
+  problem: AtlasErrorCode | null;
+  /** steward projects linked to an Atlas project, whose tasks can be shared. */
+  linkedProjects: number[];
+}
+/** A task's link as the page shows it. */
+export interface AtlasLinkView {
+  state: LinkState;
+  error: AtlasErrorCode | null;
+  replaced: Partial<SyncValues>;
+  /** On a project board, which the project team sees. */
+  board: boolean;
+}
 
 /** The error category of a failed gateway call: the gateway's `<category>: <message>`, or unavailable. */
 export function atlasErrorCode(message: string): AtlasErrorCode {
@@ -458,6 +474,10 @@ export function createAtlasSync(deps: AtlasSyncDeps) {
       return running;
     },
     link: getLink,
+    view(taskId: string): AtlasLinkView | null {
+      const l = getLink(taskId);
+      return l && { state: l.state, error: l.error, replaced: l.replaced, board: l.atlasProjectId !== null };
+    },
     links,
     /** Sends my edits of a linked task: after a save, and for Retry. A board task needs my request as `from`. */
     push,
@@ -482,6 +502,28 @@ export function createAtlasSync(deps: AtlasSyncDeps) {
     lastSuccessAt(): number | null {
       const r = db.prepare("SELECT max(ended_at) AS at FROM job_runs WHERE job = 'atlas_sync' AND outcome = 'ok'").get() as { at: string | null };
       return r.at ? Date.parse(r.at) : null;
+    },
+    /** What the Tasks page shows: the last good sync, and why the latest one failed if it did. */
+    status(): AtlasStatus {
+      const last = db.prepare("SELECT outcome, detail FROM job_runs WHERE job = 'atlas_sync' AND ended_at IS NOT NULL ORDER BY seq DESC LIMIT 1").get() as
+        | { outcome: string; detail: string | null }
+        | undefined;
+      const failed = last && last.outcome !== "ok";
+      const problem = failed ? ((ATLAS_ERRORS as readonly string[]).includes(last.detail ?? "") ? (last.detail as AtlasErrorCode) : "unavailable") : null;
+      const linked = db.prepare("SELECT id FROM projects WHERE atlas_project_id IS NOT NULL ORDER BY id").all() as { id: number }[];
+      const at = this.lastSuccessAt();
+      return { lastSyncAt: at === null ? null : new Date(at).toISOString(), problem, linkedProjects: linked.map((r) => r.id) };
+    },
+    /** My Atlas projects, to link one; marks the ones already linked. */
+    async atlasProjects(): Promise<{ ok: true; projects: { id: string; name: string; linkedTo: number | null }[] } | { ok: false; error: AtlasErrorCode }> {
+      try {
+        const { projects } = await read("atlas_projects", {}, z.object({ projects: z.array(z.object({ id: z.string().min(1), name: z.string() })) }));
+        const linked = new Map((db.prepare("SELECT id, atlas_project_id FROM projects WHERE atlas_project_id IS NOT NULL").all() as { id: number; atlas_project_id: string }[]).map((r) => [r.atlas_project_id, r.id]));
+        return { ok: true, projects: projects.map((p) => ({ id: p.id, name: p.name, linkedTo: linked.get(p.id) ?? null })) };
+      } catch (e) {
+        if (e instanceof ReadFailed) return { ok: false, error: e.code };
+        throw e;
+      }
     },
     /** Links a steward project to an Atlas project. Its tasks stay unshared; new imports from that project land in it. */
     linkProject(projectId: number, atlasProjectId: string): void {

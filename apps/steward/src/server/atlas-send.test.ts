@@ -189,8 +189,9 @@ describe("share per task", () => {
       share: true,
     });
     expect(r.status).toBe(201);
-    const body = (await r.json()) as { id: string; atlas: { state: string; atlasTaskId: string } };
-    expect(body.atlas).toMatchObject({ state: "synced", atlasTaskId: "new-1" });
+    const body = (await r.json()) as { id: string; atlas: { state: string; board: boolean } };
+    expect(body.atlas).toMatchObject({ state: "synced", board: true });
+    expect(sync.link(body.id)!.atlasTaskId).toBe("new-1");
     expect(fake.writes()[0]!.args).toEqual({
       projectId: BOARD,
       externalId: body.id,
@@ -238,5 +239,63 @@ describe("share per task", () => {
     expect((await send("PATCH", `/api/tasks/${t.id}`, { share: true })).status).toBe(400);
     expect(fake.atlas.calls).toEqual([]);
     expect(tasks.list().map((x) => x.title)).toEqual(["y"]);
+  });
+});
+
+describe("the page's Atlas routes", () => {
+  it("lists each task with its link, and the sync state", async () => {
+    fake.atlas.tasks = [personal("a1")];
+    await sync.sync();
+    tasks.add({ title: "Local" });
+    const body = (await (await send("GET", "/api/tasks")).json()) as { tasks: { title: string; atlas: unknown }[]; atlas: { linkedProjects: number[] } };
+    expect(body.tasks.map((t) => [t.title, t.atlas])).toEqual([
+      ["Personal a1", { state: "synced", error: null, replaced: {}, board: false }],
+      ["Local", null],
+    ]);
+    expect(body.atlas).toEqual({ lastSyncAt: null, problem: null, linkedProjects: [] });
+  });
+
+  it("syncs when I ask, and on opening the page only when the last good sync is old", async () => {
+    let runs = 0;
+    const app = new Hono().route(
+      "/api",
+      taskRoutes({
+        config,
+        tasks,
+        gateway: fake.gateway,
+        capture: () => Promise.reject(new Error("no capture")),
+        atlas: sync,
+        atlasJob: async () => {
+          runs++;
+          db.prepare("INSERT INTO job_runs (id, job, started_at, ended_at, outcome) VALUES (?, 'atlas_sync', ?, ?, 'ok')").run(`j${runs}`, new Date().toISOString(), new Date().toISOString());
+          return { ok: true, imported: 0, updated: 0, gone: 0 };
+        },
+      }),
+    );
+    const post = (body: unknown) => app.request("/api/atlas/sync", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
+    expect((await post({ ifOlderThanMinutes: 2 })).status).toBe(200);
+    await post({ ifOlderThanMinutes: 2 });
+    expect(runs).toBe(1);
+    await post({});
+    expect(runs).toBe(2);
+    expect(await (await post({})).json()).toMatchObject({ problem: null, lastSyncAt: expect.any(String) });
+  });
+
+  it("reports the latest failed sync's category", async () => {
+    db.prepare("INSERT INTO job_runs (id, job, started_at, ended_at, outcome, detail) VALUES ('j1', 'atlas_sync', 't', 'u', 'error', 'auth_expired')").run();
+    expect(sync.status().problem).toBe("auth_expired");
+  });
+
+  it("lists my Atlas projects and links one to a project", async () => {
+    const acme = tasks.addProject("Acme");
+    const listed = (await (await send("GET", "/api/atlas/projects")).json()) as { projects: unknown[] };
+    expect(listed.projects).toEqual([
+      { id: BOARD, name: "Acme rollout", linkedTo: null },
+      { id: "proj-2", name: "Internal", linkedTo: null },
+    ]);
+    const r = await send("PUT", `/api/projects/${acme.id}/atlas`, { atlasProjectId: BOARD });
+    expect(await r.json()).toMatchObject({ linkedProjects: [acme.id] });
+    const other = tasks.addProject("Other");
+    expect((await send("PUT", `/api/projects/${other.id}/atlas`, { atlasProjectId: BOARD })).status).toBe(409);
   });
 });

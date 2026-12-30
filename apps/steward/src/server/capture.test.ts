@@ -212,7 +212,7 @@ describe("task routes", () => {
   it("gives today in the configured time zone, not UTC", async () => {
     const tasks = createTaskStore(openDb(":memory:"));
     const app = taskRoutes({ gateway: noGateway, config, tasks, capture: async () => ({ ok: true, drafts: [] }), now: () => Date.parse("2027-01-03T23:30:00Z") });
-    expect(await (await app.request("/tasks")).json()).toEqual({ today: "2027-01-04", tasks: [], timeBlocks: null });
+    expect(await (await app.request("/tasks")).json()).toEqual({ today: "2027-01-04", tasks: [], timeBlocks: null, atlas: null });
   });
 
   it("refuses bad input with a code", async () => {

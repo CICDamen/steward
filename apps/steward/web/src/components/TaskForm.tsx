@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { PRIORITY_LABEL, STATUS_LABEL, choosableProjects, emptyDraft, minutesText, taskErrorText } from "../tasks.js";
-import type { Label, Project, Task, TaskDraft } from "../types.js";
+import { ATLAS_PROBLEM, GONE_LABEL, PRIORITY_LABEL, STATUS_LABEL, choosableProjects, emptyDraft, minutesText, replacedText, taskErrorText } from "../tasks.js";
+import type { AtlasStatus, Label, Project, Task, TaskDraft } from "../types.js";
 import type { Dropped } from "../drop.js";
 import { DropZone } from "./DropZone.js";
 import { Modal, useClosing } from "./Modal.js";
@@ -26,6 +26,7 @@ export function TaskFields<T extends TaskDraft>({
   labels,
   suggested = false,
   canBlock = false,
+  projectLocked = false,
 }: {
   value: T;
   onChange: (next: T) => void;
@@ -35,6 +36,8 @@ export function TaskFields<T extends TaskDraft>({
   suggested?: boolean;
   /** Time blocking is on. */
   canBlock?: boolean;
+  /** On an Atlas board, which can't move a task to another project. */
+  projectLocked?: boolean;
 }) {
   const set = (change: Partial<TaskDraft>) => onChange({ ...value, ...change });
   return (
@@ -50,7 +53,7 @@ export function TaskFields<T extends TaskDraft>({
       <div className="fields-grid">
         <label className="field">
           Project
-          <select value={value.projectId ?? ""} onChange={(e) => set({ projectId: e.target.value ? Number(e.target.value) : null })}>
+          <select value={value.projectId ?? ""} disabled={projectLocked} onChange={(e) => set({ projectId: e.target.value ? Number(e.target.value) : null })}>
             <option value="">No project</option>
             {choosableProjects(projects, value.projectId).map((p) => (
               <option key={p.id} value={p.id}>
@@ -141,6 +144,34 @@ const draftOf = (t: Task): TaskDraft & Pick<Task, "status"> => ({
   status: t.status,
 });
 
+/** Where a task stands with Atlas: shared to a board, not synced (with Retry), replaced values, or no longer mine. */
+export function AtlasTaskState({ task, onRetry }: { task: Task; onRetry?: (() => Promise<void>) | undefined }) {
+  const [busy, setBusy] = useState(false);
+  const link = task.atlas;
+  if (!link) return null;
+  return (
+    <div className="atlas-state">
+      {link.board && <p className="muted small">On the Atlas board: the project team sees this task and every change you save to it.</p>}
+      {link.state === "gone" && <p className="notice">{GONE_LABEL}. It stays here, without its planned time.</p>}
+      {link.state === "not_synced" && (
+        <p className="notice" role="alert">
+          Not synced. {link.error ? ATLAS_PROBLEM[link.error] : "steward sends it again at the next sync."}{" "}
+          {onRetry && (
+            <button type="button" className="link" disabled={busy} onClick={() => (setBusy(true), void onRetry().finally(() => setBusy(false)))}>
+              Retry
+            </button>
+          )}
+        </p>
+      )}
+      {replacedText(link).map((line) => (
+        <p key={line} className="muted small">
+          {line}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 /** Adds a task, or edits `task`. */
 export function TaskForm({
   task,
@@ -148,6 +179,8 @@ export function TaskForm({
   projects,
   labels,
   canBlock = false,
+  atlas = null,
+  onRetry,
   onCapture,
   onSave,
   onDelete,
@@ -159,15 +192,23 @@ export function TaskForm({
   projects: Project[];
   labels: Label[];
   canBlock?: boolean;
+  /** Atlas sync's state; null while it is off. */
+  atlas?: AtlasStatus | undefined;
+  /** Sends the task's unsynced change to Atlas again. */
+  onRetry?: (() => Promise<void>) | undefined;
   /** Takes images or text dropped on a new task, together with what I typed so far. */
   onCapture?: (d: Dropped) => void;
-  onSave: (value: TaskDraft & Pick<Task, "status">) => Promise<void>;
+  onSave: (value: TaskDraft & Pick<Task, "status"> & { share?: boolean }) => Promise<void>;
   onDelete: () => Promise<void>;
   onClose: () => void;
 }) {
   const [value, setValue] = useState(() => (task ? draftOf(task) : { ...emptyDraft(), projectId, status: "todo" as Task["status"] }));
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** "Share to Atlas board": off until I switch it on, and only for a task not yet linked. */
+  const [share, setShare] = useState(false);
+  const linked = !!task?.atlas;
+  const canShare = !!atlas && !linked && value.projectId !== null && atlas.linkedProjects.includes(value.projectId);
   const { closing, close } = useClosing(onClose);
   const run = (fn: () => Promise<void>) => {
     setBusy(true);
@@ -190,11 +231,21 @@ export function TaskForm({
         onSubmit={(e) => {
           e.preventDefault();
           if (!value.title.trim()) return setErr(taskErrorText("empty_title"));
-          run(() => onSave(value));
+          run(() => onSave(canShare && share ? { ...value, share: true } : value));
         }}
       >
         {onCapture && <DropZone title="Drag an image or text here to create tasks from it" disabled={busy} onFiles={(files) => toCapture?.({ files, text: "" })} />}
-        <TaskFields value={value} onChange={setValue} projects={projects} labels={labels} canBlock={canBlock} />
+        <TaskFields value={value} onChange={setValue} projects={projects} labels={labels} canBlock={canBlock} projectLocked={!!task?.atlas?.board} />
+        {canShare && (
+          <label className="check">
+            <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
+            <span>
+              Share to Atlas board
+              <span className="muted small">The project team sees this task, and every change you save to it, in Atlas. A shared task stays shared.</span>
+            </span>
+          </label>
+        )}
+        {task && <AtlasTaskState task={task} onRetry={onRetry} />}
         {task && (
           <label className="field" style={{ marginTop: "var(--space-3)" }}>
             Status
@@ -213,11 +264,12 @@ export function TaskForm({
           </p>
         )}
         <div className="modal-actions">
-          {task && (
+          {task && !linked && (
             <button type="button" className="danger start" disabled={busy} onClick={() => confirm(`Delete "${task.title}"?`) && run(onDelete)}>
               Delete
             </button>
           )}
+          {linked && <span className="muted small start">Linked to Atlas: mark it done instead of deleting.</span>}
           <button type="button" className="secondary" onClick={close}>
             Cancel
           </button>

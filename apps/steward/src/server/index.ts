@@ -95,6 +95,7 @@ function main(): void {
         ? { blocks, sync: blocksJob, changed: debounce(() => void blocksJob().catch((e: unknown) => log(`time blocks job failed: ${String(e)}`)), 5000) }
         : undefined,
     atlas: atlas ?? undefined,
+    atlasJob,
     capture: (input, abort) => runCapture(captureDeps, input, abort),
     log,
     readinessProblems: () => [...missing],

@@ -95,6 +95,7 @@ export function fakeAtlas() {
     if (atlas.fail[name]) return { ok: false, message: atlas.fail[name] };
     const strip = ({ notes: _, ...t }: FakeTask) => t;
     if (name === "atlas_my_tasks") return { ok: true, data: { tasks: atlas.tasks.map(strip) } };
+    if (name === "atlas_projects" && !args.projectId) return { ok: true, data: { projects: [{ id: BOARD, name: PROJECT.name, accountName: null }, { id: "proj-2", name: "Internal", accountName: null }] } };
     if (name === "atlas_projects") return args.projectId === BOARD ? { ok: true, data: { project: PROJECT } } : { ok: false, message: "not_found: no" };
     if (name === "atlas_task") {
       const t = find(args.id);

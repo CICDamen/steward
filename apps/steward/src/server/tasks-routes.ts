@@ -7,7 +7,7 @@ import { CAPTURE_LIMITS, type CaptureInput, type CaptureResult, isRealDate, snif
 import type { GatewayClient } from "./gateway.js";
 import { turnErrorText } from "./chat.js";
 import type { TimeBlocks } from "./time-blocks.js";
-import type { AtlasSync } from "./atlas-sync.js";
+import { type AtlasSync, type AtlasSyncOutcome, LinkError } from "./atlas-sync.js";
 import { userAction } from "./user-action.js";
 import { ESTIMATE_MAX, LABEL_COLORS, NAME_MAX, NOTES_MAX, PRIORITIES, STATUSES, TITLE_MAX, TaskError, type TaskInput, type TaskStore } from "./tasks.js";
 
@@ -20,6 +20,8 @@ export interface TaskRouteDeps {
   timeBlocks?: { blocks: TimeBlocks; /** Runs a check now. */ sync: () => Promise<unknown>; /** Runs one shortly after the last change. */ changed: () => void } | undefined;
   /** Absent while Atlas sync is off. */
   atlas?: AtlasSync | undefined;
+  /** Runs a sync as a recorded job; defaults to an unrecorded `atlas.sync`. */
+  atlasJob?: (() => Promise<AtlasSyncOutcome>) | undefined;
   now?: () => number;
 }
 
@@ -51,6 +53,8 @@ const Filter = z.object({
   status: z.enum(["open", "gone", ...STATUSES]).optional(),
 });
 const SlotQuery = z.object({ minutes: z.coerce.number().int().min(5).max(480) });
+const AtlasSyncBody = z.strictObject({ ifOlderThanMinutes: z.number().int().min(1).max(60).optional() });
+const AtlasProjectLink = z.strictObject({ atlasProjectId: z.string().min(1).max(100) });
 const SLOTS_OFFERED = 4;
 
 const CaptureBody = z.strictObject({ text: z.string().default(""), images: z.array(z.string()).default([]) });
@@ -92,6 +96,7 @@ export function taskRoutes(deps: TaskRouteDeps): Hono {
   const app = new Hono();
   app.onError((e, c) => {
     if (e instanceof TaskError) return c.json({ error: e.code }, STATUS[e.code]);
+    if (e instanceof LinkError) return c.json({ error: e.code }, e.code === "not_found" ? 404 : 409);
     throw e;
   });
 
@@ -117,12 +122,18 @@ export function taskRoutes(deps: TaskRouteDeps): Hono {
   app.get("/tasks", (c) => {
     const f = Filter.safeParse(c.req.query());
     if (!f.success) return c.json({ error: "invalid" }, 400);
-    return c.json({ today: localDate(now(), deps.config.timezone), tasks: tasks.list(f.data), timeBlocks: deps.timeBlocks?.blocks.status() ?? null });
+    const { atlas } = deps;
+    return c.json({
+      today: localDate(now(), deps.config.timezone),
+      tasks: atlas ? tasks.list(f.data).map((t) => ({ ...t, atlas: atlas.view(t.id) })) : tasks.list(f.data),
+      timeBlocks: deps.timeBlocks?.blocks.status() ?? null,
+      atlas: atlas?.status() ?? null,
+    });
   });
   /** The task with its Atlas link, as the page shows it. */
   const view = (id: string) => {
     const task = tasks.get(id)!;
-    return deps.atlas ? { ...task, atlas: deps.atlas.link(id) } : task;
+    return deps.atlas ? { ...task, atlas: deps.atlas.view(id) } : task;
   };
 
   app.post("/tasks", async (c) => {
@@ -169,10 +180,7 @@ export function taskRoutes(deps: TaskRouteDeps): Hono {
     });
     return c.json({ slots: slots.map((s) => ({ start: formatInZone(s.start, timezone), end: formatInZone(s.end, timezone) })) });
   });
-  app.get("/tasks/:id", (c) => {
-    const task = tasks.get(c.req.param("id"));
-    return task ? c.json(task) : c.json({ error: "not_found" }, 404);
-  });
+  app.get("/tasks/:id", (c) => (tasks.get(c.req.param("id")) ? c.json(view(c.req.param("id"))) : c.json({ error: "not_found" }, 404)));
   app.patch("/tasks/:id", async (c) => {
     const parsed = TaskPatch.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid" }, 400);
@@ -212,6 +220,27 @@ export function taskRoutes(deps: TaskRouteDeps): Hono {
     await deps.timeBlocks.sync();
     const upcoming = deps.timeBlocks.blocks.upcoming();
     return upcoming === 0 ? c.body(null, 204) : c.json({ error: "calendar_unavailable" }, 502);
+  });
+
+  /** Syncs with Atlas now; with ifOlderThanMinutes only when the last good sync is older, as when I open the page. */
+  app.post("/atlas/sync", async (c) => {
+    if (!deps.atlas) return c.json({ error: "not_found" }, 404);
+    const body = AtlasSyncBody.safeParse(await c.req.json().catch(() => ({})));
+    if (!body.success) return c.json({ error: "invalid" }, 400);
+    const last = deps.atlas.lastSuccessAt();
+    const minutes = body.data.ifOlderThanMinutes;
+    const fresh = minutes !== undefined && last !== null && now() - last < minutes * 60_000;
+    if (!fresh) await (deps.atlasJob ?? deps.atlas.sync)();
+    return c.json(deps.atlas.status());
+  });
+  app.get("/atlas/projects", async (c) => {
+    if (!deps.atlas) return c.json({ error: "not_found" }, 404);
+    const r = await deps.atlas.atlasProjects();
+    return r.ok ? c.json({ projects: r.projects }) : c.json({ error: r.error }, 502);
+  });
+  app.put("/projects/:id/atlas", (c) => {
+    if (!deps.atlas) return c.json({ error: "not_found" }, 404);
+    return withBody(c, AtlasProjectLink, 200, (b) => (deps.atlas!.linkProject(id(c), b.atlasProjectId), deps.atlas!.status()));
   });
 
   app.get("/projects", (c) => c.json({ projects: tasks.projects() }));
