@@ -81,6 +81,8 @@ const editable = {
   status: z.string().min(1).max(50).optional(),
   /** true closes the task into Done, false reopens it. */
   done: z.boolean().optional(),
+  /** A priority level's name; Personal Tasks share the default levels. null clears it. */
+  priority: z.string().min(1).max(30).nullable().optional(),
 };
 
 /** Maps steward's field names to Atlas's, leaving out fields that weren't given. */
@@ -197,7 +199,6 @@ export function atlasTools(atlas: AtlasClient): ToolDef[] {
         externalId: z.string().min(1).max(200),
         id: atlasId.optional(),
         ...editable,
-        priority: z.string().min(1).max(30).nullable().optional(),
         labels: z.array(z.strictObject({ name: z.string().min(1).max(40), color: z.enum(LABEL_COLORS) })).max(10).optional(),
         assigneePeopleIds: z.array(z.string().regex(/^[A-Za-z0-9._-]{1,64}$/)).max(20).optional(),
       })
