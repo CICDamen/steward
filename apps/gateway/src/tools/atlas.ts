@@ -56,10 +56,18 @@ const projectResult = z.object({
   }),
 });
 
-/** Each task in a write answers on its own; steward writes one at a time. */
+/** The reason Atlas gives for refusing one task of a write: a sentence, or an object carrying one. */
+const writeRefusal = z.union([z.string(), z.object({ message: z.string().optional(), code: z.string().optional() }).transform((e) => e.message ?? e.code ?? "")]);
+
+/** Each task in a write answers on its own, in order, with the task as written; steward writes one at a time. */
 const writeResult = z.object({
   results: z
-    .array(z.union([z.object({ id: z.string().min(1), created: z.boolean().optional() }), z.object({ error: z.string() })]))
+    .array(
+      z.union([
+        z.object({ ok: z.literal(true), task: z.object({ id: z.string().min(1) }), created: z.boolean().optional() }),
+        z.object({ ok: z.literal(false), error: writeRefusal }),
+      ]),
+    )
     .length(1),
 });
 
@@ -98,11 +106,14 @@ function atlasFields(a: {
   return out;
 }
 
-/** The single result of a one-task write, or the safe error category Atlas's refusal maps to. */
-function written(r: z.output<typeof writeResult>): { id: string; created: boolean } {
+/**
+ * The single result of a one-task write, or the safe error category Atlas's refusal maps to.
+ * `created` defaults to whether the write was a create, for answers that don't say.
+ */
+function written(r: z.output<typeof writeResult>, create: boolean): { id: string; created: boolean } {
   const only = r.results[0]!;
-  if ("error" in only) throw atlasError(classifyAtlasError(only.error));
-  return { id: only.id, created: only.created ?? false };
+  if (!only.ok) throw atlasError(classifyAtlasError(only.error));
+  return { id: only.task.id, created: only.created ?? create };
 }
 
 export function atlasTools(atlas: AtlasClient): ToolDef[] {
@@ -169,7 +180,7 @@ export function atlasTools(atlas: AtlasClient): ToolDef[] {
       .refine((a) => Object.keys(a).length > 1, { message: "give at least one field to change" }),
     handler: async ({ id, ...fields }, ctx) => {
       const r = await atlas.call("update_tasks", { tasks: [{ id, ...atlasFields(fields) }] }, writeResult, ctx.signal);
-      return written(r);
+      return written(r, false);
     },
   });
 
@@ -195,7 +206,7 @@ export function atlasTools(atlas: AtlasClient): ToolDef[] {
       const r = id
         ? await atlas.call("update_tasks", { tasks: [{ id, project_id: projectId, ...atlasFields(fields) }] }, writeResult, ctx.signal)
         : await atlas.call("create_tasks", { tasks: [{ project_id: projectId, external_id: externalId, ...atlasFields(fields) }] }, writeResult, ctx.signal);
-      return written(r);
+      return written(r, !id);
     },
   });
 

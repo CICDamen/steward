@@ -176,6 +176,11 @@ describe("Atlas tools", () => {
     expect((await failure(run("atlas_personal_task_update", { id: PERSONAL.id, done: true }))).category).toBe("rejected");
   });
 
+  it("reads a refusal Atlas gives as an object with a message", async () => {
+    atlas.refuseWrites = { code: "forbidden", message: "AI tools may not edit this person's Project Tasks. Invented detail." };
+    expect((await failure(run("atlas_board_task_write", { projectId: "proj-acme", externalId: "t1", id: BOARD.id, done: true }))).category).toBe("not_allowed");
+  });
+
   it("maps Atlas's not-found answers to not_found", async () => {
     expect((await failure(run("atlas_task", { id: "00000000-0000-0000-0000-000000000000" }))).category).toBe("not_found");
     expect((await failure(run("atlas_projects", { projectId: "no-such-project" }))).category).toBe("not_found");

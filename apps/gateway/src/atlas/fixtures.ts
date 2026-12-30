@@ -59,8 +59,8 @@ export interface FakeAtlas {
   issued: Set<string>;
   /** Each MCP tool call Atlas received, with its arguments. */
   calls: { name: string; args: Record<string, unknown> }[];
-  /** When set, each task in a write is refused with this text, as Atlas does per task. */
-  refuseWrites: string | undefined;
+  /** When set, each task in a write is refused with this reason, as Atlas does per task. */
+  refuseWrites: string | { code?: string; message?: string } | undefined;
   /** When set, list_my_tasks answers with this body instead. */
   myTasksBody: unknown;
   close: () => Promise<void>;
@@ -177,8 +177,10 @@ export async function startFakeAtlas(accessTtlSeconds = 900): Promise<FakeAtlas>
     const write = (created: boolean) => (a: Record<string, unknown>) =>
       answer({
         notice: NOTICE,
-        results: (a.tasks as Record<string, unknown>[]).map((t) =>
-          fake.refuseWrites ? { error: fake.refuseWrites } : { id: (t.id as string | undefined) ?? "6f1c2b8e-1d2a-4c3b-8e4f-5a6b7c8d9eff", created },
+        results: (a.tasks as Record<string, unknown>[]).map((t, index) =>
+          fake.refuseWrites
+            ? { index, ok: false, error: fake.refuseWrites }
+            : { index, ok: true, ...(created ? { created } : {}), task: { id: (t.id as string | undefined) ?? "6f1c2b8e-1d2a-4c3b-8e4f-5a6b7c8d9eff", title: t.title ?? "Invented title" } },
         ),
       });
     tool("create_tasks", write(true));
