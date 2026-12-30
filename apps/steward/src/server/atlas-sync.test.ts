@@ -2,104 +2,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createAuditLog } from "./audit/log.js";
 import { atlasErrorCode, atlasSyncJob, createAtlasSync } from "./atlas-sync.js";
 import { type DB, openDb } from "./db.js";
-import type { GatewayClient, ToolResult } from "./gateway.js";
 import { type TaskStore, createTaskStore } from "./tasks.js";
-
-const ME = "p-me";
-const BOARD = "proj-1";
-
-interface FakeTask {
-  id: string;
-  projectId: string | null;
-  projectName: string | null;
-  externalId: string | null;
-  title: string;
-  status: string;
-  priority: string | null;
-  dueDate: string | null;
-  labels: string[];
-  assignees: string[];
-  notes: string | null;
-}
-
-const personal = (id: string, over: Partial<FakeTask> = {}): FakeTask => ({
-  id,
-  projectId: null,
-  projectName: null,
-  externalId: null,
-  title: `Personal ${id}`,
-  status: "todo",
-  priority: null,
-  dueDate: null,
-  labels: [],
-  assignees: [],
-  notes: null,
-  ...over,
-});
-const boardTask = (id: string, over: Partial<FakeTask> = {}): FakeTask => ({
-  ...personal(id),
-  projectId: BOARD,
-  projectName: "Acme rollout",
-  title: `Board ${id}`,
-  status: "backlog",
-  priority: "Medium",
-  assignees: [ME],
-  ...over,
-});
-
-/** A gateway that answers the three Atlas read tools from `atlas`, and records every call. */
-function fakeGateway() {
-  const atlas = {
-    tasks: [] as FakeTask[],
-    /** Tasks that left my list but still exist, by ID. */
-    elsewhere: new Map<string, FakeTask>(),
-    fail: {} as Record<string, string>,
-    calls: [] as { name: string; args: Record<string, unknown> }[],
-  };
-  const project = {
-    id: BOARD,
-    name: "Acme rollout",
-    columns: [
-      { key: "backlog", name: "Backlog", category: "todo" },
-      { key: "doing", name: "Doing", category: "in_progress" },
-      { key: "c-review", name: "Client review", category: "in_progress" },
-      { key: "done", name: "Done", category: "done" },
-    ],
-    priorities: ["Low", "Medium", "High"],
-    labels: ["client"],
-    team: [
-      { peopleId: ME, email: "me@example.com" },
-      { peopleId: "p-sam", email: "sam@example.com" },
-    ],
-  };
-  const answer = (name: string, args: Record<string, unknown>): ToolResult => {
-    if (atlas.fail[name]) return { ok: false, message: atlas.fail[name] };
-    const strip = ({ notes: _, ...t }: FakeTask) => t;
-    if (name === "atlas_my_tasks") return { ok: true, data: { tasks: atlas.tasks.map(strip) } };
-    if (name === "atlas_projects") return args.projectId === BOARD ? { ok: true, data: { project } } : { ok: false, message: "not_found: no" };
-    if (name === "atlas_task") {
-      const t = atlas.tasks.find((x) => x.id === args.id) ?? atlas.elsewhere.get(args.id as string);
-      return t ? { ok: true, data: { task: t } } : { ok: false, message: "not_found: Atlas has no such task or project, or I can't see it." };
-    }
-    return { ok: false, message: `unexpected tool ${name}` };
-  };
-  const gateway: GatewayClient = {
-    callTool: () => Promise.reject(new Error("agent endpoint not used")),
-    callAppTool: async (_s, name, args) => {
-      atlas.calls.push({ name, args });
-      return answer(name, args);
-    },
-    approve: () => Promise.reject(new Error("sync never approves")),
-    pushRequest: () => Promise.reject(new Error("unused")),
-    sendPush: async () => false,
-    audit: () => Promise.reject(new Error("unused")),
-  };
-  return { atlas, gateway };
-}
+import { BOARD, boardTask, fakeAtlas, personal } from "../test/atlas-fake.js";
 
 let db: DB;
 let tasks: TaskStore;
-let fake: ReturnType<typeof fakeGateway>;
+let fake: ReturnType<typeof fakeAtlas>;
 let sync: ReturnType<typeof createAtlasSync>;
 let clock: number;
 
@@ -107,7 +15,7 @@ beforeEach(() => {
   db = openDb(":memory:");
   clock = Date.parse("2027-01-04T09:00:00Z");
   tasks = createTaskStore(db, () => clock);
-  fake = fakeGateway();
+  fake = fakeAtlas();
   sync = createAtlasSync({ db, tasks, gateway: fake.gateway, ownerEmails: ["Me@Example.com"] });
 });
 

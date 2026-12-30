@@ -1,15 +1,37 @@
-// Atlas sync: brings my Atlas tasks into steward through the gateway's app-only read tools. It never
-// calls a write tool, so no project board changes without a save of mine (design D3). Everything is
-// read before anything is stored: a failed read leaves every task as it was.
+// Atlas sync: brings my Atlas tasks into steward through the gateway's app-only tools, and sends my
+// edits back. Everything a sync reads is read before anything is stored: a failed read leaves every
+// task as it was. A project board write needs a UserAction, which only a route handler for my request
+// has (design D3), so the scheduled sync writes to Personal Tasks only.
 import { z } from "zod";
-import { type AtlasColumn, type SyncValues, SYNC_FIELDS, compareFields, priorityFromAtlas, statusCategory } from "./atlas-fields.js";
+import {
+  type AtlasColumn,
+  type SyncField,
+  type SyncValues,
+  SYNC_FIELDS,
+  compareFields,
+  priorityFromAtlas,
+  priorityToAtlas,
+  statusCategory,
+  statusWrite,
+} from "./atlas-fields.js";
 import type { AuditLog } from "./audit/log.js";
 import { recordJob } from "./audit/record.js";
 import type { DB } from "./db.js";
 import type { GatewayClient } from "./gateway.js";
 import { type Task, type TaskInput, type TaskStore, cleanLine, nameKey } from "./tasks.js";
+import type { UserAction } from "./user-action.js";
 
 export const ATLAS_SESSION = "scheduler:atlas_sync";
+/** The session of writes made from my requests in the app. */
+export const UI_SESSION = "ui:atlas";
+
+/** A Personal Task has no board: its statuses are the categories, and its priorities the four levels. Confirmed in rollout (4.1). */
+const PERSONAL_COLUMNS: AtlasColumn[] = [
+  { key: "todo", name: "To do", category: "todo" },
+  { key: "in_progress", name: "In progress", category: "in_progress" },
+  { key: "done", name: "Done", category: "done" },
+];
+const PERSONAL_PRIORITIES = ["Low", "Medium", "High", "Urgent"];
 
 export const ATLAS_ERRORS = ["auth_expired", "not_found", "not_allowed", "rejected", "unexpected_result", "unavailable", "approval_required"] as const;
 export type AtlasErrorCode = (typeof ATLAS_ERRORS)[number];
@@ -17,6 +39,7 @@ export type AtlasErrorCode = (typeof ATLAS_ERRORS)[number];
 export type LinkState = "synced" | "not_synced" | "gone";
 
 export type AtlasSyncOutcome = { ok: true; imported: number; updated: number; gone: number } | { ok: false; error: AtlasErrorCode };
+export type SendOutcome = { ok: true } | { ok: false; error: AtlasErrorCode };
 
 /** The error category of a failed gateway call: the gateway's `<category>: <message>`, or unavailable. */
 export function atlasErrorCode(message: string): AtlasErrorCode {
@@ -39,6 +62,7 @@ const AtlasTask = z.object({
   assignees: z.array(z.string()),
 });
 type AtlasTask = z.output<typeof AtlasTask>;
+const Written = z.object({ id: z.string().min(1) });
 const MyTasks = z.object({ tasks: z.array(AtlasTask) });
 const OneTask = z.object({ task: AtlasTask.extend({ notes: z.string().nullable() }) });
 const Project = z.object({
@@ -96,7 +120,7 @@ class ReadFailed extends Error {
 }
 
 export class LinkError extends Error {
-  constructor(readonly code: "not_found" | "already_linked") {
+  constructor(readonly code: "not_found" | "already_linked" | "not_linked") {
     super(code);
   }
 }
@@ -116,6 +140,9 @@ export function createAtlasSync(deps: AtlasSyncDeps) {
   const myEmails = new Set(deps.ownerEmails.map((e) => e.toLowerCase()));
   let running: Promise<AtlasSyncOutcome> | null = null;
 
+  /** The Atlas project a steward project is linked to, or null. */
+  const atlasProjectOf = (projectId: number) =>
+    (db.prepare("SELECT atlas_project_id AS id FROM projects WHERE id = ?").get(projectId) as { id: string | null } | undefined)?.id ?? null;
   const links = () => (db.prepare("SELECT * FROM atlas_links").all() as LinkRow[]).map(toLink);
   const getLink = (taskId: string) => {
     const r = db.prepare("SELECT * FROM atlas_links WHERE task_id = ?").get(taskId) as LinkRow | undefined;
@@ -191,6 +218,120 @@ export function createAtlasSync(deps: AtlasSyncDeps) {
     return p.id;
   }
 
+  /** Calls a write tool. A board write first gets the approval for exactly these arguments. */
+  async function write(tool: "atlas_board_task_write" | "atlas_personal_task_update", args: Record<string, unknown>, from?: UserAction): Promise<string> {
+    const session = from ? UI_SESSION : ATLAS_SESSION;
+    if (tool === "atlas_board_task_write") {
+      if (!from) throw new ReadFailed("approval_required");
+      const approval = await gateway.approve(from, session, tool, args);
+      if (!approval.ok) throw new ReadFailed(atlasErrorCode(approval.message));
+    }
+    const r = await gateway.callAppTool(session, tool, args);
+    if (!r.ok) throw new ReadFailed(atlasErrorCode(r.message));
+    const parsed = Written.safeParse(r.data);
+    if (!parsed.success) throw new ReadFailed("unexpected_result");
+    return parsed.data.id;
+  }
+
+  const labelsOf = (t: Task) => tasks.labels().filter((l) => t.labelIds.includes(l.id)).map((l) => ({ name: l.name, color: l.color }));
+
+  /** Creates a shared task on its board, assigned to me. Its steward ID as external ID makes a repeat the same task. */
+  async function create(link: AtlasLink, task: Task, from: UserAction): Promise<void> {
+    const project = await readProject(link.atlasProjectId!);
+    if (!project.me) throw new ReadFailed("rejected");
+    const mine = valuesOf(task);
+    const priority = priorityToAtlas(mine.priority, project.priorities);
+    const id = await write(
+      "atlas_board_task_write",
+      {
+        projectId: project.id,
+        externalId: task.id,
+        title: mine.title,
+        ...(mine.notes ? { notes: mine.notes } : {}),
+        dueDate: mine.dueDate,
+        ...statusWrite("todo", mine.status, project.columns),
+        ...(priority !== undefined ? { priority } : {}),
+        ...(task.labelIds.length ? { labels: labelsOf(task) } : {}),
+        assigneePeopleIds: [project.me],
+      },
+      from,
+    );
+    saveLink({ ...link, atlasTaskId: id, synced: mine, state: "synced", error: null });
+  }
+
+  /** Sends the fields of a linked task that differ from the last synced values, and nothing else. */
+  async function update(link: AtlasLink, task: Task, from?: UserAction): Promise<void> {
+    const board = link.atlasProjectId !== null;
+    const project = board ? await readProject(link.atlasProjectId!) : null;
+    const columns = project?.columns ?? PERSONAL_COLUMNS;
+    const priorities = project?.priorities ?? PERSONAL_PRIORITIES;
+    let mine = valuesOf(task);
+    const synced = { ...link.synced };
+    const replaced = { ...link.replaced };
+    let changed = SYNC_FIELDS.filter((f) => mine[f] !== synced[f]);
+
+    if (changed.includes("notes")) {
+      // Notes aren't in the task list: read them again so a colleague's edit isn't overwritten.
+      const { task: theirs } = await read("atlas_task", { id: link.atlasTaskId, ...(project ? { projectId: project.id } : {}) }, OneTask);
+      const c = compareFields(synced, { notes: (theirs.notes ?? "").trim() }, mine);
+      if (c.outcomes.notes !== "keep_mine") {
+        if (c.outcomes.notes === "replace_mine") {
+          replaced.notes = mine.notes;
+          tasks.update(task.id, { notes: c.task.notes });
+          mine = { ...mine, notes: c.task.notes };
+        }
+        synced.notes = c.synced.notes;
+        changed = changed.filter((f) => f !== "notes");
+      }
+    }
+
+    const args: Record<string, unknown> = {};
+    const sent: SyncField[] = [];
+    for (const f of changed) {
+      if (f === "status") {
+        const status = statusWrite(synced.status, mine.status, columns);
+        if (status) Object.assign(args, status);
+      } else if (f === "priority") {
+        const priority = priorityToAtlas(mine.priority, priorities);
+        if (priority !== undefined) args.priority = priority;
+      } else args[f] = mine[f];
+      // A value the other side can't hold (a level the board doesn't have) stays in steward.
+      sent.push(f);
+    }
+    const settled: SyncValues = { ...synced, ...Object.fromEntries(sent.map((f) => [f, mine[f]])) };
+    if (Object.keys(args).length) {
+      try {
+        if (project) await write("atlas_board_task_write", { projectId: project.id, externalId: task.id, id: link.atlasTaskId, ...args }, from);
+        else await write("atlas_personal_task_update", { id: link.atlasTaskId, ...args }, from);
+      } catch (e) {
+        saveLink({ ...link, synced, replaced, state: "not_synced", error: e instanceof ReadFailed ? e.code : "unavailable" });
+        throw e;
+      }
+    }
+    saveLink({ ...link, synced: settled, replaced, state: "synced", error: null });
+  }
+
+  /**
+   * Sends my edits of one linked task. A board task needs `from`: without it nothing is sent. A failure
+   * marks the task "Not synced" with the error; a board change is never repeated without a new request.
+   */
+  async function push(taskId: string, from?: UserAction): Promise<SendOutcome> {
+    const link = getLink(taskId);
+    const task = tasks.get(taskId);
+    if (!link || !task || link.state === "gone") return { ok: true };
+    try {
+      if (link.atlasTaskId) await update(link, task, from);
+      else if (from) await create(link, task, from);
+      else throw new ReadFailed("approval_required");
+      return { ok: true };
+    } catch (e) {
+      if (!(e instanceof ReadFailed)) throw e;
+      const latest = getLink(taskId) ?? link;
+      if (latest.state !== "not_synced" || latest.error !== e.code) saveLink({ ...latest, state: "not_synced", error: e.code });
+      return { ok: false, error: e.code };
+    }
+  }
+
   async function run(): Promise<AtlasSyncOutcome> {
     // Read everything first.
     const { tasks: listed } = await read("atlas_my_tasks", {}, MyTasks);
@@ -237,7 +378,7 @@ export function createAtlasSync(deps: AtlasSyncDeps) {
     }
 
     // Then store it in one transaction.
-    return db.transaction((): AtlasSyncOutcome => {
+    const outcome = db.transaction((): AtlasSyncOutcome => {
       let imported = 0;
       let updated = 0;
       let gone = 0;
@@ -295,6 +436,12 @@ export function createAtlasSync(deps: AtlasSyncDeps) {
       }
       return { ok: true, imported, updated, gone };
     })();
+
+    // Personal Tasks are mine alone, so a change that failed is sent again. Board changes wait for Retry.
+    for (const l of links()) {
+      if (l.state === "not_synced" && l.atlasProjectId === null && l.atlasTaskId) await push(l.taskId);
+    }
+    return outcome;
   }
 
   return {
@@ -312,6 +459,25 @@ export function createAtlasSync(deps: AtlasSyncDeps) {
     },
     link: getLink,
     links,
+    /** Sends my edits of a linked task: after a save, and for Retry. A board task needs my request as `from`. */
+    push,
+    atlasProjectOf,
+    /**
+     * Shares a task to its project's Atlas board, as the direct result of my save. The link is stored
+     * first, so a repeated request finds it and the external ID makes Atlas update the same task.
+     */
+    async share(taskId: string, from: UserAction): Promise<SendOutcome> {
+      const task = tasks.get(taskId);
+      const atlasProjectId = task?.projectId ? atlasProjectOf(task.projectId) : null;
+      if (!task || !atlasProjectId) throw new LinkError("not_linked");
+      if (!getLink(taskId)) {
+        db.transaction(() => {
+          saveLink({ taskId, atlasTaskId: null, atlasProjectId, synced: valuesOf(task), state: "not_synced", error: null, replaced: {} });
+          db.prepare("UPDATE tasks SET share = 1 WHERE id = ?").run(taskId);
+        })();
+      }
+      return push(taskId, from);
+    },
     /** When the last sync that read Atlas finished, from the job log; null before the first. */
     lastSuccessAt(): number | null {
       const r = db.prepare("SELECT max(ended_at) AS at FROM job_runs WHERE job = 'atlas_sync' AND outcome = 'ok'").get() as { at: string | null };
