@@ -23,7 +23,9 @@
 
 ## 4. Rollout
 
-- [ ] 4.1 Add the Atlas Secret and the `atlas` config to `homelab-k3s` with the flag off, sign in to Atlas and enable sync. Verify with one Personal Task and one board task that edits go both ways, that sharing creates one task, and that the audit log has one approval per board change.
+- [x] 4.1 Add the Atlas Secret and the `atlas` config to `homelab-k3s` with the flag off, sign in to Atlas and enable sync. Verify with one Personal Task and one board task that edits go both ways, that sharing creates one task, and that the audit log has one approval per board change.
+  - Verified on 30 Dec 2026 (homelab-k3s #74 to #77). A Personal Task's due date and priority, and a shared board task's due date and status, each went both ways. Sharing made one board task, with steward's ID as its external ID and assigned to me. The gateway audit has three approvals for three board writes, and later syncs keep the shared task as mine.
+  - The checks found three gaps, fixed before sign-off: Atlas's write answer shape (#48), priority on Personal Task updates (#50), and assignees named by name rather than people ID (#51).
 
 ## Workflow follow-up
 
