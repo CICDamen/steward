@@ -9,9 +9,9 @@
 
 ## 2. Approvals in the gateway
 
-- [ ] 2.1 Add `POST /approvals` for app-only tools (design D3), audited as `approval_created` without arguments. Verify with tests for a matching call, changed arguments, reuse, expiry, an unknown tool, an agent tool and the agent's token.
-- [ ] 2.2 Give the app's gateway client `callAppTool` and `approve`, and pass the app token only to it. Verify with a test that the agent's options and environment never contain the token, and one that fails if the scheduler, planner, sync or capture modules import `approve`.
-- [ ] 2.3 Show `approval_created` in the Activity console with a plain sentence, and update both gateway docs: `apps/gateway/README.md`, and the approvals part of `packages/policy/README.md`. Verify that the reason glossary test passes.
+- [x] 2.1 Add `POST /approvals` for app-only tools (design D3), audited as `approval_created` without arguments. Verify with tests for a matching call, changed arguments, reuse, expiry, an unknown tool, an agent tool and the agent's token.
+- [x] 2.2 Give the app's gateway client `callAppTool` and `approve`, and pass the app token only to it. Verify with a test that the agent's options and environment never contain the token, and one that fails if the scheduler, planner, sync or capture modules import `approve`.
+- [x] 2.3 Show `approval_created` in the Activity console with a plain sentence, and update both gateway docs: `apps/gateway/README.md`, and the approvals part of `packages/policy/README.md`. Verify that the reason glossary test passes.
 
 ## 3. Atlas sync
 

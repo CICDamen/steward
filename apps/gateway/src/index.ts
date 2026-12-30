@@ -2,7 +2,7 @@ import { serve } from "@hono/node-server";
 import { ConfigError, loadConfig } from "@steward/config";
 import { createApp } from "./app.js";
 import { audit, openDb } from "./db.js";
-import { createExecutor } from "./executor.js";
+import { APPROVAL_MISSING, createExecutor } from "./executor.js";
 import { createPushService } from "./push.js";
 import { allowedHosts, createEgressProxy } from "./proxy.js";
 import { ToolRegistry, agentTools } from "./registry.js";
@@ -63,7 +63,12 @@ function main(): void {
     // Without a caller token every MCP request is rejected (and readiness fails).
     callerToken: secrets.callerToken ?? crypto.randomUUID(),
     appOnly: appToken.token
-      ? { registry: fullRegistry, executor: createExecutor({ db, registry: fullRegistry }), token: appToken.token }
+      ? {
+          registry: fullRegistry,
+          executor: createExecutor({ db, registry: fullRegistry, needsApprovalMessage: APPROVAL_MISSING }),
+          token: appToken.token,
+          approvalTtlMs: config.approvals.ttlSeconds * 1000,
+        }
       : undefined,
     version: VERSION,
     readinessProblems: () => [...missing],

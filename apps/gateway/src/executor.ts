@@ -7,8 +7,13 @@ export type ExecuteResult =
   | { ok: true; result: unknown }
   | { ok: false; verdict: Decision["verdict"] | "error"; message: string };
 
+/** What the agent's endpoint says: the agent can never obtain an approval. */
 export const APPROVAL_UNAVAILABLE =
   "Approval required; approvals are not available in this version of steward. The action was not performed.";
+
+/** What the app's endpoint says: approvals come only from my own action in the app, one per change. */
+export const APPROVAL_MISSING =
+  "Approval required: no unused approval matches this exact change. The action was not performed.";
 
 interface ApprovalRow {
   id: string;
@@ -24,13 +29,15 @@ export interface ExecutorOptions {
   registry: ToolRegistry;
   now?: () => number;
   log?: (msg: string) => void;
+  /** The message for a call that needs an approval and has none. */
+  needsApprovalMessage?: string;
 }
 
 /**
  * Runs one tool call through the guardrail pipeline:
  * validate → decide → persist taint/consumption + audit (one transaction) → execute → audit outcome.
  */
-export function createExecutor({ db, registry, now = Date.now, log = console.error }: ExecutorOptions) {
+export function createExecutor({ db, registry, now = Date.now, log = console.error, needsApprovalMessage = APPROVAL_UNAVAILABLE }: ExecutorOptions) {
   const loadSession = db.prepare("SELECT tainted FROM sessions WHERE id = ?");
   const saveSession = db.prepare(
     `INSERT INTO sessions (id, tainted, created_at, updated_at) VALUES (@id, @tainted, @ts, @ts)
@@ -84,7 +91,7 @@ export function createExecutor({ db, registry, now = Date.now, log = console.err
       const argsValid = parsed?.success === true;
 
       const d = decideAndRecord(tool, argsValid, hash, sessionId);
-      if (d.verdict === "needs_approval") return { ok: false, verdict: d.verdict, message: APPROVAL_UNAVAILABLE };
+      if (d.verdict === "needs_approval") return { ok: false, verdict: d.verdict, message: needsApprovalMessage };
       if (d.verdict === "deny" || !def || !parsed?.success) {
         const why = d.reason === "unknown_tool" ? `unknown tool "${tool}"` : "arguments do not match the tool's schema";
         return { ok: false, verdict: "deny", message: `Denied: ${why}.` };

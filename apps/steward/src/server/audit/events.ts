@@ -31,6 +31,7 @@ export type AuditEventType =
   | "refusal"
   | "request_rejected"
   | "egress_refused"
+  | "approval"
   | "push";
 
 export const AUDIT_EVENT_TYPES: readonly AuditEventType[] = [
@@ -42,6 +43,7 @@ export const AUDIT_EVENT_TYPES: readonly AuditEventType[] = [
   "refusal",
   "request_rejected",
   "egress_refused",
+  "approval",
   "push",
 ];
 
@@ -135,6 +137,7 @@ const GATEWAY_TYPES: Record<string, AuditEventType> = {
   tool_outcome: "tool_outcome",
   request_rejected: "request_rejected",
   egress_refused: "egress_refused",
+  approval_created: "approval",
 };
 
 /** Gateway kinds behind a UI type (push covers every push_* kind). */

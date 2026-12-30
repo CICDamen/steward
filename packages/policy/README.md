@@ -25,7 +25,10 @@ Three proved modules the gateway depends on. Their guarantees are proved with
   parameters. Argument validation and hashing happen in the gateway (`apps/gateway/src/canonical.ts`),
   so `decide` only compares an opaque hash string.
 
-In milestone 1 there is no approval channel: the gateway treats `needs_approval` as a refusal.
+Approvals come only from my own actions in the app. The gateway creates one on `POST /approvals`,
+which only the app's token reaches and which accepts only app-only tools, so the agent and the
+scheduler never get one. `decide` doesn't know where an approval came from: a `needs_approval` with
+no matching approval is a refusal, whoever made the call.
 
 ## Proved invariants
 

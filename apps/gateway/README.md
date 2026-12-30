@@ -10,6 +10,7 @@ audit log, tunnels the agent's model traffic to allowlisted hosts, and sends web
 | :- | :- | :- | :- |
 | 8080 | `POST /mcp` | `Authorization: Bearer $STEWARD_CALLER_TOKEN` and `X-Steward-Session` | MCP over Streamable HTTP, stateless, JSON responses |
 | 8080 | `POST /app/mcp` | `Authorization: Bearer $STEWARD_APP_TOKEN` and `X-Steward-Session` | The same, for the steward app only. Also serves tools with `audience: "app"`, which don't exist on `/mcp`. The route exists only when the token is set |
+| 8080 | `POST /approvals` | `Authorization: Bearer $STEWARD_APP_TOKEN` | Creates one approval for `{sessionId, tool, args}`, answering `201 {approvalId, expiresAt}`. Only for tools with `audience: "app"`: an unknown tool, a tool the agent can call (403 `agent_tool`) or arguments that fail the tool's schema are refused. The gateway hashes the arguments itself and applies `approvals.ttlSeconds`. Exists only when the app token is set |
 | 8080 | `GET`/`DELETE /mcp`, `/app/mcp` | — | 405 (there are no server-side MCP sessions) |
 | 8080 | `GET /healthz` | — | Liveness: always 200 while the process runs |
 | 8080 | `GET /readyz` | — | 200 when ready. Otherwise 503 with `{"ready":false,"missing":[...]}`, listing setting **names**, never values |
@@ -113,9 +114,11 @@ Every `tools/call` goes through the same pipeline (`src/executor.ts`):
    SQLite transaction, persist the new taint and approval consumption and append a `tool_call` audit record.
 3. Only on `allow`, run the handler. Then append a `tool_outcome` record (`ok` or `error:<category>`).
 
-`needs_approval` is returned to the agent as an error: approvals are not available in milestone 1,
-and the action is not performed. Taint is stored per `X-Steward-Session` value, which steward sets to
-the chat thread id.
+`needs_approval` without a matching approval is returned as an error, and the action is not performed.
+The agent can never get an approval: only the app creates them, on `POST /approvals` with its own
+token, as the direct result of something I saved (design D3 of `add-atlas-sync`). The app then calls
+the tool on `/app/mcp` with the same session, tool and arguments, which uses the approval up. Taint is
+stored per `X-Steward-Session` value, which steward sets to the chat thread id.
 
 ### Egress allowlist
 
@@ -158,7 +161,7 @@ request is rejected.
 | `audit_log` | Append-only: triggers abort every `UPDATE` and `DELETE`. Never pruned |
 | `audit_chain` | One entry per `audit_log` record: `audit_id`, `prev_hash`, `hash`. Append-only, never pruned |
 | `sessions` | `id`, `tainted` (0/1), timestamps |
-| `approvals` | Single-use exact-action approvals: `session_id`, `tool`, `args_hash`, `expires_at` (epoch ms), `consumed`. Empty in milestone 1 |
+| `approvals` | Single-use exact-action approvals: `session_id`, `tool`, `args_hash`, `expires_at` (epoch ms), `consumed`, created only through `POST /approvals` |
 | `push_subscriptions` | Browser push endpoints and keys |
 | `reply_drafts` | One row per thread steward drafted in: `thread_id`, `answered_message_id`, `draft_id`, `content_hash` (SHA-256 of the normalised body), `created_at`, `resolved`. No bodies, subjects or addresses |
 | `time_blocks` | One row per calendar event steward created: `block_id`, `event_id`, `placed`, `created_at`. The calendar guard allows changes to these events only. No titles or times |
@@ -168,11 +171,11 @@ request is rejected.
 | Column | Meaning |
 | :- | :- |
 | `ts` | ISO 8601 UTC |
-| `kind` | `tool_call`, `tool_outcome`, `request_rejected`, `egress_refused`, `push_subscribed`, `push_unsubscribed` or `push_sent` |
+| `kind` | `tool_call`, `tool_outcome`, `request_rejected`, `egress_refused`, `approval_created`, `push_subscribed`, `push_unsubscribed` or `push_sent` |
 | `session_id`, `tool` | Who and what (the tool is null when unknown) |
 | `args_hash` | SHA-256 of the canonical `{tool, args}`. Arguments themselves are never stored |
 | `decision` | `allow`, `deny`, `needs_approval` or `reject` |
-| `reason` | The policy reason (`allowed`, `unknown_tool`, `invalid_arguments`, `approval_required`, `approved`) or the rejection reason (`unauthenticated`, `missing_session`, `host_not_allowed`, `port_not_allowed`, `bad_target`, `not_connect`, `mail_guard_denied`, `calendar_guard_denied`) |
+| `reason` | The policy reason (`allowed`, `unknown_tool`, `invalid_arguments`, `approval_required`, `approved`), `approval_created`, or the rejection reason (`unauthenticated`, `missing_session`, `host_not_allowed`, `port_not_allowed`, `bad_target`, `not_connect`, `mail_guard_denied`, `calendar_guard_denied`, and for `POST /approvals` with `detail` `approval`: `invalid_request`, `invalid_session`, `unknown_tool`, `agent_tool`, `invalid_arguments`) |
 | `tainted` | The session's taint after the decision |
 | `outcome` | `ok` or `error:<category>` |
 | `detail` | Non-sensitive detail, e.g. the refused egress target |

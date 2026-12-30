@@ -88,7 +88,7 @@ describe("reason glossary", () => {
   // Every code the gateway (policy, MCP endpoint, proxy, Google tools) and the app (guard, SDK, runs, jobs) can record.
   const EMITTED = [
     "allowed", "approved", "unknown_tool", "invalid_arguments", "approval_required",
-    "unauthenticated", "missing_session",
+    "unauthenticated", "missing_session", "approval_created", "agent_tool", "invalid_request", "invalid_session",
     "host_not_allowed", "port_not_allowed", "bad_target", "not_connect",
     "not_gateway_tool", "permission_denied",
     "model_auth", "model_unreachable", "gateway_unreachable", "failed",
