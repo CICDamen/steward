@@ -17,10 +17,10 @@
 - [x] 3.2 Load the runs in `DraftsPage` alongside the latest run, reload them when a polled run finishes, and hide the list if that fetch fails (D6)
 - [x] 3.3 When an earlier run is on screen, show "Back to latest run" linking to `/drafts/latest` near the summary header
 - [x] 3.4 In `DraftEntry`, show the sent-state label and link mail entries with `accepted`, `edited` or `superseded` to `mailThreadUrl(threadId)` instead of the draft link (D4)
-- [ ] 3.5 Style the rows in `styles.css` to match the Skipped list, and check them at phone width and on the Mac desktop layout
+- [x] 3.5 Style the rows in `styles.css` to match the Skipped list, and check them at phone width and on the Mac desktop layout
 - [x] 3.6 In `drafts.test.tsx`, test: the list renders rows with counts and a failed marker, the current run isn't a link, the section is hidden with one run, the back link on an earlier run, the not-found message, and each sent-state label with its link
 
 ## 4. Wrap up
 
 - [x] 4.1 Update the Reply drafts section of `apps/steward/README.md` to mention earlier runs
-- [ ] 4.2 Run lint, typecheck and the steward tests, and check the page in the running app against a database with several runs
+- [x] 4.2 Run lint, typecheck and the steward tests, and check the page in the running app against a database with several runs
