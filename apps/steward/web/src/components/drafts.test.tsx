@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { draftRoute } from "../App.js";
-import type { DraftItem, DraftRun, StyleMemory } from "../types.js";
-import { CHAT_PROBLEMS, DraftSummary, DraftsToolbar, RUN_FAILURES, senderName } from "./DraftsView.js";
+import type { DraftItem, DraftRun, DraftRunRow, DraftsLatest, StyleMemory } from "../types.js";
+import { CHAT_PROBLEMS, DraftSummary, DraftsPageView, DraftsToolbar, EarlierRuns, GONE_DRAFTS, RUN_FAILURES, runCounts, runDate, senderName } from "./DraftsView.js";
 import { DraftsTabs } from "./DraftsTabs.js";
 import { type StyleActions, StyleMemoryView } from "./StyleMemory.js";
 
@@ -25,6 +25,7 @@ const item = (id: number, outcome: DraftItem["outcome"], sender: string, subject
   reason,
   link: outcome === "skipped" ? null : `https://mail.google.com/mail/u/0/#drafts?compose=dm-${id}`,
   body: outcome === "skipped" ? null : "Friday works.",
+  sentState: null,
 });
 
 const RUN: DraftRun = {
@@ -103,6 +104,88 @@ describe("run summary", () => {
     expect(draftRoute("/drafts/latest")).toEqual({});
     expect(draftRoute("/drafts/0b7e-11")).toEqual({ runId: "0b7e-11" });
     expect(draftRoute("/draftsx")).toBeNull();
+  });
+});
+
+describe("earlier runs", () => {
+  const row = (id: string, at: string, over: Partial<DraftRunRow> = {}): DraftRunRow => ({
+    id,
+    trigger: "schedule",
+    startedAt: Date.parse(at),
+    status: "ok",
+    error: null,
+    chat: "ok",
+    mail: 1,
+    chats: 2,
+    skipped: 3,
+    ...over,
+  });
+  const RUNS = [
+    row("r1", "2026-12-29T12:30:00+01:00"),
+    row("r0", "2026-12-29T08:30:00+01:00", { trigger: "manual", status: "failed", error: "mail_unreadable", mail: 0, chats: 0, skipped: 0 }),
+  ];
+  const LATEST: DraftsLatest = { enabled: true, running: false, run: RUN };
+  const page = (props: Partial<React.ComponentProps<typeof DraftsPageView>>) => (
+    <DraftsPageView latest={LATEST} run={RUN} runs={RUNS} missing={false} err={null} starting={false} onRunNow={() => {}} {...props} />
+  );
+
+  it("lists the earlier runs under the latest summary, each linking to its own summary", () => {
+    const out = html(page({}));
+    const t = text(page({}));
+    expect(t).toContain("Earlier runs");
+    // The latest run is the summary on screen, so only 08:30 is listed.
+    expect(out).toContain('href="/drafts/r0"');
+    expect(out).not.toContain('href="/drafts/r1"');
+    expect(t).toContain(`Run by you · ${runDate(RUNS[1]!.startedAt)}`);
+    expect(t).toContain("Failed");
+    expect(t).not.toContain("Back to latest run");
+    expect(out).toContain('<details class="brief-section fold-section"><summary><h3>Earlier runs');
+  });
+
+  it("counts Gmail drafts, Chat replies and skips, leaving Chat out when the run didn't read it", () => {
+    expect(runCounts(RUNS[0]!)).toBe("1 Gmail · 2 Chat · 3 skipped");
+    expect(runCounts({ ...RUNS[0]!, chat: null })).toBe("1 Gmail · 3 skipped");
+  });
+
+  it("shows no list when only one run has finished", () => {
+    expect(html(<EarlierRuns runs={[RUNS[0]!]} current="r1" latestId="r1" />)).toBe("");
+    expect(text(page({ runs: [RUNS[0]!] }))).not.toContain("Earlier runs");
+  });
+
+  it("on an earlier run, dates the summary, offers the way back and marks the run on screen", () => {
+    const morning: DraftRun = { ...RUN, id: "r0", trigger: "manual", startedAt: RUNS[1]!.startedAt };
+    const out = html(page({ run: morning }));
+    const t = text(page({ run: morning }));
+    expect(out).toContain('href="/drafts/latest"');
+    expect(t).toContain("Back to latest run");
+    expect(t).toContain(`Run by you, ${runDate(RUNS[1]!.startedAt)}`);
+    expect(out).toContain('href="/drafts/r1"');
+    expect(out).not.toContain('href="/drafts/r0"');
+    expect(out).toMatch(/<span class="run-row" aria-current="page">.*Showing/);
+    // Feedback and Copy work the same on an earlier run.
+    expect(html(page({ run: morning, onFeedback: async () => {} }))).toContain("Feedback on this draft");
+  });
+
+  it("says a run that doesn't exist could not be found, and offers the latest", () => {
+    const t = text(page({ run: null, missing: true }));
+    expect(t).toContain("This run could not be found.");
+    expect(t).toContain("Back to latest run");
+  });
+
+  it("says when a Gmail draft was sent or replaced, and links to the conversation instead of the gone draft", () => {
+    for (const state of ["accepted", "edited", "superseded"] as const) {
+      const sent: DraftRun = { ...RUN, items: [{ ...RUN.items[0]!, sentState: state }] };
+      const out = html(<DraftSummary run={sent} />);
+      expect(text(<DraftSummary run={sent} />)).toContain(GONE_DRAFTS[state]);
+      expect(out).toContain('href="https://mail.google.com/mail/u/0/#all/t1"');
+      expect(out).toContain("Open conversation in Gmail");
+      expect(out).not.toContain("compose=dm-1");
+    }
+    for (const state of [null, "expired"] as const) {
+      const waiting = html(<DraftSummary run={{ ...RUN, items: [{ ...RUN.items[0]!, sentState: state }] }} />);
+      expect(waiting).toContain("Open draft in Gmail");
+      expect(waiting).toContain("compose=dm-1");
+    }
   });
 });
 

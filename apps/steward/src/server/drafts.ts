@@ -93,6 +93,25 @@ export interface DraftItem {
   reason: string;
   link: string | null;
   body: string | null;
+  /** What became of a written mail draft, once steward knows: sent as written, sent edited, replaced by a newer draft, or no longer checked. */
+  sentState: SentState | null;
+}
+
+export type SentState = "accepted" | "edited" | "superseded" | "expired";
+
+/** An earlier run in the drafts page's list: counts only. */
+export interface DraftRunRow {
+  id: string;
+  trigger: DraftTrigger;
+  startedAt: number;
+  status: DraftRunSummary["status"];
+  error: RunError | null;
+  chat: ChatState | null;
+  /** Gmail drafts written. */
+  mail: number;
+  /** Google Chat replies written. */
+  chats: number;
+  skipped: number;
 }
 
 export interface DraftRunSummary {
@@ -238,7 +257,8 @@ ${JSON.stringify(candidates)}`;
   return { captured, decisions: [], error: "failed" };
 }
 
-export type NewItem = Omit<DraftItem, "id">;
+/** An item as a run writes it: the sent state comes later, from the learning job or a newer draft. */
+export type NewItem = Omit<DraftItem, "id" | "sentState">;
 
 /**
  * One entry per candidate. Whether a draft exists comes from the gateway's answers; the model only
@@ -309,6 +329,7 @@ const itemRow = (r: Record<string, unknown>): DraftItem => ({
   reason: r.reason as string,
   link: (r.link as string | null) ?? null,
   body: (r.body as string | null) ?? null,
+  sentState: (r.sent_state as SentState | null) ?? null,
 });
 
 export function draftRun(db: DB, id: string): DraftRunSummary | null {
@@ -337,16 +358,17 @@ export function latestDraftRun(db: DB): DraftRunSummary | null {
   return r ? draftRun(db, r.id) : null;
 }
 
-/** Recent runs, newest first, with counts only. */
-export function recentDraftRuns(db: DB, limit = 20): { id: string; startedAt: number; status: string; error: string | null; drafts: number; skipped: number }[] {
+/** Recent finished runs, newest first, with counts only. */
+export function recentDraftRuns(db: DB, limit = 20): DraftRunRow[] {
   return db
     .prepare(
-      `SELECT r.id, r.started_at AS startedAt, r.status, r.error,
-         (SELECT count(*) FROM draft_items i WHERE i.run_id = r.id AND i.outcome <> 'skipped') AS drafts,
+      `SELECT r.id, r.trigger, r.started_at AS startedAt, r.status, r.error, r.chat_state AS chat,
+         (SELECT count(*) FROM draft_items i WHERE i.run_id = r.id AND i.outcome <> 'skipped' AND i.channel = 'mail') AS mail,
+         (SELECT count(*) FROM draft_items i WHERE i.run_id = r.id AND i.outcome <> 'skipped' AND i.channel = 'chat') AS chats,
          (SELECT count(*) FROM draft_items i WHERE i.run_id = r.id AND i.outcome = 'skipped') AS skipped
        FROM draft_runs r WHERE r.status <> 'running' ORDER BY r.started_at DESC, r.rowid DESC LIMIT ?`,
     )
-    .all(limit) as { id: string; startedAt: number; status: string; error: string | null; drafts: number; skipped: number }[];
+    .all(limit) as DraftRunRow[];
 }
 
 export function draftItem(db: DB, id: number): DraftItem | null {

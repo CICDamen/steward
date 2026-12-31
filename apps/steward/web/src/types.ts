@@ -83,6 +83,8 @@ export interface DraftItem {
   reason: string;
   link: string | null;
   body: string | null;
+  /** What became of a Gmail draft, once steward knows: sent as written, sent edited, replaced by a newer draft, or no longer checked. */
+  sentState: "accepted" | "edited" | "superseded" | "expired" | null;
 }
 
 export interface DraftRun {
@@ -94,6 +96,21 @@ export interface DraftRun {
   error: "mail_unreadable" | "model_auth" | "failed" | null;
   chat: "ok" | "unreadable" | "no_self" | "failed" | null;
   items: DraftItem[];
+}
+
+/** An earlier run in the drafts page's list. */
+export interface DraftRunRow {
+  id: string;
+  trigger: DraftRun["trigger"];
+  startedAt: number;
+  status: DraftRun["status"];
+  error: DraftRun["error"];
+  chat: DraftRun["chat"];
+  /** Gmail drafts written. */
+  mail: number;
+  /** Google Chat replies written. */
+  chats: number;
+  skipped: number;
 }
 
 export interface DraftsLatest {
