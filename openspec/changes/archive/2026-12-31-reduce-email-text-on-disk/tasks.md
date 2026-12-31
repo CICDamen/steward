@@ -22,4 +22,4 @@
 
 - [x] 4.1 Update `apps/steward/README.md`: add `retention.transcriptDays` to the configuration table, narrow `retention.chatDays` to messages and briefs, and say which runs keep transcripts and for how long
 - [x] 4.2 Run lint, typecheck and the full test suite
-- [ ] 4.3 On the running app, check that a drafting run leaves no new `.jsonl` file in the agent's config directory, and that a chat whose session was cleared answers a follow-up about its earlier messages
+- [x] 4.3 On the running app, check that a drafting run leaves no new `.jsonl` file in the agent's config directory, and that a chat whose session was cleared answers a follow-up about its earlier messages
