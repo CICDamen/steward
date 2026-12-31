@@ -20,6 +20,7 @@ describe("config schema", () => {
     expect(cfg.brief).toEqual({ time: "07:00", catchUpCutoff: "12:00", retries: 3, workdayStart: "08:00", workdayEnd: "18:00", freeBlockMinutes: 60 });
     expect(cfg.conflicts.schedule).toBe("*/30 6-22 * * *");
     expect(cfg.retention.chatDays).toBe(90);
+    expect(cfg.retention.transcriptDays).toBe(14);
     expect(cfg.model.auth).toBe("oauth");
     expect(cfg.google.calendarMaxWindowDays).toBe(14);
     expect(cfg.google.mail).toEqual({ windowHours: 24, maxItems: 15 });

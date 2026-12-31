@@ -156,6 +156,8 @@ describe("drafting run", () => {
     // Candidates are fetched by steward, in the run's own gateway session.
     expect(gw.calls).toEqual(["gmail_reply_candidates", "chat_reply_candidates"].map((tool) => ({ session: expect.stringMatching(/^drafts:/), tool, args: {} })));
     expect(q.calls[0]!.options.mcpServers?.steward).toMatchObject({ headers: { "X-Steward-Session": gw.calls[0]!.session } });
+    // A drafting run is never resumed, so it leaves no transcript of the mail it read.
+    expect(q.calls[0]!.options.persistSession).toBe(false);
   });
 
   it("takes drafts from the gateway's answers, not from the model's claims", async () => {

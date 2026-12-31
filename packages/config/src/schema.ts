@@ -46,6 +46,8 @@ export const configSchema = z
     retention: z
       .object({
         chatDays: z.number().int().min(1).default(90),
+        /** Agent session transcripts of chats and briefs; a value above chatDays acts as chatDays. */
+        transcriptDays: z.number().int().min(1).default(14),
       })
       .prefault({}),
     model: z

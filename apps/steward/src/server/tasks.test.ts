@@ -115,7 +115,7 @@ describe("tasks", () => {
     const { db, tasks } = setup();
     const label = tasks.addLabel("home", "gray").id;
     const t = tasks.add({ title: "Old", projectId: tasks.addProject("House").id, labelIds: [label] });
-    runRetention(db, mkdtempSync(join(tmpdir(), "claude-cfg-")), 90, NOW + 400 * DAY);
+    runRetention(db, mkdtempSync(join(tmpdir(), "claude-cfg-")), { chatDays: 90, transcriptDays: 14 }, NOW + 400 * DAY);
     expect(tasks.get(t.id)).toEqual(t);
   });
 });

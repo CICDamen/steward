@@ -10,7 +10,7 @@ import { type ErrorKind, type QueryFn, type TurnEvent, runTurn } from "./agent/r
 import type { AuditLog, RunTrigger } from "./audit/log.js";
 import { recordRun } from "./audit/record.js";
 import { chatSystemPrompt } from "./prompts.js";
-import type { Store, ToolUse } from "./store.js";
+import type { Message, Store, ToolUse } from "./store.js";
 
 const ERROR_TEXT: Record<ErrorKind, string> = {
   model_auth: "Steward isn't signed in to the model.",
@@ -24,6 +24,42 @@ export function turnErrorText(kind: ErrorKind, mode: AuthMode): string {
   return kind === "model_auth"
     ? `${ERROR_TEXT.model_auth} Set ${credentialNames(mode).join(" and ")} (model.auth: ${mode}) and restart steward.`
     : ERROR_TEXT[kind];
+}
+
+/** The most earlier-message text a reset thread's first turn carries (design D4). */
+export const REPLAY_MAX_CHARS = 40_000;
+
+const REPLAY_LABEL: Partial<Record<Message["role"], string>> = { user: "Me", assistant: "Steward", brief: "Morning brief" };
+
+/**
+ * The prompt for a turn in a thread whose SDK session was reset by retention: the thread's earlier
+ * messages, newest kept within REPLAY_MAX_CHARS, then the new message. "Earlier" is everything before
+ * the last user message, which is the one this turn answers. Error messages are left out. Returns
+ * `text` unchanged when there is nothing earlier.
+ */
+export function promptWithEarlierMessages(messages: Message[], text: string): string {
+  const current = messages.map((m) => m.role).lastIndexOf("user");
+  const earlier = messages.slice(0, Math.max(current, 0)).filter((m) => REPLAY_LABEL[m.role]);
+  if (!earlier.length) return text;
+  const blocks: string[] = [];
+  let used = 0;
+  for (let i = earlier.length - 1; i >= 0; i--) {
+    const m = earlier[i]!;
+    const block = `${REPLAY_LABEL[m.role]}:\n${m.content}`;
+    if (used + block.length > REPLAY_MAX_CHARS) break;
+    blocks.unshift(block);
+    used += block.length;
+  }
+  const dropped = earlier.length - blocks.length;
+  const note = dropped ? `(${dropped} older message${dropped === 1 ? " was" : "s were"} left out.)\n\n` : "";
+  return `This conversation started earlier. Its earlier messages follow, as I and you saw them; results of tools you called back then are no longer available, so call the tools again if you need them.
+
+<earlier-conversation>
+${note}${blocks.join("\n\n")}
+</earlier-conversation>
+
+My new message:
+${text}`;
 }
 
 export interface ChatDeps {
@@ -76,7 +112,8 @@ export function chatRoutes(deps: ChatDeps): Hono {
               resume: thread.sdkSessionId,
               onRefusal,
             });
-            return runTurn(deps.queryFn, text, options);
+            const prompt = thread.sdkSessionId === null ? promptWithEarlierMessages(store.messages(threadId), text) : text;
+            return runTurn(deps.queryFn, prompt, options);
           },
           log,
         );

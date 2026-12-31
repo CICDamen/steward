@@ -73,6 +73,7 @@ describe("Google Chat replies", () => {
     ]);
     expect(s.gw.pushes).toEqual(["drafts_ready"]);
     expect(s.calls[0]!.options.mcpServers ?? {}).toEqual({});
+    expect(s.calls[0]!.options.persistSession).toBe(false);
     expect(s.calls[0]!.prompt).not.toContain("https://");
   });
 

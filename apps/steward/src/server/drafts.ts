@@ -240,6 +240,7 @@ ${JSON.stringify(candidates)}`;
           threadId: session,
           systemPrompt: draftsSystemPrompt(config, now(), deps.style.forPrompt(config.drafts.examplesInPrompt)),
           outputSchema: draftRunOutputSchema,
+          ephemeral: true,
           onRefusal,
           onToolResult,
         }),

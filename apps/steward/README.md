@@ -100,6 +100,17 @@ None of it holds prompts, messages, replies, tool arguments or results. Retentio
 by a crash are closed as `aborted` at startup. A resumed chat session reports a running cost total, so each run
 stores what it added to it.
 
+## Agent transcripts
+
+The SDK keeps a transcript of an agent session on disk, under the agent's config directory. It holds every tool
+result, so it is where the text of mail and messages the agent read ends up. Only chats and briefs keep one, because
+a follow-up continues the session. Reply drafting, Chat drafting, style learning and task capture are never
+continued and keep none.
+
+A thread's transcript is deleted once the thread has been quiet for `retention.transcriptDays`, or was started more
+than `retention.chatDays` ago. Its messages stay. On the thread's next message the agent gets the earlier messages as
+context, up to 40,000 characters, newest first, and calls tools again for anything it needs.
+
 ## Tasks
 
 Tasks live in this app's database: `tasks`, `projects`, `labels` and `task_labels`. Project and label names are unique,
@@ -220,7 +231,8 @@ Both apps read `steward.yaml` from `STEWARD_CONFIG` (default `/etc/steward/stewa
 | `brief.workdayStart` / `workdayEnd` | `08:00` / `18:00` | Window searched for the first free block |
 | `brief.freeBlockMinutes` | `60` | Minimum free block length |
 | `conflicts.schedule` | `*/30 6-22 * * *` | Conflict check (cron, in `timezone`) |
-| `retention.chatDays` | `90` | Messages, briefs and agent transcripts older than this are deleted daily at 03:15 |
+| `retention.chatDays` | `90` | Messages and briefs older than this are deleted daily at 03:15 |
+| `retention.transcriptDays` | `14` | Agent transcripts of chats and briefs are deleted once their thread has been quiet this long (a value above `chatDays` acts as `chatDays`) |
 | `owner.name` | unset | My name, so the agent recognises my own mail, invites and notifications and addresses me as "you" |
 | `owner.emails` | `[]` | My addresses (usually from `STEWARD_OWNER_EMAILS`). Required when drafting is on. Atlas sync finds me on a project team by them |
 | `publicUrl` | unset | Where I open steward. Used in links back to it, such as in a time block's description |
