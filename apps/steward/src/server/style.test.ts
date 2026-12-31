@@ -216,6 +216,7 @@ describe("learning from sent replies", () => {
     const call = s.queryFn.calls[0]!;
     expect(call.options.mcpServers).toBeUndefined();
     expect(call.options.allowedTools).toEqual([]);
+    expect(call.options.persistSession).toBe(false);
     expect(call.prompt).toContain("- Be brief");
     expect(call.prompt).toContain("steward's draft:\n<<<\nBest regards\n>>>");
     expect(call.prompt).toContain("What I sent:\n<<<\nCheers\n>>>");

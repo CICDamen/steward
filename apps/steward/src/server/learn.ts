@@ -140,7 +140,7 @@ ${sent}
       runTurn(
         deps.queryFn,
         prompt,
-        queryOptions(deps.runtime, { threadId: session, systemPrompt: styleLearningPrompt(), outputSchema: learnedRulesSchema, onRefusal, noTools: true }),
+        queryOptions(deps.runtime, { threadId: session, systemPrompt: styleLearningPrompt(), outputSchema: learnedRulesSchema, onRefusal, noTools: true, ephemeral: true }),
       ),
     deps.log,
   );

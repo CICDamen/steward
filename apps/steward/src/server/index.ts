@@ -136,7 +136,7 @@ function main(): void {
           "retention",
           null,
           () => ({
-            ...runRetention(db, claudeConfigDir, config.retention.chatDays),
+            ...runRetention(db, claudeConfigDir, config.retention),
             draftRuns: pruneDraftRuns(db, config.drafts.retentionDays),
             style: pruneStyle(db, config.drafts.retentionDays),
           }),

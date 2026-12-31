@@ -72,6 +72,7 @@ ${JSON.stringify(candidates.map((c, index) => ({ index, space: c.space, messages
           threadId: session,
           systemPrompt: chatDraftsSystemPrompt(config, now(), deps.style.forPrompt(0)),
           outputSchema: chatDraftSchema,
+          ephemeral: true,
           onRefusal,
           noTools: true,
         }),

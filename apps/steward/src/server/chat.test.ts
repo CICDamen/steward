@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import type { QueryFn } from "./agent/runner.js";
 import { createAuditLog } from "./audit/log.js";
-import { chatRoutes } from "./chat.js";
+import { REPLAY_MAX_CHARS, chatRoutes } from "./chat.js";
 import { openDb } from "./db.js";
 import { createStore } from "./store.js";
 
@@ -217,5 +217,66 @@ describe("chat API", () => {
       "Steward isn't signed in to the model. Set CLAUDE_CODE_OAUTH_TOKEN (model.auth: oauth) and restart steward.",
     );
     expect(db.prepare("SELECT outcome, error_kind FROM agent_runs").get()).toEqual({ outcome: "error", error_kind: "model_auth" });
+  });
+});
+
+describe("follow-up after retention reset the SDK session", () => {
+  const resetSession = (db: ReturnType<typeof openDb>, id: string) => db.prepare("UPDATE threads SET sdk_session_id = NULL WHERE id = ?").run(id);
+
+  it("gives the agent the earlier messages, in order and without errors, then my new message", async () => {
+    const { app, store, queryFn, db } = setup([[result("Standup at 09:30.")], [failure("overloaded")], [result("It was about the Q1 budget.", "sess-2")]]);
+    const id = await newThread(app);
+    await sse(await post(app, `/api/threads/${id}/messages`, { text: "what's next?" }));
+    await sse(await post(app, `/api/threads/${id}/messages`, { text: "anything else?" }));
+    expect(store.messages(id).map((m) => m.role)).toEqual(["user", "assistant", "user", "error"]);
+    resetSession(db, id);
+    await sse(await post(app, `/api/threads/${id}/messages`, { text: "what was Ana's mail about?" }));
+    const call = queryFn.calls[2]!;
+    expect(call.options.resume).toBeUndefined();
+    expect(call.prompt).toContain("<earlier-conversation>\nMe:\nwhat's next?\n\nSteward:\nStandup at 09:30.\n\nMe:\nanything else?\n</earlier-conversation>");
+    expect(call.prompt.endsWith("My new message:\nwhat was Ana's mail about?")).toBe(true);
+    expect(call.prompt).not.toContain("Steward could not answer");
+    expect(call.prompt).not.toContain("left out");
+  });
+
+  it("labels a brief as the morning brief", async () => {
+    const { app, store, queryFn } = setup([[result("Yes, at 14:00.")]]);
+    const thread = store.createThread("brief");
+    store.addMessage(thread.id, "brief", '{"summary":"Dentist at 14:00"}');
+    await sse(await post(app, `/api/threads/${thread.id}/messages`, { text: "is the dentist today?" }));
+    expect(queryFn.calls[0]!.prompt).toContain('Morning brief:\n{"summary":"Dentist at 14:00"}');
+  });
+
+  it("keeps the newest messages within the limit and says how many were left out", async () => {
+    const { app, store, queryFn } = setup([[result("ok")]]);
+    const id = await newThread(app);
+    const big = "x".repeat(REPLAY_MAX_CHARS / 3);
+    for (const n of [1, 2, 3, 4]) store.addMessage(id, n % 2 ? "user" : "assistant", `m${n} ${big}`);
+    await sse(await post(app, `/api/threads/${id}/messages`, { text: "and now?" }));
+    const prompt = queryFn.calls[0]!.prompt;
+    expect(prompt).toContain("(2 older messages were left out.)");
+    expect(prompt).not.toContain("m1 ");
+    expect(prompt).not.toContain("m2 ");
+    expect(prompt).toContain("m3 ");
+    expect(prompt).toContain("m4 ");
+  });
+
+  it("stores the new session, so the next turn sends only its own message", async () => {
+    const { app, store, queryFn, db } = setup([[result("a")], [result("b", "sess-2")], [result("c", "sess-2")]]);
+    const id = await newThread(app);
+    await sse(await post(app, `/api/threads/${id}/messages`, { text: "first" }));
+    resetSession(db, id);
+    await sse(await post(app, `/api/threads/${id}/messages`, { text: "second" }));
+    expect(store.getThread(id)!.sdkSessionId).toBe("sess-2");
+    await sse(await post(app, `/api/threads/${id}/messages`, { text: "third" }));
+    expect(queryFn.calls[2]!.options.resume).toBe("sess-2");
+    expect(queryFn.calls[2]!.prompt).toBe("third");
+  });
+
+  it("sends a new thread's first message as is", async () => {
+    const { app, queryFn } = setup([[result("hi")]]);
+    const id = await newThread(app);
+    await sse(await post(app, `/api/threads/${id}/messages`, { text: "hello" }));
+    expect(queryFn.calls[0]!.prompt).toBe("hello");
   });
 });
