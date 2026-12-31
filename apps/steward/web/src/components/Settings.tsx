@@ -115,7 +115,7 @@ export function TimeBlocksSection({ upcoming, onRemove }: { upcoming: number; on
   );
 }
 
-/** Sign-out for this device; shown only when the app has a password. */
+/** Sign-out for this device; shown only when the app has a login. */
 export function SessionSection({ onSignOut = signOut }: { onSignOut?: () => void }) {
   const [required, setRequired] = useState(false);
   useEffect(() => {

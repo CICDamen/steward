@@ -3,28 +3,28 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { SESSION_COOKIE, authRoutes, createAuth, loadSessionSecret, requireSession } from "./auth.js";
+import { SESSION_COOKIE, authRoutes, createAuth, loadSessionSecret, loginFromEnv, requireSession } from "./auth.js";
 
 const secret = Buffer.alloc(32, 7);
 const NOW = Date.parse("2026-12-31T09:00:00Z");
 const DAY = 86_400_000;
 
 function server(password: string | null, clock = { t: NOW }) {
-  const deps = { auth: password === null ? null : createAuth(password, secret), now: () => clock.t };
+  const deps = { auth: password === null ? null : createAuth("casper", password, secret), now: () => clock.t };
   const app = new Hono();
   app.use("/api/*", requireSession(deps));
   app.route("/api/auth", authRoutes(deps));
   app.get("/api/home", (c) => c.json({ hello: true }));
   app.get("/", (c) => c.text("shell"));
-  const login = (password: string) =>
-    app.request("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password }) });
+  const login = (password: string, username = "casper") =>
+    app.request("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username, password }) });
   const cookieOf = (res: Response) => /steward_session=([^;]+)/.exec(res.headers.get("set-cookie") ?? "")?.[1];
   const home = (cookie?: string) => app.request("/api/home", cookie ? { headers: { cookie: `${SESSION_COOKIE}=${cookie}` } } : {});
   return { app, login, cookieOf, home, clock };
 }
 
 describe("createAuth", () => {
-  const auth = createAuth("correct horse", secret);
+  const auth = createAuth("casper", "correct horse", secret);
 
   it("accepts its own token until it expires", () => {
     const token = auth.issue(NOW);
@@ -32,12 +32,19 @@ describe("createAuth", () => {
     expect(auth.verify(token, NOW + 31 * DAY)).toBe(false);
   });
 
-  it("rejects a token with a moved expiry, a different secret or a changed password", () => {
+  it("checks the username and the password", () => {
+    expect(auth.check("casper", "correct horse")).toBe(true);
+    expect(auth.check("casper", "wrong")).toBe(false);
+    expect(auth.check("someone", "correct horse")).toBe(false);
+  });
+
+  it("rejects a token with a moved expiry, a different secret or a changed login", () => {
     const token = auth.issue(NOW);
     const [v, exp, sig] = token.split(".");
     expect(auth.verify(`${v}.${Number(exp) + DAY}.${sig}`, NOW)).toBe(false);
-    expect(createAuth("correct horse", Buffer.alloc(32, 8)).verify(token, NOW)).toBe(false);
-    expect(createAuth("new password", secret).verify(token, NOW)).toBe(false);
+    expect(createAuth("casper", "correct horse", Buffer.alloc(32, 8)).verify(token, NOW)).toBe(false);
+    expect(createAuth("casper", "new password", secret).verify(token, NOW)).toBe(false);
+    expect(createAuth("other", "correct horse", secret).verify(token, NOW)).toBe(false);
     expect(auth.verify(undefined, NOW)).toBe(false);
     expect(auth.verify("garbage", NOW)).toBe(false);
   });
@@ -51,6 +58,15 @@ describe("loadSessionSecret", () => {
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(loadSessionSecret(file).equals(first)).toBe(true);
     expect(readFileSync(file).equals(first)).toBe(true);
+  });
+});
+
+describe("loginFromEnv", () => {
+  it("is off with neither variable, on with both, and refuses only one", () => {
+    expect(loginFromEnv({})).toBeNull();
+    expect(loginFromEnv({ STEWARD_APP_USERNAME: " casper ", STEWARD_APP_PASSWORD: "pw" })).toEqual({ username: "casper", password: "pw" });
+    expect(() => loginFromEnv({ STEWARD_APP_PASSWORD: "pw" })).toThrow(/both/);
+    expect(() => loginFromEnv({ STEWARD_APP_USERNAME: "casper" })).toThrow(/both/);
   });
 });
 
@@ -73,11 +89,12 @@ describe("sign-in routes", () => {
     expect((await s.home(s.cookieOf(res))).status).toBe(200);
   });
 
-  it("refuses a wrong password without a cookie", async () => {
+  it("refuses a wrong password or username without a cookie", async () => {
     const s = server("pw-123456");
-    const res = await s.login("nope");
-    expect(res.status).toBe(401);
-    expect(s.cookieOf(res)).toBeUndefined();
+    for (const res of [await s.login("nope"), await s.login("pw-123456", "someone")]) {
+      expect(res.status).toBe(401);
+      expect(s.cookieOf(res)).toBeUndefined();
+    }
   });
 
   it("locks sign-in after five wrong passwords and opens again after fifteen minutes", async () => {

@@ -12,12 +12,12 @@ export async function session(): Promise<SessionState> {
   return (await res.json()) as SessionState;
 }
 
-/** Signs in; throws with the message to show when the password is wrong or sign-in is locked. */
-export async function signIn(password: string): Promise<void> {
+/** Signs in; throws with the message to show when the login is wrong or sign-in is locked. */
+export async function signIn(username: string, password: string): Promise<void> {
   const res = await fetch("/api/auth/login", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ password }),
+    body: JSON.stringify({ username, password }),
   }).catch(() => {
     throw new Error("Steward can't be reached.");
   });

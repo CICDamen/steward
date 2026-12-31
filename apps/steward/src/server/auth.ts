@@ -9,8 +9,8 @@ const MAX_FAILURES = 5;
 const LOCKOUT_MS = 15 * 60_000;
 
 export interface Auth {
-  /** Whether `password` is the app password, compared in constant time. */
-  check: (password: string) => boolean;
+  /** Whether the username and password are the app's, both compared in constant time. */
+  check: (username: string, password: string) => boolean;
   /** A session token valid for `SESSION_DAYS` from `now`. */
   issue: (now: number) => string;
   /** Whether `token` is one this server issued and it hasn't expired. */
@@ -19,15 +19,21 @@ export interface Auth {
 
 /**
  * Stateless sessions: a token is its expiry plus an HMAC over it. The HMAC key mixes the server
- * secret with the password, so changing the password signs every device out.
+ * secret with the username and password, so changing either signs every device out.
  */
-export function createAuth(password: string, secret: Buffer): Auth {
-  const key = createHmac("sha256", secret).update(password).digest();
+export function createAuth(username: string, password: string, secret: Buffer): Auth {
+  const key = createHmac("sha256", secret).update(`${username}\0${password}`).digest();
   const sign = (body: string) => createHmac("sha256", key).update(body).digest("base64url");
   const digest = (s: string) => createHash("sha256").update(s).digest();
-  const want = digest(password);
+  const wantUser = digest(username);
+  const wantPassword = digest(password);
   return {
-    check: (attempt) => timingSafeEqual(digest(attempt), want),
+    // Both comparisons always run, so the timing doesn't tell which one failed.
+    check: (user, attempt) => {
+      const userOk = timingSafeEqual(digest(user), wantUser);
+      const passwordOk = timingSafeEqual(digest(attempt), wantPassword);
+      return userOk && passwordOk;
+    },
     issue: (now) => {
       const body = `v1.${now + SESSION_DAYS * 86_400_000}`;
       return `${body}.${sign(body)}`;
@@ -50,13 +56,25 @@ export function loadSessionSecret(file: string): Buffer {
   return secret;
 }
 
+/**
+ * The app login from the environment: null when neither variable is set. Setting only one is a
+ * mistake that would leave the app open, so it throws.
+ */
+export function loginFromEnv(env: NodeJS.ProcessEnv): { username: string; password: string } | null {
+  const username = env.STEWARD_APP_USERNAME?.trim() ?? "";
+  const password = env.STEWARD_APP_PASSWORD ?? "";
+  if (!username && !password) return null;
+  if (!username || !password) throw new Error("set both STEWARD_APP_USERNAME and STEWARD_APP_PASSWORD, or neither");
+  return { username, password };
+}
+
 export interface AuthDeps {
-  /** Absent when no app password is set: the app is open to anyone who can reach it. */
+  /** Absent when no app login is set: the app is open to anyone who can reach it. */
   auth: Auth | null;
   now?: () => number;
 }
 
-/** Session state and sign-in/out (mounted under /api/auth). Repeated wrong passwords lock sign-in for a while. */
+/** Session state and sign-in/out (mounted under /api/auth). Repeated failed sign-ins lock sign-in for a while. */
 export function authRoutes({ auth, now = Date.now }: AuthDeps): Hono {
   const app = new Hono();
   let failures: number[] = [];
@@ -73,10 +91,10 @@ export function authRoutes({ auth, now = Date.now }: AuthDeps): Hono {
       const minutes = Math.ceil((failures[0]! + LOCKOUT_MS - t) / 60_000);
       return c.json({ error: `Too many attempts. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.` }, 429);
     }
-    const body = (await c.req.json().catch(() => ({}))) as { password?: unknown };
-    if (typeof body.password !== "string" || !auth.check(body.password)) {
+    const body = (await c.req.json().catch(() => ({}))) as { username?: unknown; password?: unknown };
+    if (typeof body.username !== "string" || typeof body.password !== "string" || !auth.check(body.username, body.password)) {
       failures.push(t);
-      return c.json({ error: "That password isn't right." }, 401);
+      return c.json({ error: "That username or password isn't right." }, 401);
     }
     failures = [];
     setCookie(c, SESSION_COOKIE, auth.issue(t), {

@@ -15,29 +15,29 @@ The app SHALL be served over HTTPS only to clients with a tailnet address. Reque
 
 #### Scenario: Tailnet request
 - **WHEN** a request arrives from a tailnet address over HTTPS
-- **THEN** the app is served, and its API needs a session when an app password is set
+- **THEN** the app is served, and its API needs a session when an app login is set
 
-### Requirement: App password
-When an app password is set, the app SHALL refuse every API request without a valid session, except the sign-in routes, and SHALL show a password screen until I sign in. A session SHALL last 30 days, live in an HTTP-only, Secure, SameSite=Strict cookie, and end on every device when the password changes. Five wrong passwords within 15 minutes SHALL lock sign-in for the rest of that window.
+### Requirement: App login
+When an app username and password are set, the app SHALL refuse every API request without a valid session, except the sign-in routes, and SHALL show a sign-in screen until I sign in. A session SHALL last 30 days, live in an HTTP-only, Secure, SameSite=Strict cookie, and end on every device when the username or password changes. Five failed sign-ins within 15 minutes SHALL lock sign-in for the rest of that window.
 
 #### Scenario: Not signed in
 - **WHEN** I open the app without a session
-- **THEN** it shows the password screen, and API requests get 401
+- **THEN** it shows the sign-in screen, and API requests get 401
 
-#### Scenario: Right password
-- **WHEN** I enter the right password
+#### Scenario: Right login
+- **WHEN** I enter the right username and password
 - **THEN** the app opens and stays signed in on that device for 30 days
 
-#### Scenario: Repeated wrong passwords
-- **WHEN** five wrong passwords arrive within 15 minutes
+#### Scenario: Repeated failed sign-ins
+- **WHEN** five failed sign-ins arrive within 15 minutes
 - **THEN** further sign-in attempts are refused with 429 until the window has passed
 
 #### Scenario: Session ends
 - **WHEN** an API request is refused for want of a session while the app is open
-- **THEN** the app shows the password screen again
+- **THEN** the app shows the sign-in screen again
 
-#### Scenario: No password set
-- **WHEN** no app password is set
+#### Scenario: No login set
+- **WHEN** neither an app username nor a password is set
 - **THEN** the app opens without signing in
 
 ### Requirement: Installable PWA

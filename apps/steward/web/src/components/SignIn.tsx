@@ -2,13 +2,15 @@ import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { SIGNED_OUT_EVENT, session, signIn } from "../auth.js";
 import { BrandMark } from "../icons.js";
 
-/** The password form, centred on an empty page. */
-export function SignInView({ onSubmit, error, busy }: { onSubmit: (password: string) => void; error: string | null; busy: boolean }) {
+/** The sign-in form, centred on an empty page. */
+export function SignInView({ onSubmit, error, busy }: { onSubmit: (username: string, password: string) => void; error: string | null; busy: boolean }) {
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (password) onSubmit(password);
+    if (username && password) onSubmit(username, password);
   };
+  const invalid = error ? { "aria-invalid": true, "aria-describedby": "sign-in-error" } : {};
   return (
     <main className="sign-in">
       <form className="card sign-in-card" onSubmit={submit}>
@@ -16,19 +18,33 @@ export function SignInView({ onSubmit, error, busy }: { onSubmit: (password: str
           <BrandMark />
           steward
         </h1>
-        <p className="muted">Enter your password to continue.</p>
+        <p className="muted">Sign in to continue.</p>
+        <label className="field">
+          Username
+          <input
+            type="text"
+            name="username"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            autoFocus
+            required
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            {...invalid}
+          />
+        </label>
         <label className="field">
           Password
           <input
             type="password"
             name="password"
             autoComplete="current-password"
-            autoFocus
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? "sign-in-error" : undefined}
+            {...invalid}
           />
         </label>
         {error && (
@@ -36,7 +52,7 @@ export function SignInView({ onSubmit, error, busy }: { onSubmit: (password: str
             {error}
           </p>
         )}
-        <button type="submit" disabled={busy || !password}>
+        <button type="submit" disabled={busy || !username || !password}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
       </form>
@@ -44,7 +60,7 @@ export function SignInView({ onSubmit, error, busy }: { onSubmit: (password: str
   );
 }
 
-/** Shows the app once signed in, the password form otherwise; a refused API call brings the form back. */
+/** Shows the app once signed in, the sign-in form otherwise; a refused API call brings the form back. */
 export function SignInGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<"checking" | "signed-out" | "signed-in">("checking");
   const [error, setError] = useState<string | null>(null);
@@ -60,10 +76,10 @@ export function SignInGate({ children }: { children: ReactNode }) {
     return () => removeEventListener(SIGNED_OUT_EVENT, onSignedOut);
   }, []);
 
-  const submit = (password: string) => {
+  const submit = (username: string, password: string) => {
     setBusy(true);
     setError(null);
-    signIn(password)
+    signIn(username, password)
       .then(() => setState("signed-in"))
       .catch((e: Error) => setError(e.message))
       .finally(() => setBusy(false));

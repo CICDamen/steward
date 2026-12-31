@@ -26,7 +26,7 @@ export interface ServerDeps extends ChatDeps, RouteDeps {
   /** Atlas sync; absent while it is off. */
   atlas?: TaskRouteDeps["atlas"];
   atlasJob?: TaskRouteDeps["atlasJob"];
-  /** App password check and sessions; absent when no password is set. */
+  /** App login check and sessions; absent when no login is set. */
   auth?: Auth | null;
   /** Built UI (vite output); omitted in API-only tests. */
   uiDir?: string | undefined;

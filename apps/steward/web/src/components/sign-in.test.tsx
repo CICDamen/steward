@@ -4,8 +4,9 @@ import { isSignedOut } from "../auth.js";
 import { SignInView } from "./SignIn.js";
 
 describe("SignInView", () => {
-  it("asks for a password the browser can fill in", () => {
+  it("asks for a username and password the browser can fill in", () => {
     const html = renderToStaticMarkup(<SignInView onSubmit={() => {}} error={null} busy={false} />);
+    expect(html).toContain('autoComplete="username"');
     expect(html).toContain('type="password"');
     expect(html).toContain('autoComplete="current-password"');
     expect(html).toContain(">Sign in</button>");
@@ -13,10 +14,10 @@ describe("SignInView", () => {
   });
 
   it("shows the error tied to the field and a busy button", () => {
-    const html = renderToStaticMarkup(<SignInView onSubmit={() => {}} error="That password isn't right." busy />);
-    expect(html).toContain('aria-invalid="true"');
+    const html = renderToStaticMarkup(<SignInView onSubmit={() => {}} error="That username or password isn't right." busy />);
+    expect(html.match(/aria-invalid="true"/g)).toHaveLength(2);
     expect(html).toContain('aria-describedby="sign-in-error"');
-    expect(html).toMatch(/id="sign-in-error"[^>]*role="alert"[^>]*>That password isn(&#x27;|')t right\./);
+    expect(html).toMatch(/id="sign-in-error"[^>]*role="alert"[^>]*>That username or password isn(&#x27;|')t right\./);
     expect(html).toContain("Signing in…");
   });
 });
