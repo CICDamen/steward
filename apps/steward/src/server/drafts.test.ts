@@ -8,7 +8,7 @@ import type { QueryFn } from "./agent/runner.js";
 import { createServer } from "./app.js";
 import { createAuditLog } from "./audit/log.js";
 import { openDb } from "./db.js";
-import { type DraftDeps, closeInterruptedRuns, latestDraftRun, pruneDraftRuns, runDrafts, toolJson } from "./drafts.js";
+import { type DraftDeps, type DraftRunSummary, closeInterruptedRuns, draftRun, latestDraftRun, pruneDraftRuns, recentDraftRuns, runDrafts, toolJson } from "./drafts.js";
 import { createGatewayClient } from "./gateway.js";
 import { weekdayPattern } from "./scheduler.js";
 import { createStore } from "./store.js";
@@ -269,6 +269,38 @@ describe("draft run storage", () => {
     expect(pruneDraftRuns(db, 90, NOW + 89 * 86_400_000)).toBe(0);
     expect(pruneDraftRuns(db, 90, NOW + 91 * 86_400_000)).toBe(2);
     expect(db.prepare("SELECT count(*) n FROM draft_items").get()).toEqual({ n: 0 });
+  });
+
+  it("lists finished runs newest first, counting Gmail drafts and Chat replies apart", async () => {
+    const { db, deps } = await setup(stubQuery([ASK_DRAFT], DECISIONS));
+    const first = (await runDrafts(deps, "schedule")) as DraftRunSummary;
+    db.prepare(
+      `INSERT INTO draft_items (run_id, channel, thread_id, message_id, sender, subject, received_at, outcome, reason, link, body, created_at)
+       VALUES (?, 'chat', 'spaces/a', 'spaces/a/messages/1', 'Bob', 'Team', '2026-12-29T11:00:00+01:00', 'created', 'asks for the file', null, 'Sent it.', ?)`,
+    ).run(first.id, NOW);
+    deps.now = () => NOW + 60_000;
+    deps.queryFn = stubQuery([], { decisions: [] });
+    const second = (await runDrafts(deps, "manual")) as DraftRunSummary;
+    db.prepare("INSERT INTO draft_runs (id, trigger, started_at, status) VALUES ('live', 'schedule', ?, 'running')").run(NOW + 120_000);
+
+    expect(recentDraftRuns(db)).toEqual([
+      { id: second.id, trigger: "manual", startedAt: NOW + 60_000, status: "ok", error: null, chat: second.chat, mail: 0, chats: 0, skipped: expect.any(Number) },
+      { id: first.id, trigger: "schedule", startedAt: NOW, status: "ok", error: null, chat: first.chat, mail: 1, chats: 1, skipped: 2 },
+    ]);
+  });
+
+  it("gives each item its sent state", async () => {
+    const { db, deps } = await setup(stubQuery([ASK_DRAFT], DECISIONS));
+    const first = (await runDrafts(deps, "schedule")) as DraftRunSummary;
+    const ask = () => draftRun(db, first.id)!.items.find((i) => i.threadId === "t-ask")!;
+    expect(ask().sentState).toBeNull();
+    // What the learning job records when my sent reply matches the draft.
+    db.prepare("UPDATE draft_items SET sent_state = 'accepted' WHERE id = ?").run(ask().id);
+    expect(ask().sentState).toBe("accepted");
+    db.prepare("UPDATE draft_items SET sent_state = NULL WHERE id = ?").run(ask().id);
+    deps.queryFn = stubQuery([{ ...ASK_DRAFT, answer: { outcome: "replaced", link: "l2" } }], DECISIONS);
+    await runDrafts(deps, "schedule");
+    expect(ask().sentState).toBe("superseded");
   });
 
   it("finds the tool's JSON however the SDK wraps it", () => {

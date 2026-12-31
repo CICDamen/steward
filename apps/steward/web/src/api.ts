@@ -1,6 +1,6 @@
 import { taskErrorText } from "./tasks.js";
 import type { AuditPage, AuditSummary, SessionTrace, Verification, WindowName } from "./audit.js";
-import type { DraftRun, DraftsLatest, HomeContext, Label, Message, Project, StyleMemory, StyleRule, Task, TaskDraft, Thread } from "./types.js";
+import type { DraftRun, DraftRunRow, DraftsLatest, HomeContext, Label, Message, Project, StyleMemory, StyleRule, Task, TaskDraft, Thread } from "./types.js";
 
 async function ok(res: Response): Promise<void> {
   if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${res.status}`);
@@ -41,6 +41,8 @@ export const api = {
   auditSeen: () => post("/api/audit/seen").then((r) => json<{ since: string }>(r)),
   auditExportUrl: (query: string) => `/api/audit/export?${query}`,
   draftsLatest: () => fetch("/api/drafts/latest").then((r) => json<DraftsLatest>(r)),
+  draftRuns: () => fetch("/api/drafts/runs").then((r) => json<{ runs: DraftRunRow[] }>(r)),
+  /** Throws `not_found` for a run that doesn't exist. */
   draftRun: (id: string) => fetch(`/api/drafts/runs/${encodeURIComponent(id)}`).then((r) => json<DraftRun>(r)),
   runDraftsNow: () => post("/api/drafts/run").then((r) => json<{ started: boolean }>(r)),
   draftFeedback: (itemId: number, text: string) => post(`/api/drafts/items/${itemId}/feedback`, { text }).then((r) => json<StyleRule>(r)),

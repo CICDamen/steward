@@ -21,7 +21,7 @@ It holds no Google or push credentials. Those live in the gateway (`apps/gateway
 | `GET /api/briefs/today` | `{date, status: ready\|failed\|pending, threadId}` |
 | `GET /api/conflicts/today` | Today's overlapping events, read live from the gateway |
 | `GET /api/drafts/latest` | `{enabled, running, run}`: the latest finished drafting run's summary, and whether a run is in progress |
-| `GET /api/drafts/runs`, `GET /api/drafts/runs/:id` | Recent runs with counts, and one run's summary |
+| `GET /api/drafts/runs`, `GET /api/drafts/runs/:id` | The 20 most recent finished runs with trigger, Chat state and counts (Gmail drafts, Chat replies, skipped), and one run's summary (404 `not_found` for an unknown run) |
 | `POST /api/drafts/run` | "Run now": 202 when a run starts; 409 while a run is in progress or drafting is off |
 | `POST /api/drafts/items/:id/feedback` | `{text}` on a draft entry: saved straight away as a style rule linked to that draft |
 | `GET /api/style` | `{rules, examples, proposals}` (pending proposals only) |
@@ -73,7 +73,7 @@ Tool events carry the tool's identity and outcome only, never its arguments or r
 - **Morning briefs (`/briefs`):** every kept brief, newest first, linked as "Previous briefs" from each brief.
 - **Conflicts (`/conflicts`):** today's overlapping events, read live. The conflict badges on today's brief, the conflict notification and `g` `c` open it.
 - **Book time:** the calendar button on a task lists free times that fit its estimate. Each opens Google Calendar with the title and time filled in, and I save the event there. steward writes nothing and doesn't know whether I saved it. While time blocking is on, the same dialog offers "Plan it for me" (see [Time blocks](#time-blocks)).
-- **Reply drafts (`/drafts/latest`, `/drafts/:runId`):** the latest run's summary. Drafts list sender, subject, what the reply does, an "Open draft in Gmail" link and a feedback box. Skipped threads list their reason. A failed run says why. "Run now" starts a run, and the page checks every few seconds until its summary is stored. The `drafts_ready` notification opens this page.
+- **Reply drafts (`/drafts/latest`, `/drafts/:runId`):** the latest run's summary. Drafts list sender, subject, what the reply does, an "Open draft in Gmail" link and a feedback box. Skipped threads list their reason. A failed run says why. "Run now" starts a run, and the page checks every few seconds until its summary is stored. "Earlier runs", folded under the summary, lists the 20 most recent runs with their counts and opens any of them at `/drafts/:runId`, which offers "Back to latest run". A Gmail draft that steward knows I sent, or that a newer draft replaced, says so and links to the conversation, since the draft itself is gone. The `drafts_ready` notification opens this page.
 - **Writing style (`/style`):** a tab next to the drafts, with a count of proposals waiting. It shows proposals waiting for a decision (accept, edit then accept, reject), rules (add, edit, delete, with where each came from) and example pairs (delete).
 - **Tool steps:** while a reply streams, each tool call shows as an icon, a label and a running, done or failed state. A finished reply keeps a compact row of the tool icons it used, with failures in red.
 - **Replies:** assistant text renders a markdown subset with `web/src/markdown.tsx`: paragraphs, headings, nested bullet and numbered lists, code, **bold**, *italic* and http(s) links. It builds React elements only, never raw HTML, and leaves unclosed markers literal while a reply streams.

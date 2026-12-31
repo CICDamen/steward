@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.js";
 import { AlertIcon, ChatIcon, ChevronDownIcon, MailIcon, SkipIcon } from "../icons.js";
 import { link } from "../links.js";
-import type { DraftItem, DraftRun, DraftsLatest } from "../types.js";
+import type { DraftItem, DraftRun, DraftRunRow, DraftsLatest } from "../types.js";
 import { AppLink, Count } from "./BriefView.js";
 import { LiveDraftsTabs } from "./DraftsTabs.js";
 import { LargeTitle } from "../topbar.js";
@@ -64,6 +64,21 @@ export function runTime(ms: number): string {
   return new Date(ms).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false });
 }
 
+/** A run's day and time, for runs that can be more than a week old. */
+export function runDate(ms: number): string {
+  return new Date(ms).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
+/** Labels for a Gmail draft that steward knows is gone from Gmail's drafts. */
+export const GONE_DRAFTS: Record<"accepted" | "edited" | "superseded", string> = {
+  accepted: "Sent",
+  edited: "Sent with your edits",
+  superseded: "Replaced by a newer draft",
+};
+
+const goneLabel = (item: DraftItem) =>
+  item.channel === "mail" && item.sentState && item.sentState !== "expired" ? GONE_DRAFTS[item.sentState] : null;
+
 /** A draft entry: sender, subject, a link that opens the draft in Gmail, and a feedback box. */
 export function DraftEntry({
   item,
@@ -85,16 +100,23 @@ export function DraftEntry({
       setState("failed");
     }
   };
+  const gone = goneLabel(item);
   return (
     <li className="draft">
       <div className="draft-head">
         <strong>{senderName(item.sender)}</strong>
         {item.outcome === "replaced" && <span className="draft-tag">updated</span>}
+        {gone && <span className="draft-tag gone">{gone}</span>}
       </div>
       <div className="draft-subject">{item.subject || "(no subject)"}</div>
       {item.reason && <p className="draft-reason">{item.reason}</p>}
       {item.channel === "chat" ? (
         <ChatReply body={item.body ?? ""} link={item.link} />
+      ) : gone ? (
+        // The draft's own link opens nothing once it was sent or replaced.
+        <a className="button secondary" href={mailThreadUrl(item.threadId)} target="_blank" rel="noreferrer">
+          Open conversation in Gmail
+        </a>
       ) : item.link && (
         <a className="button secondary" href={item.link} target="_blank" rel="noreferrer">
           Open draft in Gmail
@@ -142,9 +164,12 @@ export function DraftEntry({
 export function DraftSummary({
   run,
   onFeedback,
+  dated = false,
 }: {
   run: DraftRun;
   onFeedback?: (itemId: number, text: string) => Promise<void>;
+  /** Shows the run's date, for an earlier run that may be from another week. */
+  dated?: boolean;
 }) {
   const written = run.items.filter((i) => i.outcome !== "skipped");
   const drafts = written.filter((i) => i.channel === "mail");
@@ -162,7 +187,7 @@ export function DraftSummary({
       <div className="brief-head">
         <LargeTitle>Reply drafts</LargeTitle>
         <p className="brief-generated">
-          {run.trigger === "manual" ? "Run by you" : "Scheduled run"}, {runTime(run.startedAt)}
+          {run.trigger === "manual" ? "Run by you" : "Scheduled run"}, {dated ? runDate(run.startedAt) : runTime(run.startedAt)}
         </p>
       </div>
       {run.status === "failed" && run.error && (
@@ -239,18 +264,36 @@ export function DraftSummary({
   );
 }
 
-/** The drafts page: the latest run (or the one in `runId`), with "Run now". */
+/** The drafts page: the latest run (or the one in `runId`), with "Run now" and the earlier runs. */
 export function DraftsPage({ runId }: { runId?: string | undefined }) {
   const [latest, setLatest] = useState<DraftsLatest | null>(null);
   const [run, setRun] = useState<DraftRun | null>(null);
+  const [runs, setRuns] = useState<DraftRunRow[]>([]);
+  const [missing, setMissing] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
 
   const load = useCallback(async () => {
+    // The list is extra: if it can't load, the summary still shows.
+    void api.draftRuns().then(
+      (r) => setRuns(r.runs),
+      () => setRuns([]),
+    );
     try {
       const l = await api.draftsLatest();
       setLatest(l);
-      setRun(runId ? await api.draftRun(runId) : l.run);
+      if (!runId) {
+        setRun(l.run);
+      } else {
+        try {
+          setRun(await api.draftRun(runId));
+          setMissing(false);
+        } catch (e) {
+          if (!(e instanceof Error && e.message === "not_found")) throw e;
+          setRun(null);
+          setMissing(true);
+        }
+      }
       setErr(null);
       return l;
     } catch {
@@ -283,22 +326,127 @@ export function DraftsPage({ runId }: { runId?: string | undefined }) {
   };
 
   return (
+    <DraftsPageView
+      latest={latest}
+      run={run}
+      runs={runs}
+      missing={missing}
+      err={err}
+      starting={starting}
+      onRunNow={() => void runNow()}
+      onFeedback={async (id, text) => void (await api.draftFeedback(id, text))}
+    />
+  );
+}
+
+/** What the drafts page shows for what has loaded. */
+export function DraftsPageView({
+  latest,
+  run,
+  runs,
+  missing,
+  err,
+  starting,
+  onRunNow,
+  onFeedback,
+}: {
+  latest: DraftsLatest | null;
+  run: DraftRun | null;
+  runs: DraftRunRow[];
+  /** The run in the address doesn't exist. */
+  missing: boolean;
+  err: string | null;
+  starting: boolean;
+  onRunNow: () => void;
+  onFeedback?: (itemId: number, text: string) => Promise<void>;
+}) {
+  const latestId = latest?.run?.id ?? null;
+  const earlier = run !== null && run.id !== latestId;
+  return (
     <div className="page">
       <LiveDraftsTabs current="drafts" />
-      <DraftsToolbar latest={latest} starting={starting} onRunNow={() => void runNow()} />
+      <DraftsToolbar latest={latest} starting={starting} onRunNow={onRunNow} />
       {err && (
         <p className="notice" role="alert">
           {err}
         </p>
       )}
+      {(earlier || missing) && <BackToLatest />}
       {latest === null && !err ? (
         <Skeleton kind="cards" />
+      ) : missing ? (
+        <p className="notice" role="alert">
+          This run could not be found.
+        </p>
       ) : run ? (
-        <DraftSummary run={run} onFeedback={async (id, text) => void (await api.draftFeedback(id, text))} />
+        <DraftSummary run={run} dated={earlier} {...(onFeedback ? { onFeedback } : {})} />
       ) : latest ? (
         <p className="muted">No drafting runs yet.</p>
       ) : null}
+      <EarlierRuns runs={runs} current={run?.id ?? null} latestId={latestId} />
     </div>
+  );
+}
+
+export const BackToLatest = () => (
+  <p className="back-to-latest">
+    <a href="/drafts/latest" onClick={link}>
+      Back to latest run
+    </a>
+  </p>
+);
+
+/** One run's counts, e.g. "2 Gmail · 1 Chat · 3 skipped". Chat shows only for runs that read Google Chat. */
+export function runCounts(r: DraftRunRow): string {
+  return [`${r.mail} Gmail`, ...(r.chat ? [`${r.chats} Chat`] : []), `${r.skipped} skipped`].join(" · ");
+}
+
+/**
+ * The most recent runs, folded under the summary. The latest run is left out while it is on screen,
+ * since the summary above is that run. The run on screen is marked and isn't a link.
+ */
+export function EarlierRuns({ runs, current, latestId }: { runs: DraftRunRow[]; current: string | null; latestId: string | null }) {
+  const rows = runs.filter((r) => !(r.id === latestId && current === latestId));
+  if (rows.length === 0) return null;
+  return (
+    <details className="brief-section fold-section">
+      <summary>
+        <h3>
+          Earlier runs
+          <Count n={rows.length} />
+          <span className="fold-chevron">
+            <ChevronDownIcon />
+          </span>
+        </h3>
+      </summary>
+      <ul className="run-list">
+        {rows.map((r) => {
+          const label = (
+            <>
+              <span className="run-when">
+                <strong>{r.trigger === "manual" ? "Run by you" : "Scheduled"}</strong> · {runDate(r.startedAt)}
+                {r.status === "failed" && <span className="draft-tag failed">Failed</span>}
+              </span>
+              <span className="muted">{runCounts(r)}</span>
+            </>
+          );
+          return (
+            <li key={r.id}>
+              {r.id === current ? (
+                <span className="run-row" aria-current="page">
+                  {label}
+                  <span className="draft-tag">Showing</span>
+                </span>
+              ) : (
+                <a className="run-row" href={`/drafts/${encodeURIComponent(r.id)}`} onClick={link}>
+                  {label}
+                </a>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </details>
   );
 }
 
