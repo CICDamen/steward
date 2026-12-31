@@ -20,7 +20,8 @@ drafting is on, private time blocks while time blocking is on, and my Atlas task
 
 ## On my phone and my Mac
 
-steward is an installable web app, reachable only over my tailnet, so Tailscale has to be running on the device.
+steward is an installable web app, reachable only over my tailnet, so Tailscale has to be running on the device. It also
+asks for a password once per device every 30 days.
 
 - **iPhone:** open it in Safari, then Share › Add to Home Screen.
 - **Mac:** open it in Safari (macOS 14 or later), then File › Add to Dock. Chrome works too: the install icon in the
@@ -213,7 +214,7 @@ flowchart LR
 - **`gateway` pod:** holds every credential, serves the tools over MCP, runs the policy, keeps the audit log, sends
   push notifications from fixed templates, and is the agent's only way to the model API.
 - **Storage:** SQLite in each pod. Chat history is kept 90 days; the audit log is kept forever.
-- **Access:** tailnet only, through Traefik. There's no app login; the tailnet is the boundary.
+- **Access:** tailnet only, through Traefik, plus an app password (`STEWARD_APP_PASSWORD`) with a 30-day session cookie.
 - **Model auth:** a Claude subscription token (`claude setup-token`) or an API key, switched in config. See the
   terms note in [apps/steward/README.md](apps/steward/README.md#model-auth-modes).
 

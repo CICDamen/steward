@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
+import { type Auth, authRoutes, requireSession } from "./auth.js";
 import { auditRoutes } from "./audit/routes.js";
 import { type ChatDeps, chatRoutes } from "./chat.js";
 import { draftRoutes } from "./drafts-routes.js";
@@ -25,6 +26,8 @@ export interface ServerDeps extends ChatDeps, RouteDeps {
   /** Atlas sync; absent while it is off. */
   atlas?: TaskRouteDeps["atlas"];
   atlasJob?: TaskRouteDeps["atlasJob"];
+  /** App password check and sessions; absent when no password is set. */
+  auth?: Auth | null;
   /** Built UI (vite output); omitted in API-only tests. */
   uiDir?: string | undefined;
 }
@@ -41,6 +44,9 @@ export function createServer(deps: ServerDeps): Hono {
     }
     return missing.length === 0 ? c.json({ ready: true }) : c.json({ ready: false, missing }, 503);
   });
+  const session = { auth: deps.auth ?? null, ...(deps.now ? { now: deps.now } : {}) };
+  app.use("/api/*", requireSession(session));
+  app.route("/api/auth", authRoutes(session));
   app.route("/api", chatRoutes(deps));
   app.route("/api", appRoutes(deps));
   app.route("/api/audit", auditRoutes(deps));

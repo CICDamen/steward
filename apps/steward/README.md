@@ -79,7 +79,11 @@ Tool events carry the tool's identity and outcome only, never its arguments or r
 - **Replies:** assistant text renders a markdown subset with `web/src/markdown.tsx`: paragraphs, headings, nested bullet and numbered lists, code, **bold**, *italic* and http(s) links. It builds React elements only, never raw HTML, and leaves unclosed markers literal while a reply streams.
 - **Styling:** design tokens in `web/src/styles.css` (light and dark), system fonts, inline SVG icons in `web/src/icons.tsx`. Nothing loads from another origin.
 
-There is no login: the app is reachable only over the tailnet (Traefik `tailscale-only`).
+The app is reachable only over the tailnet (Traefik `tailscale-only`). On top of that, when `STEWARD_APP_PASSWORD` is set, every `/api` route
+except `/api/auth/*` needs a session: the app opens on a password screen, and signing in sets an HTTP-only, `Secure`, `SameSite=Strict` cookie that lasts 30 days.
+The cookie is an expiry signed with HMAC-SHA256. Its key mixes the password with a random secret in `STEWARD_DATA/session.key`, so changing the password
+or deleting that file signs every device out. Five wrong passwords lock sign-in for 15 minutes. **Sign out** in Settings ends the session on that device.
+Without the variable the app opens with no password and logs a warning at startup.
 
 ## Audit trail
 
@@ -249,6 +253,7 @@ Environment:
 | `STEWARD_APP_TOKEN` | unset | Shared secret for the gateway's app-only tools. Required while `timeBlocks.enabled` or `atlas.enabled` is on. The agent never gets it |
 | `STEWARD_ATLAS_URL` | unset | Atlas's MCP address (overrides `atlas.url`). Comes from a Secret so the address stays out of the public config repo. The gateway reads it too |
 | `STEWARD_OWNER_EMAILS` | unset | My email addresses, comma-separated (overrides `owner.emails`). Comes from a Secret so the addresses stay out of the public config repo. The gateway reads it too |
+| `STEWARD_APP_PASSWORD` | unset | Password for the sign-in screen. Comes from a Secret. Unset leaves the app open to anyone on the tailnet |
 | `PORT` | `3000` | HTTP port |
 | `STEWARD_UI_DIR` | `public/` next to `dist/` | Built PWA |
 | the selected auth mode's credential | required | See below |
