@@ -15,7 +15,30 @@ The app SHALL be served over HTTPS only to clients with a tailnet address. Reque
 
 #### Scenario: Tailnet request
 - **WHEN** a request arrives from a tailnet address over HTTPS
-- **THEN** the app is served with no extra login step
+- **THEN** the app is served, and its API needs a session when an app login is set
+
+### Requirement: App login
+When an app username and password are set, the app SHALL refuse every API request without a valid session, except the sign-in routes, and SHALL show a sign-in screen until I sign in. A session SHALL last 30 days, live in an HTTP-only, Secure, SameSite=Strict cookie, and end on every device when the username or password changes. Five failed sign-ins within 15 minutes SHALL lock sign-in for the rest of that window.
+
+#### Scenario: Not signed in
+- **WHEN** I open the app without a session
+- **THEN** it shows the sign-in screen, and API requests get 401
+
+#### Scenario: Right login
+- **WHEN** I enter the right username and password
+- **THEN** the app opens and stays signed in on that device for 30 days
+
+#### Scenario: Repeated failed sign-ins
+- **WHEN** five failed sign-ins arrive within 15 minutes
+- **THEN** further sign-in attempts are refused with 429 until the window has passed
+
+#### Scenario: Session ends
+- **WHEN** an API request is refused for want of a session while the app is open
+- **THEN** the app shows the sign-in screen again
+
+#### Scenario: No login set
+- **WHEN** neither an app username nor a password is set
+- **THEN** the app opens without signing in
 
 ### Requirement: Installable PWA
 The app SHALL be installable as a standalone web app on iOS (16.4 or later), Android and desktop browsers, including Safari's "Add to Dock" on macOS (14 or later) and Chrome's install on macOS. That means it has a web app manifest with standalone display mode, icons and a service worker.

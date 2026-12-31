@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
+import { session, signOut } from "../auth.js";
 import { openShortcutHelp } from "../shortcuts.js";
 import type { Device } from "../types.js";
 import { LargeTitle } from "../topbar.js";
@@ -110,6 +111,26 @@ export function TimeBlocksSection({ upcoming, onRemove }: { upcoming: number; on
         </p>
       )}
       <p className="muted">This also switches off "Block time" for their tasks.</p>
+    </section>
+  );
+}
+
+/** Sign-out for this device; shown only when the app has a login. */
+export function SessionSection({ onSignOut = signOut }: { onSignOut?: () => void }) {
+  const [required, setRequired] = useState(false);
+  useEffect(() => {
+    session()
+      .then((s) => setRequired(s.required))
+      .catch(() => {});
+  }, []);
+  if (!required) return null;
+  return (
+    <section>
+      <h3>Session</h3>
+      <button type="button" className="secondary" onClick={onSignOut}>
+        Sign out
+      </button>
+      <p className="muted">Signing out here leaves your other devices signed in.</p>
     </section>
   );
 }
@@ -234,6 +255,7 @@ export function Settings() {
       </section>
       {blocks?.enabled && <TimeBlocksSection upcoming={blocks.upcoming} onRemove={api.removeTimeBlocks} />}
       <ShortcutsSection />
+      <SessionSection />
     </div>
   );
 }

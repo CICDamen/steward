@@ -7,6 +7,7 @@ import { missingCredentials } from "./agent/credentials.js";
 import type { AgentRuntime } from "./agent/options.js";
 import type { QueryFn } from "./agent/runner.js";
 import { createServer } from "./app.js";
+import { createAuth, loadSessionSecret, loginFromEnv } from "./auth.js";
 import { createAuditLog } from "./audit/log.js";
 import { recordJob } from "./audit/record.js";
 import { runCapture, sweepCaptureDir } from "./capture.js";
@@ -42,6 +43,16 @@ function main(): void {
   const missing = [...missingCredentials(config.model.auth, process.env), ...(callerToken ? [] : ["STEWARD_CALLER_TOKEN"])];
   const appToken = process.env.STEWARD_APP_TOKEN?.trim();
   if ((config.timeBlocks.enabled || config.atlas.enabled) && !appToken) missing.push("STEWARD_APP_TOKEN");
+
+  let login;
+  try {
+    login = loginFromEnv(process.env);
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exit(1);
+  }
+  const auth = login ? createAuth(login.username, login.password, loadSessionSecret(`${dataDir}/session.key`)) : null;
+  if (!auth) console.error("STEWARD_APP_USERNAME and STEWARD_APP_PASSWORD are not set: the app opens without signing in");
 
   const db = openDb(`${dataDir}/steward.db`);
   const store = createStore(db);
@@ -98,6 +109,7 @@ function main(): void {
     atlasJob,
     capture: (input, abort) => runCapture(captureDeps, input, abort),
     log,
+    auth,
     readinessProblems: () => [...missing],
     uiDir: process.env.STEWARD_UI_DIR ?? new URL("../../public", import.meta.url).pathname,
   });

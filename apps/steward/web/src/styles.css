@@ -744,5 +744,14 @@ button.select-field[aria-expanded="true"] { border-color: var(--accent); }
 .example-pair pre { margin: var(--space-1) 0 0; white-space: pre-wrap; font: inherit; font-size: var(--text-s); }
 @media (max-width: 520px) { .example-pair { grid-template-columns: 1fr; } }
 
+/* Sign in */
+.sign-in { justify-content: center; align-items: center; min-height: 100dvh; padding: var(--space-4) calc(var(--space-4) + env(safe-area-inset-right)) var(--space-4) calc(var(--space-4) + env(safe-area-inset-left)); }
+.sign-in-card { display: flex; flex-direction: column; gap: var(--space-3); width: min(360px, 100%); margin: 0; padding: var(--space-5); border-radius: var(--radius-l); }
+.sign-in-card .brand { align-self: center; margin: 0; font-size: var(--text-xl); }
+.sign-in-card > .muted { margin: 0 0 var(--space-2); text-align: center; }
+.sign-in-card .notice { margin: 0; }
+.sign-in-card .field input:focus { outline: none; border-color: var(--accent); }
+.sign-in-card .field input[aria-invalid="true"] { border-color: var(--danger); }
+
 /* After a tap or click, no focus rings: they are for keyboard users (see input-modality.ts). Last, to win over the rings above. */
 html[data-input="pointer"] :focus-visible { outline: none; }
