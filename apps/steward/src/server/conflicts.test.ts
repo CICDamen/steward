@@ -77,11 +77,11 @@ describe("conflict job", () => {
   it("reports a calendar error without pushing", async () => {
     gw = await startFakeGateway({
       calendar_events: () => {
-        throw "auth_expired";
+        throw "auth_expired: Google access has expired or was revoked; it needs to be re-authorized.";
       },
     });
     const deps = { db: openDb(":memory:"), config, now: () => NOW, gateway: createGatewayClient({ url: gw.url, callerToken: FAKE_TOKEN }) };
-    expect(await checkConflicts(deps)).toMatchObject({ status: "calendar_error", pushed: false });
+    expect(await checkConflicts(deps)).toMatchObject({ status: "calendar_error", reason: "auth_expired", pushed: false });
     expect(gw.pushes).toEqual([]);
   });
 
@@ -92,6 +92,12 @@ describe("conflict job", () => {
       now: () => NOW,
       gateway: createGatewayClient({ url: "http://127.0.0.1:1", callerToken: FAKE_TOKEN, timeoutMs: 2000 }),
     };
-    expect((await checkConflicts(deps)).status).toBe("calendar_error");
+    expect(await checkConflicts(deps)).toMatchObject({ status: "calendar_error", reason: "gateway_unreachable" });
+  });
+
+  it("has no reason for a calendar result in an unexpected shape", async () => {
+    gw = await startFakeGateway({ calendar_events: () => ({ nothing: true }) });
+    const deps = { db: openDb(":memory:"), config, now: () => NOW, gateway: createGatewayClient({ url: gw.url, callerToken: FAKE_TOKEN }) };
+    expect(await checkConflicts(deps)).toMatchObject({ status: "calendar_error", reason: null });
   });
 });

@@ -49,10 +49,23 @@ export const REASONS: Record<string, string> = {
   write_error: "Calendar couldn't be changed; tried again at the next check",
   pushed: "Sent a conflict notification",
   exception: "The job crashed",
+  app_token_missing: "steward's app token (STEWARD_APP_TOKEN) is not set",
 };
 
-/** Words for a reason code; unknown codes are shown as they are. */
+/** Why a calendar job failed, the part after the colon in e.g. `calendar_error:auth_expired`. */
+export const CALENDAR_CAUSES: Record<string, string> = {
+  auth_expired: "Google needs a new sign-in",
+  permission_denied: "Google refused access (scope or admin policy)",
+  rate_limited: "Google rate limit hit",
+  unavailable: "Google couldn't be reached",
+  gateway_unreachable: "Couldn't reach the gateway",
+  app_token_missing: "steward's app token (STEWARD_APP_TOKEN) is not set",
+};
+
+/** Words for a reason code, including a job's `<code>:<cause>`; unknown codes are shown as they are. */
 export function reasonText(code: string | null | undefined): string | null {
   if (!code) return null;
+  const [head, cause] = code.split(":", 2);
+  if (cause && head && REASONS[head] && CALENDAR_CAUSES[cause]) return `${REASONS[head]}: ${CALENDAR_CAUSES[cause]}`;
   return REASONS[code] ?? code;
 }

@@ -4,7 +4,7 @@ import { type Dropped, DropHint, useDrop } from "../drop.js";
 import { CalendarIcon, CheckIcon, MoreIcon, PlusIcon } from "../icons.js";
 import { navigate } from "../links.js";
 import {
-  BLOCKS_PROBLEM,
+  blocksProblemText,
   GONE_LABEL,
   atlasSyncText,
   PRIORITY_LABEL,
@@ -288,6 +288,12 @@ export function statusFilterOptions(atlas: boolean): SelectOption[] {
 }
 
 /** When steward last synced with Atlas, and what to do when the latest sync failed. */
+/** Why time blocking isn't up to date, when the last check failed. */
+export function BlocksLine({ status }: { status: TimeBlockStatus }) {
+  const text = blocksProblemText(status);
+  return text ? <p className="notice">{text}</p> : null;
+}
+
 export function AtlasLine({ status }: { status: NonNullable<AtlasStatus> }) {
   const text = atlasSyncText(status.lastSyncAt, status.problem);
   return status.problem ? (
@@ -527,7 +533,7 @@ export function TasksPage({ search }: { search: string }) {
       {data ? (
         <>
           <TaskFilterBar filters={filters} projects={data.projects} labels={data.labels} atlas={!!data.atlas} onChange={(f) => navigate(`/tasks${filterQuery(f)}`)} />
-          {data.timeBlocks && data.timeBlocks.outcome !== "ok" && <p className="notice">{BLOCKS_PROBLEM[data.timeBlocks.outcome]}</p>}
+          <BlocksLine status={data.timeBlocks} />
           {data.atlas && <AtlasLine status={data.atlas} />}
           <TaskGroups
             {...data}

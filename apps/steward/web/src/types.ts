@@ -225,5 +225,8 @@ export interface PlannedTime {
   note: "late" | "no_slot" | "used_up" | null;
 }
 
+/** Why a time-block check couldn't read or change the calendar, when steward could tell. */
+export type CalendarFailure = "auth_expired" | "permission_denied" | "rate_limited" | "unavailable" | "gateway_unreachable" | "app_token_missing";
+
 /** Null while time blocking is off. */
-export type TimeBlockStatus = { outcome: "ok" | "calendar_error" | "write_error"; tasks: Record<string, PlannedTime> } | null;
+export type TimeBlockStatus = { outcome: "ok" | "calendar_error" | "write_error"; reason: CalendarFailure | null; tasks: Record<string, PlannedTime> } | null;

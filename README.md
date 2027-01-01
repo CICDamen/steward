@@ -40,6 +40,11 @@ lands on it. It's off by default. To turn it on:
 2. Give both pods the same `STEWARD_APP_TOKEN`, different from the caller token.
 3. Set `timeBlocks.enabled: true` and `publicUrl` in `steward.yaml`, and restart both pods.
 
+When a check can't read or change the calendar, the Tasks page says why and what to do: for example "Google needs
+a new sign-in", "Google couldn't be reached" or "steward couldn't reach its gateway". When Google access has expired,
+the conflict check or time-block check also sends one "Google needs a new sign-in" notification, and no more until
+a check reads the calendar again.
+
 ## Atlas tasks
 
 With Atlas sync on, my tasks in Atlas, the project tool I use at work, show up on the Tasks page, and my edits go back.

@@ -16,7 +16,7 @@ audit log, tunnels the agent's model traffic to allowlisted hosts, and sends web
 | 8080 | `GET /readyz` | — | 200 when ready. Otherwise 503 with `{"ready":false,"missing":[...]}`, listing setting **names**, never values |
 | 8080 | `GET /push/vapid-public-key` | Bearer | The VAPID public key browsers subscribe with |
 | 8080 | `GET`/`POST /push/subscriptions`, `DELETE /push/subscriptions/:id` | Bearer | List, add and remove devices. Endpoints must be a known push service over HTTPS |
-| 8080 | `POST /push/send` | Bearer | Send one fixed template (`brief_ready`, `drafts_ready`, `calendar_conflict`, `test`) to every device. Any other field is rejected |
+| 8080 | `POST /push/send` | Bearer | Send one fixed template (`brief_ready`, `drafts_ready`, `calendar_conflict`, `google_signin`, `test`) to every device. Any other field is rejected |
 | 8080 | `GET /audit/events` | Bearer | Audit records, newest first. Filters: `since`, `until` (ISO 8601), `kind`, `decision`, `tool` (comma lists), `session`, `refusal=1` (refusals only: non-allow tool calls, rejected requests, refused egress). Paging: `limit` (1–200, default 50) and `before=<id>`; the response's `nextBefore` is the next cursor. `after=<id>` instead returns newer records oldest first, for tailing |
 | 8080 | `GET /audit/summary` | Bearer | Counts over `since`/`until`: by kind, tool-call decision, refusal reason and outcome category, plus distinct tainted sessions and the highest record ID. With `edges` (comma list of ascending ISO times), also tool calls and refusals per bucket |
 | 8080 | `GET /audit/verify` | Bearer | Hash-chain check: `{"ok":true,"count":n}` or `{"ok":false,"count":n,"firstBadId":id}` |
@@ -179,6 +179,11 @@ environment and never logged or returned.
 
 If a required one is missing, the gateway still starts but is not ready. Without a caller token, every MCP
 request is rejected.
+
+The Google client gets a new access token from `GOOGLE_REFRESH_TOKEN` by itself, so a sign-in lasts until Google
+ends the refresh token. It does that when the OAuth app's consent screen is in Testing mode (after 7 days: publish
+it or make it Internal), when I revoke access or change my password, or after six months unused. Then every
+Google tool answers `auth_expired`, steward pushes "Google needs a new sign-in", and `auth:google` has to run again.
 
 ## Data (`GATEWAY_DB`)
 

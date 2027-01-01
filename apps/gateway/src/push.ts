@@ -10,6 +10,7 @@ export const TEMPLATES = {
   brief_ready: { title: "steward", body: "Your morning brief is ready", url: "/brief/today" },
   drafts_ready: { title: "steward", body: "New reply drafts are ready", url: "/drafts/latest" },
   calendar_conflict: { title: "steward", body: "You have overlapping events today", url: "/conflicts" },
+  google_signin: { title: "steward", body: "Google needs a new sign-in", url: "/settings" },
   test: { title: "steward", body: "Notifications are working", url: "/settings" },
 } as const;
 export type TemplateId = keyof typeof TEMPLATES;

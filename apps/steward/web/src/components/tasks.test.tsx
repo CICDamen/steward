@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { dragKind } from "../drop.js";
-import { acceptFiles, base64Of, bookingUrl, dueText, emptyDraft, filterQuery, fitWithin, groupByWhen, groupTasks, minutesText, parseFilters, pasteForCapture } from "../tasks.js";
+import { BLOCKS_PROBLEM, acceptFiles, base64Of, blocksProblemText, bookingUrl, dueText, emptyDraft, filterQuery, fitWithin, groupByWhen, groupTasks, minutesText, parseFilters, pasteForCapture } from "../tasks.js";
 import type { Label, PlannedTime, Project, Task } from "../types.js";
 import { PlanForMe, SlotList } from "./BookTime.js";
 import { TimeBlocksSection } from "./Settings.js";
@@ -9,7 +9,7 @@ import { CaptureDialog, CaptureInputView, CaptureReview } from "./Capture.js";
 import { TaskForm } from "./TaskForm.js";
 import { TaskManage } from "./TaskManage.js";
 import { Skeleton } from "./Skeleton.js";
-import { MoreMenu, QuickAdd, TaskFilterBar, TaskGroups } from "./Tasks.js";
+import { BlocksLine, MoreMenu, QuickAdd, TaskFilterBar, TaskGroups } from "./Tasks.js";
 
 const noop = () => {};
 const later = async () => {};
@@ -155,7 +155,7 @@ describe("block time", () => {
           projects={projects}
           labels={labels}
           filtered={false}
-          timeBlocks={{ outcome: "ok", tasks: { a: planned } }}
+          timeBlocks={{ outcome: "ok", reason: null, tasks: { a: planned } }}
           onToggle={noop}
           onOpen={noop}
           onBook={noop}
@@ -352,5 +352,30 @@ describe("booking time", () => {
     const h = html(<MoreMenu label="More task actions" items={[["Projects and labels", noop]]} />);
     expect(h).toContain('aria-label="More task actions" aria-haspopup="menu" aria-expanded="false"');
     expect(h).not.toContain("Projects and labels");
+  });
+});
+
+describe("time blocking problem", () => {
+  it("says Google needs a new sign-in and how to fix it", () => {
+    const t = text(html(<BlocksLine status={{ outcome: "calendar_error", reason: "auth_expired", tasks: {} }} />));
+    expect(t).toBe("Google needs a new sign-in, so planned times may be out of date. Run auth:google on your laptop and update the gateway-google Secret.");
+  });
+
+  it("says when steward couldn't reach its gateway", () => {
+    expect(blocksProblemText({ outcome: "calendar_error", reason: "gateway_unreachable", tasks: {} })).toMatch(/^steward couldn't reach its gateway/);
+  });
+
+  it("names the cause of a failed write too", () => {
+    expect(blocksProblemText({ outcome: "write_error", reason: "auth_expired", tasks: {} })).toMatch(/^Google needs a new sign-in/);
+  });
+
+  it("falls back to the general text when the cause is unknown", () => {
+    expect(blocksProblemText({ outcome: "calendar_error", reason: null, tasks: {} })).toBe(BLOCKS_PROBLEM.calendar_error);
+    expect(blocksProblemText({ outcome: "write_error", reason: null, tasks: {} })).toBe(BLOCKS_PROBLEM.write_error);
+  });
+
+  it("shows nothing after a good check, or while time blocking is off", () => {
+    expect(html(<BlocksLine status={{ outcome: "ok", reason: null, tasks: {} }} />)).toBe("");
+    expect(html(<BlocksLine status={null} />)).toBe("");
   });
 });

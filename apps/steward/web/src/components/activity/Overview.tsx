@@ -35,7 +35,7 @@ export function OverviewView({
   const errorsSub = Object.entries(s.errors.byKind)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 1)
-    .map(([k, n]) => `${n}× ${reasonText(k.split(":").at(-1)) ?? k}`)[0];
+    .map(([k, n]) => `${n}× ${reasonText(k.slice(k.indexOf(":") + 1)) ?? k}`)[0];
   const tokens = s.tokens.in + s.tokens.out;
   const since = window === "today" ? "today" : window === "7d" ? "in the last 7 days" : "in the last 30 days";
   const refusalHref = `/activity/refusals?window=${window}`;
