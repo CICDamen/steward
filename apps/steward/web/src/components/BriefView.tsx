@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CalendarIcon, ChatIcon, MailIcon, SunIcon, type Tone } from "../icons.js";
+import { CalendarIcon, ChatIcon, ChevronDownIcon, MailIcon, SunIcon, type Tone } from "../icons.js";
 import { link } from "../links.js";
 import type { Brief, BriefEvent } from "../types.js";
 import { LargeTitle } from "../topbar.js";
@@ -157,6 +157,31 @@ function Person({ name, sub, gist, link, app }: { name: string; sub?: string; gi
   );
 }
 
+/** All-day events fold into one line, so the timed agenda leads; a tap lists them all. */
+function AllDay({ events }: { events: Brief["events"] }) {
+  const accepted = events.filter((e) => !e.declined);
+  const preview = (accepted.length > 0 ? accepted : events).map((e) => e.title).join(" · ");
+  return (
+    <details className="all-day">
+      <summary>
+        <span className="all-day-count">{events.length}</span>
+        <span className="all-day-label">All day</span>
+        <span className="all-day-preview">{preview}</span>
+        <span className="fold-chevron" aria-hidden="true">
+          <ChevronDownIcon />
+        </span>
+      </summary>
+      <ul aria-label="All day">
+        {events.map((e) => (
+          <li key={e.id} data-state={e.declined ? "declined" : undefined}>
+            <EventTitle e={e} />
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: number }) {
   const failed = new Set(brief.sourceErrors);
   const allDay = brief.events.filter((e) => e.allDay);
@@ -193,15 +218,7 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
           <p className="brief-empty">Nothing on the calendar today.</p>
         ) : (
           <>
-            {allDay.length > 0 && (
-              <ul className="all-day" aria-label="All day">
-                {allDay.map((e) => (
-                  <li key={e.id} data-state={e.declined ? "declined" : undefined}>
-                    <span className="muted">All day</span> <EventTitle e={e} />
-                  </li>
-                ))}
-              </ul>
-            )}
+            {allDay.length > 0 && <AllDay events={allDay} />}
             {rows.length > 0 && (
               <ol className="agenda">
                 {rows.map((r) =>

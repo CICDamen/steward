@@ -90,6 +90,16 @@ describe("BriefView", () => {
     expect(s.indexOf("Reply to Alex before standup.")).toBeLessThan(s.indexOf("Today"));
   });
 
+  it("folds all-day events into one closed row that previews the accepted ones", () => {
+    const day = (id: string, title: string, declined = false) => ({ ...event(id, title, "00:00", "00:00"), start: "2026-12-28", end: "2026-12-29", allDay: true, declined });
+    const brief = { ...BRIEF, events: [day("h", "Holiday"), day("o", "Office closed"), day("k", "Koen away", true), ...BRIEF.events.slice(1)] };
+    const out = html(<BriefView brief={brief} now={MORNING} />);
+    expect(out).toContain('<details class="all-day"><summary>');
+    expect(out).toMatch(/all-day-count">3</);
+    expect(out).toMatch(/all-day-preview">Holiday · Office closed</);
+    expect(out.match(/<li data-state="declined">/g)).toHaveLength(1);
+  });
+
   it("dims finished events and shows events that cross midnight", () => {
     const late = { ...BRIEF, events: [...BRIEF.events, event("n", "Night shift", "22:00", "23:00", { end: "2026-12-29T02:00:00+01:00" })] };
     const out = html(<BriefView brief={late} now={at("09:40")} />);
