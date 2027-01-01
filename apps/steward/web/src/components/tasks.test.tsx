@@ -180,10 +180,20 @@ describe("block time", () => {
     const form = (canBlock: boolean) => html(<TaskForm task={task("a")} projectId={null} projects={projects} labels={labels} canBlock={canBlock} onSave={later} onDelete={later} onClose={noop} />);
     expect(text(form(true))).toContain("Block time");
     expect(text(form(false))).not.toContain("Block time");
+    // The explanation sits behind an info button beside the checkbox, folded.
+    expect(form(true)).toMatch(/Block time<\/span><\/label><button type="button" class="icon-btn info-btn" aria-label="About blocking time"[^>]*aria-expanded="false"/);
+    expect(form(true)).toMatch(/hidden="">steward plans this time/);
   });
 
   it("offers to plan, to stop, and to add time once it is used", () => {
     expect(plan(task("a"))).toMatch(/Plan it for me .*30 min in total/);
+    // The explanation sits behind an info button beside "Plan it for me", folded.
+    const planHtml = html(<PlanForMe task={task("a")} planned={undefined} today={TODAY} onPlan={later} />);
+    expect(planHtml).toMatch(/Plan it for me<\/button><button type="button" class="icon-btn info-btn" aria-label="About planning"[^>]*aria-expanded="false"/);
+    expect(planHtml).toMatch(/hidden="">steward puts a private event/);
+    const plannedHtml = html(<PlanForMe task={task("a", { blockTime: true })} planned={undefined} today={TODAY} onPlan={later} />);
+    expect(plannedHtml).toMatch(/Stop planning<\/button><\/div><button type="button" class="icon-btn info-btn" aria-label="About moving the time"[^>]*aria-expanded="false"/);
+    expect(plannedHtml).toMatch(/hidden="">Drag the event in Google Calendar/);
     expect(plan(task("a", { blockTime: true }))).toContain("looking for time");
     const used = plan(task("a", { blockTime: true, estimateMinutes: 60 }), { blocks: [], note: "used_up" });
     expect(used).toContain("Add 30 minutes");

@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { draftRoute } from "../App.js";
 import type { DraftItem, DraftRun, DraftRunRow, DraftsLatest, StyleMemory } from "../types.js";
-import { CHAT_PROBLEMS, DraftSummary, DraftsPageView, DraftsToolbar, EarlierRuns, GONE_DRAFTS, RUN_FAILURES, runCounts, runDate, senderName } from "./DraftsView.js";
+import { CHAT_PROBLEMS, DraftSummary, DraftsNote, DraftsPageView, DraftsToolbar, EarlierRuns, GONE_DRAFTS, RUN_FAILURES, runCounts, runDate, senderName } from "./DraftsView.js";
 import { DraftsTabs } from "./DraftsTabs.js";
 import { type StyleActions, StyleMemoryView } from "./StyleMemory.js";
 
@@ -59,7 +59,7 @@ describe("run summary", () => {
     expect(t).toContain("updated");
     for (const reason of ["asks Anna, not you", "informational, no request", "cap reached"]) expect(t).toContain(reason);
     expect(t).not.toContain("ana@example.com");
-    expect(t).toContain("steward never sends");
+    expect(t).not.toContain("steward never sends");
     // An empty section's zero fades back.
     expect(html(<DraftSummary run={{ ...RUN, items: [] }} />)).toContain('<span class="brief-count zero">0</span>');
     // The skips sit in a card that starts folded.
@@ -140,6 +140,17 @@ describe("earlier runs", () => {
     expect(t).toContain("Failed");
     expect(t).not.toContain("Back to latest run");
     expect(out).toContain('<details class="brief-section fold-section"><summary><h3>Earlier runs');
+  });
+
+  it("folds the note on how drafts work behind an info button under the earlier runs", () => {
+    const out = html(page({}));
+    expect(out.indexOf("Earlier runs")).toBeLessThan(out.indexOf('aria-label="How drafts work"'));
+    expect(out).toMatch(/<button type="button" class="icon-btn info-btn" aria-label="How drafts work"[^>]*aria-expanded="false"/);
+    expect(out).toMatch(/<p id="[^"]+" class="muted small" hidden="">steward never sends/);
+    const open = html(<DraftsNote open />);
+    expect(open).toContain('aria-expanded="true"');
+    expect(open).not.toContain('hidden=""');
+    expect(open).toContain('href="/style"');
   });
 
   it("counts Gmail drafts, Chat replies and skips, leaving Chat out when the run didn't read it", () => {

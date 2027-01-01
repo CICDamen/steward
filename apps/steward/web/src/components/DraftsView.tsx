@@ -4,6 +4,7 @@ import { AlertIcon, ChatIcon, ChevronDownIcon, MailIcon, SkipIcon } from "../ico
 import { link } from "../links.js";
 import type { DraftItem, DraftRun, DraftRunRow, DraftsLatest } from "../types.js";
 import { AppLink, Count } from "./BriefView.js";
+import { InfoNote } from "./InfoNote.js";
 import { LiveDraftsTabs } from "./DraftsTabs.js";
 import { LargeTitle } from "../topbar.js";
 import { Skeleton } from "./Skeleton.js";
@@ -253,13 +254,6 @@ export function DraftSummary({
           </ul>
         </details>
       )}
-      <p className="muted">
-        steward never sends. Review each draft in Gmail, or paste a reply in Google Chat, and send it yourself. Feedback becomes a rule in{" "}
-        <a href="/style" onClick={link}>
-          Writing style
-        </a>
-        .
-      </p>
     </div>
   );
 }
@@ -384,9 +378,21 @@ export function DraftsPageView({
         <p className="muted">No drafting runs yet.</p>
       ) : null}
       <EarlierRuns runs={runs} current={run?.id ?? null} latestId={latestId} />
+      <DraftsNote />
     </div>
   );
 }
+
+/** How drafts reach me, folded behind an info button at the foot of the page. */
+export const DraftsNote = ({ open = false }: { open?: boolean }) => (
+  <InfoNote label="How drafts work" open={open}>
+    steward never sends. Review each draft in Gmail, or paste a reply in Google Chat, and send it yourself. Feedback becomes a rule in{" "}
+    <a href="/style" onClick={link}>
+      Writing style
+    </a>
+    .
+  </InfoNote>
+);
 
 export const BackToLatest = () => (
   <p className="back-to-latest">
