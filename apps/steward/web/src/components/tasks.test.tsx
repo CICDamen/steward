@@ -140,7 +140,7 @@ describe("task form", () => {
   });
 
   it("is a dialog, so single-key shortcuts are off while it is open", () => {
-    expect(form(null)).toMatch(/^<dialog class="modal"/);
+    expect(form(null)).toMatch(/^<dialog class="modal[ "]/);
   });
 });
 
@@ -350,6 +350,12 @@ describe("booking time", () => {
 
   it("gives a dialog a handle to drag it down by, shown on phones only", () => {
     expect(html(<TaskManage projects={projects} labels={labels} actions={{} as never} onClose={noop} />)).toContain('<div class="sheet-grabber" aria-hidden="true">');
+  });
+
+  it("opens the task form as a full-screen page on phones, with no handle to drag", () => {
+    const h = html(<TaskForm task={null} projects={projects} labels={labels} onSave={later} onDelete={later} onClose={noop} />);
+    expect(h).toContain('<dialog class="modal full-screen"');
+    expect(h).not.toContain("sheet-grabber");
   });
 
   it("lights up a task just added, and only that one", () => {

@@ -637,6 +637,10 @@ dialog.modal.closing::backdrop { opacity: 0; }
   dialog.modal .modal-inner { padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom)); }
   dialog.modal[open] { animation: sheet-up 0.3s var(--ease); }
   @keyframes sheet-up { from { transform: translateY(100%); } }
+  /* A long form takes the whole screen, as a page of its own. */
+  dialog.modal.full-screen { height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  dialog.modal.full-screen .modal-inner { padding-top: calc(var(--space-3) + env(safe-area-inset-top)); }
+  dialog.modal.full-screen .modal-head { touch-action: auto; }
 }
 .modal-inner { padding: var(--space-3) var(--space-4) var(--space-4); }
 .modal-head { display: flex; align-items: center; justify-content: space-between; margin-right: calc(-1 * var(--space-2)); }
@@ -649,6 +653,9 @@ button.danger { background: transparent; color: var(--danger); }
 .field :is(input, select, textarea, .select-field) { width: 100%; min-width: 0; min-height: var(--tap); padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-m);
   background: var(--surface-0); color: var(--text); font: var(--text-m) / 1.4 var(--font-ui); }
 .field textarea { resize: vertical; }
+/* iOS draws date inputs at their own size with centred text; match the other fields instead. */
+.field input[type="date"] { appearance: none; -webkit-appearance: none; display: block; text-align: left; }
+.field input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 /* A select in a form: the button reads as a field, with its chevron at the end. */
 button.select-field { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); text-align: left; }
 button.select-field:active:not(:disabled) { transform: none; }

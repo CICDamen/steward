@@ -38,9 +38,12 @@ export function Modal({
   onClose,
   onDropped,
   closing,
+  fullScreen = false,
   children,
 }: {
   title: string;
+  /** On phones, fill the screen as a page instead of a sheet that pulls down; for long forms. */
+  fullScreen?: boolean;
   onClose: () => void;
   /** Set by a dialog that runs its own `useClosing`; otherwise the Modal runs one around `onClose`. */
   closing?: boolean;
@@ -60,11 +63,11 @@ export function Modal({
   const own = useClosing(onClose);
   const isClosing = closing ?? own.closing;
   const close = closing === undefined ? own.close : onClose;
-  const sheet = useSheetDrag(close);
+  const sheet = useSheetDrag(close, !fullScreen);
   return (
     <dialog
       ref={ref}
-      className={isClosing ? "modal closing" : "modal"}
+      className={["modal", fullScreen && "full-screen", isClosing && "closing"].filter(Boolean).join(" ")}
       style={sheet.style}
       aria-labelledby={id}
       onDragOver={onDrag}
@@ -79,7 +82,7 @@ export function Modal({
       {dragging && <DropHint>Drop to make tasks</DropHint>}
       <div className="modal-inner">
         {/* On phones the dialog is a sheet: drag the handle or the title row down to close it. */}
-        <div className="sheet-grabber" aria-hidden="true" {...sheet.handlers} />
+        {!fullScreen && <div className="sheet-grabber" aria-hidden="true" {...sheet.handlers} />}
         <div className="modal-head" {...sheet.handlers}>
           <h2 id={id}>{title}</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}>
@@ -93,7 +96,7 @@ export function Modal({
 }
 
 /** Dragging a phone sheet down by its top: it follows the finger, and closes once pulled far enough. */
-function useSheetDrag(close: () => void) {
+function useSheetDrag(close: () => void, enabled: boolean) {
   const [dy, setDy] = useState(0);
   const drag = useRef<{ y: number; active: boolean } | null>(null);
   const end = () => {
@@ -104,7 +107,7 @@ function useSheetDrag(close: () => void) {
   };
   const handlers = {
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
-      if (e.pointerType !== "touch" || !matchMedia("(max-width: 600px)").matches) return;
+      if (!enabled || e.pointerType !== "touch" || !matchMedia("(max-width: 600px)").matches) return;
       drag.current = { y: e.clientY, active: false };
     },
     onPointerMove: (e: PointerEvent<HTMLElement>) => {

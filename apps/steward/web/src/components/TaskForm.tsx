@@ -227,6 +227,7 @@ export function TaskForm({
       onClose={close}
       closing={closing}
       onDropped={toCapture}
+      fullScreen
     >
       <form
         onSubmit={(e) => {
