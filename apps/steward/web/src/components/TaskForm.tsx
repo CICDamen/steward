@@ -5,6 +5,7 @@ import type { Dropped } from "../drop.js";
 import { DropZone } from "./DropZone.js";
 import { Modal, useClosing } from "./Modal.js";
 import { Select, type SelectOption } from "./Select.js";
+import { InfoNote } from "./InfoNote.js";
 
 /** Common lengths to tap. Pressing the chosen one again clears it. */
 export function EstimateChips({ value, onChange }: { value: number | null; onChange: (minutes: number | null) => void }) {
@@ -90,17 +91,21 @@ export function TaskFields<T extends TaskDraft>({
         <EstimateChips value={value.estimateMinutes} onChange={(estimateMinutes) => set({ estimateMinutes })} />
       </div>
       {canBlock && (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={value.blockTime ?? false}
-            onChange={(e) => set({ blockTime: e.target.checked, ...(e.target.checked && value.estimateMinutes === null ? { estimateMinutes: 30 } : {}) })}
-          />
-          <span>
-            Block time
-            <span className="muted small">steward plans this time in your calendar and moves it when a meeting lands on it.</span>
-          </span>
-        </label>
+        <InfoNote
+          label="About blocking time"
+          lead={
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={value.blockTime ?? false}
+                onChange={(e) => set({ blockTime: e.target.checked, ...(e.target.checked && value.estimateMinutes === null ? { estimateMinutes: 30 } : {}) })}
+              />
+              <span>Block time</span>
+            </label>
+          }
+        >
+          steward plans this time in your calendar and moves it when a meeting lands on it.
+        </InfoNote>
       )}
       {labels.length > 0 && (
         <fieldset className="label-picker">
