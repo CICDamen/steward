@@ -144,7 +144,7 @@ the agent has no Atlas tool.
 - **What is read:** my open Personal Tasks and the open project tasks assigned to me, with title, status, due date,
   priority, label names and notes, and the columns, priorities and team of their projects. A colleague's task isn't read
   into steward. Done tasks aren't imported unless steward already has them.
-- **When:** every 15 minutes in the working hours of `timeBlocks`, at startup, when I open the Tasks page and the last
+- **When:** at `atlas.syncTimes` on weekdays (09:00, 13:00 and 17:00 by default), at startup, when I open the Tasks page and the last
   good sync is over 2 minutes old, and from "Sync with Atlas now". The scheduled sync never changes a project board; it
   only sends a failed Personal Task change again.
 - **What is written:** only what I change and save. The title, notes, status, due date and priority of a linked task, and
@@ -237,10 +237,11 @@ Both apps read `steward.yaml` from `STEWARD_CONFIG` (default `/etc/steward/stewa
 | `owner.emails` | `[]` | My addresses (usually from `STEWARD_OWNER_EMAILS`). Required when drafting is on. Atlas sync finds me on a project team by them |
 | `publicUrl` | unset | Where I open steward. Used in links back to it, such as in a time block's description |
 | `timeBlocks.enabled` | `false` | Calendar time for tasks. While on, both pods need `STEWARD_APP_TOKEN` |
-| `timeBlocks.days`, `.start`, `.end` | `[1, 2, 3, 4, 5]`, `09:00`, `17:30` | Working days (1 is Monday) and hours, in `timezone`, that blocks stay inside. Atlas sync runs in these hours too |
+| `timeBlocks.days`, `.start`, `.end` | `[1, 2, 3, 4, 5]`, `09:00`, `17:30` | Working days (1 is Monday) and hours, in `timezone`, that blocks stay inside |
 | `timeBlocks.horizonDays` | `10` | How many working days ahead blocks may be placed |
 | `timeBlocks.maxBlockMinutes` | `120` | Longer tasks are split into blocks of at most this length |
 | `atlas.enabled` | `false` | Atlas sync on or off. While on, both pods need `STEWARD_APP_TOKEN` and the gateway needs `ATLAS_CREDENTIAL` |
+| `atlas.syncTimes` | `["09:00", "13:00", "17:00"]` | Local times on weekdays for the scheduled Atlas sync. Each sync refreshes the Atlas sign-in, and Atlas has ended sign-ins at a refresh, so the schedule stays sparse; opening the Tasks page and "Sync with Atlas now" cover the rest |
 | `atlas.url` | unset | Atlas's MCP address. Required while Atlas sync is on. Usually from `STEWARD_ATLAS_URL`, never kept in this repo |
 | `drafts.chat` | `true` | Also write replies for Google Chat while drafting is on. Needs `google.chat.enabled` and `google.chat.selfUserId` |
 | `drafts.enabled` | `false` | Reply drafting on or off. Off also removes the gateway's reply tools |
