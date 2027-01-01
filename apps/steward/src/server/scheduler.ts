@@ -20,6 +20,15 @@ export function workingHoursPattern({ start, end, days }: StewardConfig["timeBlo
   return `*/15 ${hour(start)}-${hour(end)} * * ${days.map((d) => d % 7).join(",")}`;
 }
 
+/** When the next scheduled drafting run starts, in ms, or null while drafting is off. */
+export function nextDraftRun(config: StewardConfig, from: Date = new Date()): number | null {
+  if (!config.drafts.enabled) return null;
+  const next = config.drafts.times
+    .map((t) => new Cron(weekdayPattern(t), { timezone: config.timezone, paused: true }).nextRun(from)?.getTime())
+    .filter((n): n is number => n !== undefined);
+  return next.length > 0 ? Math.min(...next) : null;
+}
+
 export interface Jobs {
   brief: (date: string) => Promise<unknown>;
   conflicts: () => Promise<unknown>;

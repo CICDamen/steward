@@ -10,7 +10,7 @@ import { createAuditLog } from "./audit/log.js";
 import { openDb } from "./db.js";
 import { type DraftDeps, type DraftRunSummary, closeInterruptedRuns, draftRun, latestDraftRun, pruneDraftRuns, recentDraftRuns, runDrafts, toolJson } from "./drafts.js";
 import { createGatewayClient } from "./gateway.js";
-import { weekdayPattern } from "./scheduler.js";
+import { nextDraftRun, weekdayPattern } from "./scheduler.js";
 import { createStore } from "./store.js";
 import { createStyleStore } from "./style.js";
 
@@ -130,6 +130,13 @@ describe("drafting schedule", () => {
 
   it("follows daylight saving time", () => {
     expect(next("2027-03-29T00:00:00+02:00", "08:30")).toBe("2027-03-29T06:30:00.000Z"); // CEST
+  });
+
+  it("tells the drafts page when the next run starts, and nothing while drafting is off", () => {
+    // Friday 16:45, after the last run of the week: the next one is Monday 08:30.
+    expect(nextDraftRun(config, new Date("2027-01-01T16:45:00+01:00"))).toBe(Date.parse("2027-01-04T08:30:00+01:00"));
+    expect(nextDraftRun(config, new Date("2026-12-29T09:10:00+01:00"))).toBe(Date.parse("2026-12-29T12:30:00+01:00"));
+    expect(nextDraftRun({ ...config, drafts: { ...config.drafts, enabled: false } })).toBeNull();
   });
 });
 

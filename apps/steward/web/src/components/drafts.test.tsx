@@ -2,7 +2,22 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { draftRoute } from "../App.js";
 import type { DraftItem, DraftRun, DraftRunRow, DraftsLatest, StyleMemory } from "../types.js";
-import { CHAT_PROBLEMS, DraftSummary, DraftsNote, DraftsPageView, DraftsToolbar, EarlierRuns, GONE_DRAFTS, RUN_FAILURES, runCounts, runDate, senderName } from "./DraftsView.js";
+import {
+  CHAT_PROBLEMS,
+  DraftSummary,
+  DraftsNote,
+  DraftsPageView,
+  DraftsToolbar,
+  EarlierRuns,
+  GONE_DRAFTS,
+  RUN_FAILURES,
+  SkippedFold,
+  draftsSubtitle,
+  runCounts,
+  runDate,
+  runTime,
+  senderName,
+} from "./DraftsView.js";
 import { DraftsTabs } from "./DraftsTabs.js";
 import { type StyleActions, StyleMemoryView } from "./StyleMemory.js";
 
@@ -57,13 +72,27 @@ describe("run summary", () => {
     expect(t).toContain("Ana Silva");
     expect(t).toContain("Can you confirm Friday?");
     expect(t).toContain("updated");
-    for (const reason of ["asks Anna, not you", "informational, no request", "cap reached"]) expect(t).toContain(reason);
+    const skips = text(<SkippedFold run={RUN} />);
+    for (const reason of ["asks Anna, not you", "informational, no request", "cap reached"]) expect(skips).toContain(reason);
     expect(t).not.toContain("ana@example.com");
     expect(t).not.toContain("steward never sends");
-    // An empty section's zero fades back.
-    expect(html(<DraftSummary run={{ ...RUN, items: [] }} />)).toContain('<span class="brief-count zero">0</span>');
     // The skips sit in a card that starts folded.
-    expect(out).toContain('<details class="brief-section fold-section"><summary>');
+    expect(html(<SkippedFold run={RUN} />)).toMatch(/^<details class="brief-section fold-section"><summary>/);
+    expect(html(<SkippedFold run={{ ...RUN, items: RUN.items.slice(0, 2) }} />)).toBe("");
+  });
+
+  it("says in one line that nothing needed a reply, instead of showing empty cards with zero counts", () => {
+    for (const chat of [null, "ok"] as const) {
+      const empty: DraftRun = { ...RUN, chat, items: RUN.items.filter((i) => i.outcome === "skipped") };
+      const out = html(<DraftSummary run={empty} />);
+      expect(text(<DraftSummary run={empty} />)).toBe("Nothing needed a reply in this run.");
+      expect(out).not.toContain("brief-count");
+    }
+    // Only the card with something in it shows.
+    const chat: DraftItem = { ...item(9, "created", "Jo", "Direct message", "agrees"), channel: "chat", link: null, body: "Will do." };
+    const onlyChat = text(<DraftSummary run={{ ...RUN, chat: "ok", items: [chat] }} />);
+    expect(onlyChat).toContain("Replies for Google Chat");
+    expect(onlyChat).not.toContain("Drafts in Gmail");
   });
 
   it("shows Chat replies to copy, with a link to the conversation, apart from the Gmail drafts", () => {
@@ -84,13 +113,25 @@ describe("run summary", () => {
     expect(html(<DraftSummary run={failed} />)).toContain('role="alert"');
   });
 
-  it("offers Run now, says when a run is in progress, and says when drafting is off", () => {
+  it("offers Run now, says when a run is in progress, and offers nothing when drafting is off", () => {
     const noop = () => {};
-    expect(text(<DraftsToolbar latest={{ enabled: true, running: false, run: null }} starting={false} onRunNow={noop} />)).toContain("Run now");
-    const busy = text(<DraftsToolbar latest={{ enabled: true, running: true, run: null }} starting={false} onRunNow={noop} />);
-    expect(busy).toContain("A run is in progress");
-    expect(busy).not.toContain("Run now");
-    expect(text(<DraftsToolbar latest={{ enabled: false, running: false, run: null }} starting={false} onRunNow={noop} />)).toContain("off");
+    const on: DraftsLatest = { enabled: true, running: false, run: null, nextRunAt: null };
+    expect(text(<DraftsToolbar latest={on} starting={false} onRunNow={noop} />)).toBe("Run now");
+    const busy = text(<DraftsToolbar latest={{ ...on, running: true }} starting={false} onRunNow={noop} />);
+    expect(busy).toBe("Running…");
+    expect(html(<DraftsToolbar latest={{ ...on, enabled: false }} starting={false} onRunNow={noop} />)).toBe("");
+  });
+
+  it("says under the title when the last run was and when the next one starts", () => {
+    const next = Date.parse("2027-01-04T08:30:00+01:00");
+    const latest: DraftsLatest = { enabled: true, running: false, run: RUN, nextRunAt: next };
+    expect(draftsSubtitle(latest, RUN, false)).toBe(`Last run ${runTime(RUN.startedAt)} · next ${runTime(next)}`);
+    expect(draftsSubtitle(latest, { ...RUN, trigger: "manual" }, false)).toBe(`Run by you ${runTime(RUN.startedAt)} · next ${runTime(next)}`);
+    expect(draftsSubtitle({ ...latest, run: null }, null, false)).toBe(`Next run ${runTime(next)}`);
+    expect(draftsSubtitle({ ...latest, enabled: false, nextRunAt: null }, RUN, false)).toBe(`Last run ${runTime(RUN.startedAt)} · drafting is off`);
+    // An earlier run carries its date, and the next run belongs with the latest.
+    expect(draftsSubtitle(latest, RUN, true)).toBe(`Scheduled run, ${runDate(RUN.startedAt)}`);
+    expect(draftsSubtitle(null, null, false)).toBe("");
   });
 
   it("shows a sender's name without the address", () => {
@@ -124,7 +165,7 @@ describe("earlier runs", () => {
     row("r1", "2026-12-29T12:30:00+01:00"),
     row("r0", "2026-12-29T08:30:00+01:00", { trigger: "manual", status: "failed", error: "mail_unreadable", mail: 0, chats: 0, skipped: 0 }),
   ];
-  const LATEST: DraftsLatest = { enabled: true, running: false, run: RUN };
+  const LATEST: DraftsLatest = { enabled: true, running: false, run: RUN, nextRunAt: null };
   const page = (props: Partial<React.ComponentProps<typeof DraftsPageView>>) => (
     <DraftsPageView latest={LATEST} run={RUN} runs={RUNS} missing={false} err={null} starting={false} onRunNow={() => {}} {...props} />
   );
@@ -139,12 +180,21 @@ describe("earlier runs", () => {
     expect(t).toContain(`Run by you · ${runDate(RUNS[1]!.startedAt)}`);
     expect(t).toContain("Failed");
     expect(t).not.toContain("Back to latest run");
-    expect(out).toContain('<details class="brief-section fold-section"><summary><h3>Earlier runs');
+    expect(out).toMatch(/<details class="brief-section fold-section"><summary><h3>.*Earlier runs/);
   });
 
-  it("folds the note on how drafts work behind an info button under the earlier runs", () => {
+  it("puts the title, the line under it and Run now in one row, and Skipped and Earlier runs in one card below", () => {
     const out = html(page({}));
-    expect(out.indexOf("Earlier runs")).toBeLessThan(out.indexOf('aria-label="How drafts work"'));
+    expect(out).toMatch(/<div class="drafts-head">.*Reply drafts.*Last run.*How drafts work.*Run now<\/button><\/div>/);
+    const group = /<div class="fold-group">(.*)<\/div><\/div>$/.exec(out)?.[1] ?? "";
+    expect(group.indexOf("Skipped")).toBeGreaterThan(-1);
+    expect(group.indexOf("Skipped")).toBeLessThan(group.indexOf("Earlier runs"));
+  });
+
+  it("folds the note on how drafts work behind an info button beside the line under the title", () => {
+    const out = html(page({}));
+    expect(out.indexOf("Last run")).toBeLessThan(out.indexOf('aria-label="How drafts work"'));
+    expect(out.indexOf('aria-label="How drafts work"')).toBeLessThan(out.indexOf("Drafts in Gmail"));
     expect(out).toMatch(/<button type="button" class="icon-btn info-btn" aria-label="How drafts work"[^>]*aria-expanded="false"/);
     expect(out).toMatch(/<p id="[^"]+" class="muted small" hidden="">steward never sends/);
     const open = html(<DraftsNote open />);

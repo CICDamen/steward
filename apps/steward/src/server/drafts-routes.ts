@@ -3,6 +3,7 @@ import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { DB } from "./db.js";
 import { type DraftTrigger, draftItem, draftRun, latestDraftRun, recentDraftRuns, runningDraftRun } from "./drafts.js";
+import { nextDraftRun } from "./scheduler.js";
 import { RULE_MAX_CHARS, StyleError, type StyleStore } from "./style.js";
 
 export interface DraftRouteDeps {
@@ -37,7 +38,12 @@ export function draftRoutes(deps: DraftRouteDeps): Hono {
   const app = new Hono();
 
   app.get("/drafts/latest", (c) =>
-    c.json({ enabled: deps.config.drafts.enabled, running: runningDraftRun(db) !== null, run: latestDraftRun(db) }),
+    c.json({
+      enabled: deps.config.drafts.enabled,
+      running: runningDraftRun(db) !== null,
+      run: latestDraftRun(db),
+      nextRunAt: nextDraftRun(deps.config),
+    }),
   );
   app.get("/drafts/runs", (c) => c.json({ runs: recentDraftRuns(db) }));
   app.get("/drafts/runs/:id", (c) => {

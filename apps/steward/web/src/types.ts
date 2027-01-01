@@ -117,6 +117,8 @@ export interface DraftsLatest {
   enabled: boolean;
   running: boolean;
   run: DraftRun | null;
+  /** When the next scheduled run starts, in ms; null while drafting is off. */
+  nextRunAt: number | null;
 }
 
 export interface StyleRule {
