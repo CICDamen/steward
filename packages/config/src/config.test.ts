@@ -108,7 +108,7 @@ gateway:
   });
 
   it("keeps Atlas sync off by default and needs an https address to turn it on", () => {
-    expect(parseConfig({ gateway }).atlas).toEqual({ enabled: false });
+    expect(parseConfig({ gateway }).atlas).toEqual({ enabled: false, syncTimes: ["09:00", "13:00", "17:00"] });
     expect(issuesOf(() => parseConfig({ gateway, atlas: { enabled: true } }))[0]).toMatch(/^atlas\.url:/);
     expect(issuesOf(() => parseConfig({ gateway, atlas: { url: "http://atlas.example.com/v1/mcp" } }))[0]).toMatch(/^atlas\.url:/);
     expect(parseConfig({ gateway, atlas: { enabled: true, url: "https://atlas.example.com/v1/mcp" } }).atlas.enabled).toBe(true);
@@ -156,7 +156,7 @@ describe("STEWARD_ATLAS_URL", () => {
 
   it("supplies atlas.url, which Atlas sync needs", () => {
     expect(issuesOf(() => parseConfig(raw))[0]).toMatch(/^atlas\.url:.*STEWARD_ATLAS_URL/);
-    expect(parseConfig(withAtlasUrl(raw, { STEWARD_ATLAS_URL: " https://atlas.example/v1/mcp " })).atlas).toEqual({ enabled: true, url: "https://atlas.example/v1/mcp" });
+    expect(parseConfig(withAtlasUrl(raw, { STEWARD_ATLAS_URL: " https://atlas.example/v1/mcp " })).atlas).toEqual({ enabled: true, url: "https://atlas.example/v1/mcp", syncTimes: ["09:00", "13:00", "17:00"] });
   });
 
   it("is checked like the config value, without echoing it", () => {

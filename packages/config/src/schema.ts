@@ -136,6 +136,8 @@ export const configSchema = z
         enabled: z.boolean().default(false),
         /** Atlas's MCP address. Usually supplied by STEWARD_ATLAS_URL (a Secret), never kept in this repo. */
         url: z.url({ protocol: /^https$/ }).optional(),
+        /** Local times on weekdays (Mon–Fri) in `timezone` for the scheduled sync. Each sync refreshes the sign-in, so keep it sparse. */
+        syncTimes: z.array(hhmm).min(1).default(["09:00", "13:00", "17:00"]),
       })
       .prefault({}),
     approvals: z

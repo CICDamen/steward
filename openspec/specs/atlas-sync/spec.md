@@ -66,7 +66,7 @@ steward SHALL change a project board only as the direct result of something I sa
 - **THEN** it reads from Atlas and makes no change to any project board
 
 ### Requirement: Atlas changes come in
-steward SHALL sync every 15 minutes during working hours, when I open the Tasks page and the last sync is over 2 minutes old, and when I ask for it. Fields changed in Atlas since the last sync SHALL be updated in steward. If the same field also has an unsynced change of mine, the Atlas value SHALL win and the task SHALL show the value it replaced.
+steward SHALL sync at a few configured times on weekdays (09:00, 13:00 and 17:00 by default), when I open the Tasks page and the last sync is over 2 minutes old, and when I ask for it. Fields changed in Atlas since the last sync SHALL be updated in steward. If the same field also has an unsynced change of mine, the Atlas value SHALL win and the task SHALL show the value it replaced.
 
 #### Scenario: Due date moved in Atlas
 - **WHEN** a colleague moves the due date of a task assigned to me
