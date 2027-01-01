@@ -94,10 +94,16 @@ describe("reason glossary", () => {
     "model_auth", "model_unreachable", "gateway_unreachable", "failed",
     "auth_expired", "rate_limited", "unavailable", "invalid_window", "internal",
     "not_found", "not_allowed", "rejected", "unexpected_result", "operation_refused", "atlas_operation_refused",
-    "ready", "exists", "busy", "calendar_error", "pushed", "exception",
+    "ready", "exists", "busy", "calendar_error", "write_error", "pushed", "exception", "app_token_missing",
   ];
   it("has a sentence for every emitted code", () => {
     for (const code of EMITTED) expect(REASONS[code], code).toMatch(/\w/);
+  });
+  it("says both what failed and why for a calendar job's detail", () => {
+    expect(reasonText("calendar_error:auth_expired")).toBe("Calendar couldn't be read: Google needs a new sign-in");
+    expect(reasonText("write_error:permission_denied")).toBe("Calendar couldn't be changed; tried again at the next check: Google refused access (scope or admin policy)");
+    expect(reasonText("calendar_error:app_token_missing")).toBe("Calendar couldn't be read: steward's app token (STEWARD_APP_TOKEN) is not set");
+    expect(reasonText("calendar_error:something_new")).toBe("calendar_error:something_new");
   });
   it("falls back to the code itself", () => {
     expect(reasonText("something_new")).toBe("something_new");
@@ -189,6 +195,11 @@ describe("overview", () => {
   it("names the first bad record when the chain is broken", () => {
     const s = text(<OverviewView window="today" summary={summary()} verify={{ ok: false, count: 1233, firstBadId: 1234 }} latestRefusals={[]} />);
     expect(s).toContain("Log chain broken at record 1234");
+  });
+
+  it("names the cause of the most common job error", () => {
+    const s = text(<OverviewView window="today" summary={summary({ errors: { total: 3, byKind: { "time_blocks:calendar_error:auth_expired": 3 } } })} verify={{ ok: true, count: 1 }} latestRefusals={[]} />);
+    expect(s).toContain("3× Calendar couldn't be read: Google needs a new sign-in");
   });
 
   it("says plainly when nothing happened", () => {

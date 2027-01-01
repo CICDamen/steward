@@ -12,7 +12,7 @@ import { createAuditLog } from "./audit/log.js";
 import { recordJob } from "./audit/record.js";
 import { runCapture, sweepCaptureDir } from "./capture.js";
 import { type BriefOutcome, needsCatchUp, runBrief } from "./brief.js";
-import { CONFLICT_SESSION, checkConflicts } from "./conflicts.js";
+import { conflictCheckJob, createGoogleSigninAlert, timeBlocksJob } from "./calendar-jobs.js";
 import { openDb } from "./db.js";
 import { type DraftTrigger, closeInterruptedRuns, pruneDraftRuns, runDrafts } from "./drafts.js";
 import { createGatewayClient } from "./gateway.js";
@@ -21,7 +21,7 @@ import { startScheduler } from "./scheduler.js";
 import { learnFromSent } from "./learn.js";
 import { createStore } from "./store.js";
 import { createTaskStore } from "./tasks.js";
-import { BLOCKS_SESSION, createTimeBlocks, debounce } from "./time-blocks.js";
+import { createTimeBlocks, debounce } from "./time-blocks.js";
 import { atlasSyncJob, createAtlasSync } from "./atlas-sync.js";
 import { createStyleStore, pruneStyle } from "./style.js";
 
@@ -84,9 +84,8 @@ function main(): void {
   sweepCaptureDir(captureDir);
   const tasks = createTaskStore(db);
   const blocks = config.timeBlocks.enabled ? createTimeBlocks({ db, config, tasks, gateway }) : null;
-  const blocksJob = blocks
-    ? () => recordJob(audit, "time_blocks", BLOCKS_SESSION, blocks.sync, (r) => ({ outcome: r === "ok" ? "ok" : "error", detail: r === "ok" ? null : r }), log)
-    : undefined;
+  const signinAlert = createGoogleSigninAlert({ db, gateway, log });
+  const blocksJob = blocks ? () => timeBlocksJob({ audit, alert: signinAlert, log, blocks }) : undefined;
   const atlas = config.atlas.enabled ? createAtlasSync({ db, tasks, gateway, ownerEmails: config.owner.emails }) : null;
   const atlasJob = atlas ? atlasSyncJob(audit, atlas, log) : undefined;
   const captureDeps = { tasks, audit, runtime, queryFn, captureDir, log };
@@ -125,11 +124,7 @@ function main(): void {
       drafts: () => draftsJob("schedule"),
       ...(blocksJob ? { timeBlocks: blocksJob } : {}),
       ...(atlasJob ? { atlasSync: atlasJob } : {}),
-      conflicts: () =>
-        recordJob(audit, "conflict_check", CONFLICT_SESSION, () => checkConflicts({ db, gateway, config }), (r) => ({
-          outcome: r.status === "ok" ? "ok" : "error",
-          detail: r.status === "ok" ? (r.pushed ? "pushed" : null) : r.status,
-        }), log),
+      conflicts: () => conflictCheckJob({ audit, alert: signinAlert, log, db, gateway, config }),
       retention: () =>
         recordJob(
           audit,

@@ -24,6 +24,8 @@ function setup() {
   const events = new Map<string, CalendarEvent>();
   const calls: { tool: string; args: Record<string, unknown> }[] = [];
   const down = new Set<string>();
+  /** A tool that fails with the gateway message given. */
+  const failWith = new Map<string, string>();
   const outcome: { put?: string } = {};
   const add = (id: string, start: number, end: number, extra: Partial<CalendarEvent> = {}) =>
     events.set(id, {
@@ -33,6 +35,8 @@ function setup() {
   const answer = (tool: string, args: Record<string, unknown>): ToolResult => {
     calls.push({ tool, args });
     if (down.has(tool)) return { ok: false, message: "down" };
+    const failure = failWith.get(tool);
+    if (failure) return { ok: false, message: failure };
     const id = args.blockId as string;
     if (tool === "calendar_events") {
       const [from, to] = [Date.parse(`${String(args.start)}T00:00:00+01:00`), Date.parse(`${String(args.end)}T00:00:00+01:00`)];
@@ -67,7 +71,7 @@ function setup() {
   const make = () => createTimeBlocks({ db, config, tasks, gateway, now });
   const mine = () => [...events.values()].filter((e) => e.timeBlock).map((e) => `${e.title} ${e.start.slice(8, 16).replace("T", " ")}-${e.end.slice(11, 16)}`).sort();
   const writes = () => calls.filter((c) => c.tool === "time_block_put" || c.tool === "time_block_remove").length;
-  return { db, tasks, events, add, calls, down, outcome, gateway, blocks: make(), make, mine, writes, now, setClock: (ms: number) => (clock = ms) };
+  return { db, tasks, events, add, calls, down, failWith, outcome, gateway, blocks: make(), make, mine, writes, now, setClock: (ms: number) => (clock = ms) };
 }
 const offer = { title: "Write the offer", estimateMinutes: 60, blockTime: true };
 
@@ -79,7 +83,7 @@ describe("time blocks", () => {
     s.add("meeting", at(4, "09:00"), at(4, "14:00"));
     expect(await s.blocks.sync()).toBe("ok");
     expect(s.mine()).toEqual(["Write the offer 04 14:00-15:00"]);
-    expect(s.blocks.status()).toEqual({ outcome: "ok", tasks: { [t.id]: { blocks: [{ start: "2027-01-04T14:00:00+01:00", end: "2027-01-04T15:00:00+01:00" }], note: null } } });
+    expect(s.blocks.status()).toEqual({ outcome: "ok", reason: null, tasks: { [t.id]: { blocks: [{ start: "2027-01-04T14:00:00+01:00", end: "2027-01-04T15:00:00+01:00" }], note: null } } });
   });
 
   it("gives a task without an estimate 30 minutes", () => {
@@ -205,6 +209,44 @@ describe("time blocks", () => {
     expect(s.writes()).toBe(before);
     expect(s.blocks.status().outcome).toBe("calendar_error");
     expect(s.tasks.list().every((t) => t.blockTime)).toBe(true);
+  });
+
+  it("keeps the reason when Google access has expired, and clears it after a good check", async () => {
+    const s = setup();
+    s.tasks.add(offer);
+    s.failWith.set("calendar_events", "auth_expired: Google access has expired or was revoked; it needs to be re-authorized.");
+    expect(await s.blocks.sync()).toBe("calendar_error");
+    expect(s.blocks.status()).toMatchObject({ outcome: "calendar_error", reason: "auth_expired" });
+    expect(s.blocks.lastReason()).toBe("auth_expired");
+    expect(s.writes()).toBe(0);
+    s.failWith.clear();
+    expect(await s.blocks.sync()).toBe("ok");
+    expect(s.blocks.status()).toMatchObject({ outcome: "ok", reason: null });
+  });
+
+  it("says the app token is missing when the block states can't be asked", async () => {
+    const s = setup();
+    s.tasks.add(offer);
+    await s.blocks.sync();
+    s.events.clear();
+    s.failWith.set("time_blocks_state", "STEWARD_APP_TOKEN is not set");
+    expect(await s.blocks.sync()).toBe("calendar_error");
+    expect(s.blocks.status().reason).toBe("app_token_missing");
+  });
+
+  it("keeps the reason of a failed write", async () => {
+    const s = setup();
+    s.tasks.add(offer);
+    s.failWith.set("time_block_put", "auth_expired: Google access has expired or was revoked; it needs to be re-authorized.");
+    expect(await s.blocks.sync()).toBe("write_error");
+    expect(s.blocks.status()).toMatchObject({ outcome: "write_error", reason: "auth_expired" });
+  });
+
+  it("has no reason for a failure it doesn't recognise", async () => {
+    const s = setup();
+    s.down.add("calendar_events");
+    expect(await s.blocks.sync()).toBe("calendar_error");
+    expect(s.blocks.status().reason).toBeNull();
   });
 
   it("finishes a plan that was cut off, without a second event", async () => {

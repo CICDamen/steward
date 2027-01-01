@@ -1,5 +1,6 @@
 import type { StewardConfig } from "@steward/config";
 import { type CalendarEvent, type Conflict, findConflicts, localDate } from "@steward/shared";
+import { type CalendarFailure, calendarFailure } from "./calendar-failure.js";
 import type { DB } from "./db.js";
 import type { GatewayClient } from "./gateway.js";
 
@@ -7,6 +8,8 @@ export const CONFLICT_SESSION = "scheduler:conflicts";
 
 export interface ConflictCheck {
   status: "ok" | "calendar_error";
+  /** Why the calendar couldn't be read, when steward could tell. */
+  reason: CalendarFailure | null;
   conflicts: Conflict[];
   newPairs: string[];
   pushed: boolean;
@@ -35,7 +38,7 @@ export async function checkConflicts(deps: {
 }): Promise<ConflictCheck> {
   const now = deps.now ?? Date.now;
   const r = await todaysEvents(deps.gateway, CONFLICT_SESSION);
-  if (!r.ok) return { status: "calendar_error", conflicts: [], newPairs: [], pushed: false };
+  if (!r.ok) return { status: "calendar_error", reason: calendarFailure(r.message), conflicts: [], newPairs: [], pushed: false };
   const date = localDate(now(), deps.config.timezone);
   const conflicts = findConflicts(r.events);
   const insert = deps.db.prepare(
@@ -53,5 +56,5 @@ export async function checkConflicts(deps: {
       for (const p of newPairs) del.run(date, p);
     }
   }
-  return { status: "ok", conflicts, newPairs, pushed };
+  return { status: "ok", reason: null, conflicts, newPairs, pushed };
 }

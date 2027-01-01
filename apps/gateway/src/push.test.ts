@@ -88,6 +88,8 @@ describe("push API", () => {
     const res = await call("POST", "/push/send", { template: "calendar_conflict" });
     expect(await res.json()).toEqual({ template: "calendar_conflict", sent: 1, removed: 0, failed: 0 });
     expect(JSON.parse(sent[0]!)).toEqual({ template: "calendar_conflict", ...TEMPLATES.calendar_conflict });
+    expect((await call("POST", "/push/send", { template: "google_signin" })).status).toBe(200);
+    expect(JSON.parse(sent[1]!)).toEqual({ template: "google_signin", title: "steward", body: "Google needs a new sign-in", url: "/settings" });
   });
 
   it("sends drafts_ready with its fixed text, and refuses a subject or sender alongside it", async () => {

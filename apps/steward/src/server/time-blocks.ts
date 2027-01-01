@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { StewardConfig } from "@steward/config";
 import { type CalendarEvent, type PlanBlock, type PlanNote, type PlanTask, addDays, formatInZone, localDate, planBlocks, workWindows } from "@steward/shared";
 import { z } from "zod";
+import { type CalendarFailure, calendarFailure } from "./calendar-failure.js";
 import type { DB } from "./db.js";
 import type { GatewayClient } from "./gateway.js";
 import type { TaskStore } from "./tasks.js";
@@ -52,7 +53,8 @@ export function createTimeBlocks(deps: TimeBlockDeps) {
   const now = deps.now ?? Date.now;
   const tz = config.timezone;
   const settings = { ...config.timeBlocks, timezone: tz };
-  let last: { outcome: BlocksOutcome; notes: Record<string, PlanNote> } = { outcome: "ok", notes: {} };
+  /** `reason` says why the last check failed, when steward could tell. */
+  let last: { outcome: BlocksOutcome; reason: CalendarFailure | null; notes: Record<string, PlanNote> } = { outcome: "ok", reason: null, notes: {} };
   let running: Promise<BlocksOutcome> | null = null;
   let again = false;
 
@@ -71,8 +73,8 @@ export function createTimeBlocks(deps: TimeBlockDeps) {
     db.prepare("UPDATE task_blocks SET start_at = ?, end_at = ?, pinned = 1 WHERE id = ?").run(start, end, r.id);
   });
 
-  /** Every event from today to the end of the planning horizon, or null when any read fails. */
-  async function readCalendar(): Promise<CalendarEvent[] | null> {
+  /** Every event from today to the end of the planning horizon, or why a read failed. */
+  async function readCalendar(): Promise<{ ok: true; events: CalendarEvent[] } | { ok: false; reason: CalendarFailure | null }> {
     const from = localDate(now(), tz);
     const until = addDays(workWindows(now(), settings).at(-1)?.date ?? from, 1);
     // One day inside the gateway's limit, which counts hours and so notices a clock change.
@@ -82,14 +84,14 @@ export function createTimeBlocks(deps: TimeBlockDeps) {
       const end = [addDays(start, step), until].sort()[0]!;
       const r = await gateway.callTool(BLOCKS_SESSION, "calendar_events", { start, end });
       const got = r.ok ? (r.data as { events?: CalendarEvent[] } | null)?.events : undefined;
-      if (!Array.isArray(got)) return null;
+      if (!Array.isArray(got)) return { ok: false, reason: r.ok ? null : calendarFailure(r.message) };
       for (const e of got) events.set(`${e.calendarId}|${e.id}`, e);
     }
-    return [...events.values()];
+    return { ok: true, events: [...events.values()] };
   }
 
-  /** Takes over what I changed in Google Calendar. False when the calendar couldn't say. */
-  async function takeOverMyChanges(events: readonly CalendarEvent[]): Promise<boolean> {
+  /** Takes over what I changed in Google Calendar. Not ok when the calendar couldn't say. */
+  async function takeOverMyChanges(events: readonly CalendarEvent[]): Promise<{ ok: true } | { ok: false; reason: CalendarFailure | null }> {
     const seen = new Map(events.flatMap((e) => (e.timeBlock && !e.allDay ? [[e.timeBlock, e] as const] : [])));
     const settled = rows().filter((r) => r.state === "placed" && r.end_at > now());
     const compare = (r: BlockRow, e: { start: string; end: string }) => {
@@ -106,7 +108,7 @@ export function createTimeBlocks(deps: TimeBlockDeps) {
       const part = missing.slice(i, i + 100);
       const r = await gateway.callAppTool(BLOCKS_SESSION, "time_blocks_state", { blockIds: part.map((b) => b.id) });
       const parsed = r.ok ? States.safeParse(r.data) : null;
-      if (!parsed?.success) return false;
+      if (!parsed?.success) return { ok: false, reason: r.ok ? null : calendarFailure(r.message) };
       for (const s of parsed.data.blocks) {
         const row = part.find((b) => b.id === s.blockId);
         if (!row) continue;
@@ -114,7 +116,7 @@ export function createTimeBlocks(deps: TimeBlockDeps) {
         else if (s.state !== "active") letGo(row);
       }
     }
-    return true;
+    return { ok: true };
   }
 
   const plannable = (): PlanTask[] => {
@@ -151,11 +153,11 @@ export function createTimeBlocks(deps: TimeBlockDeps) {
   });
 
   /** Sends every stored change that the calendar hasn't confirmed. */
-  async function send(): Promise<BlocksOutcome> {
+  async function send(): Promise<{ outcome: BlocksOutcome; reason: CalendarFailure | null }> {
     for (const r of rows()) {
       if (r.state === "removing") {
         const done = await gateway.callAppTool(BLOCKS_SESSION, "time_block_remove", { blockId: r.id });
-        if (!done.ok) return "write_error";
+        if (!done.ok) return { outcome: "write_error", reason: calendarFailure(done.message) };
         drop(r.id);
       } else if (r.state === "pending") {
         const put = await gateway.callAppTool(BLOCKS_SESSION, "time_block_put", {
@@ -166,7 +168,7 @@ export function createTimeBlocks(deps: TimeBlockDeps) {
           end: formatInZone(r.end_at, tz),
         });
         const parsed = put.ok ? Put.safeParse(put.data) : null;
-        if (!parsed?.success) return "write_error";
+        if (!parsed?.success) return { outcome: "write_error", reason: put.ok ? null : calendarFailure(put.message) };
         if (parsed.data.outcome === "placed") db.prepare("UPDATE task_blocks SET state = 'placed' WHERE id = ?").run(r.id);
         else {
           letGo(r);
@@ -174,18 +176,19 @@ export function createTimeBlocks(deps: TimeBlockDeps) {
         }
       }
     }
-    return "ok";
+    return { outcome: "ok", reason: null };
   }
 
   async function check(): Promise<BlocksOutcome> {
-    const events = await readCalendar();
-    if (!events || !(await takeOverMyChanges(events))) {
-      last = { ...last, outcome: "calendar_error" };
+    const read = await readCalendar();
+    const taken = read.ok ? await takeOverMyChanges(read.events) : read;
+    if (!read.ok || !taken.ok) {
+      last = { ...last, outcome: "calendar_error", reason: taken.ok ? null : taken.reason };
       return "calendar_error";
     }
-    const notes = storePlan(events);
-    const outcome = await send();
-    last = { outcome, notes };
+    const notes = storePlan(read.events);
+    const { outcome, reason } = await send();
+    last = { outcome, reason, notes };
     return outcome;
   }
 
@@ -217,15 +220,19 @@ export function createTimeBlocks(deps: TimeBlockDeps) {
         for (const { id } of db.prepare("SELECT id FROM tasks WHERE block_time = 1").all() as { id: string }[]) tasks.update(id, { blockTime: false });
       })();
     },
+    /** Why the last check failed, when steward could tell; null after a good check. */
+    lastReason(): CalendarFailure | null {
+      return last.reason;
+    },
     /** What the Tasks page shows. */
-    status(): { outcome: BlocksOutcome; tasks: Record<string, TaskBlocks> } {
+    status(): { outcome: BlocksOutcome; reason: CalendarFailure | null; tasks: Record<string, TaskBlocks> } {
       const out: Record<string, TaskBlocks> = {};
       for (const r of rows()) {
         if (r.state === "removing" || r.end_at <= now()) continue;
         (out[r.task_id] ??= { blocks: [], note: null }).blocks.push({ start: formatInZone(r.start_at, tz), end: formatInZone(r.end_at, tz) });
       }
       for (const [id, note] of Object.entries(last.notes)) (out[id] ??= { blocks: [], note: null }).note = note;
-      return { outcome: last.outcome, tasks: out };
+      return { outcome: last.outcome, reason: last.reason, tasks: out };
     },
     /** Future blocks still in the calendar. */
     upcoming: (): number => rows().filter((r) => r.start_at > now()).length,

@@ -1,4 +1,4 @@
-import type { AtlasError, AtlasLink, Label, PlannedTime, Project, Slot, Task, TaskDraft } from "./types.js";
+import type { AtlasError, AtlasLink, CalendarFailure, Label, PlannedTime, Project, Slot, Task, TaskDraft, TimeBlockStatus } from "./types.js";
 import { isTypingTarget } from "./shortcuts.js";
 
 /** The list's filters, kept in the page's address. */
@@ -244,3 +244,19 @@ export const BLOCKS_PROBLEM = {
   calendar_error: "Your calendar couldn't be read, so planned times may be out of date. steward tries again at the next check.",
   write_error: "Some planned times didn't reach your calendar. steward tries again at the next check. If this stays, sign in to Google again.",
 } as const;
+
+/** What went wrong with time blocking and what to do, when steward knows why. */
+export const BLOCKS_REASON: Record<CalendarFailure, string> = {
+  auth_expired: "Google needs a new sign-in, so planned times may be out of date. Run auth:google on your laptop and update the gateway-google Secret.",
+  permission_denied: "Google refused access to your calendar, so planned times may be out of date. Run auth:google again to grant access to calendar events.",
+  rate_limited: "Google couldn't be reached just now: it is limiting requests. steward tries again at the next check.",
+  unavailable: "Google couldn't be reached, so planned times may be out of date. steward tries again at the next check.",
+  gateway_unreachable: "steward couldn't reach its gateway, so planned times may be out of date. Check that the gateway is running.",
+  app_token_missing: "steward's app token is missing, so it can't check your planned times. Give both pods the same STEWARD_APP_TOKEN and restart them.",
+};
+
+/** The Tasks page's line about time blocking, or null when the last check went well. */
+export function blocksProblemText(status: TimeBlockStatus): string | null {
+  if (!status || status.outcome === "ok") return null;
+  return status.reason ? BLOCKS_REASON[status.reason] : BLOCKS_PROBLEM[status.outcome];
+}
