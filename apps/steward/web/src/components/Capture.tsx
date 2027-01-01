@@ -229,7 +229,7 @@ export function CaptureDialog({
   };
 
   return (
-    <Modal title={drafts ? "Check the tasks" : "Make tasks from text or images"} onClose={close} closing={leave.closing} onDropped={drafts || busy ? undefined : addDropped}>
+    <Modal title={drafts ? "Check the tasks" : "Make tasks from text or images"} onClose={close} closing={leave.closing} onDropped={drafts || busy ? undefined : addDropped} fullScreen>
       {drafts ? (
         <CaptureReview drafts={drafts} projects={projects} labels={labels} error={error} busy={busy} onChange={setDrafts} onSave={save} onBack={() => (setDrafts(null), setError(null))} />
       ) : (
