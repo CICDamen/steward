@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { api } from "../api.js";
-import { AlertIcon, ChatIcon, ChevronDownIcon, MailIcon, SkipIcon } from "../icons.js";
+import { AlertIcon, ChatIcon, CheckIcon, ChevronDownIcon, HistoryIcon, MailIcon, SkipIcon } from "../icons.js";
 import { link } from "../links.js";
 import type { DraftItem, DraftRun, DraftRunRow, DraftsLatest } from "../types.js";
 import { AppLink, Count } from "./BriefView.js";
@@ -161,17 +161,11 @@ export function DraftEntry({
   );
 }
 
-/** One run's summary: drafts with feedback boxes, then skipped threads with reasons. */
-export function DraftSummary({
-  run,
-  onFeedback,
-  dated = false,
-}: {
-  run: DraftRun;
-  onFeedback?: (itemId: number, text: string) => Promise<void>;
-  /** Shows the run's date, for an earlier run that may be from another week. */
-  dated?: boolean;
-}) {
+/**
+ * One run's drafts and Chat replies, with feedback boxes. A card shows only when it has something in it,
+ * and a run that wrote nothing shows one line instead of two empty cards.
+ */
+export function DraftSummary({ run, onFeedback }: { run: DraftRun; onFeedback?: (itemId: number, text: string) => Promise<void> }) {
   const written = run.items.filter((i) => i.outcome !== "skipped");
   const drafts = written.filter((i) => i.channel === "mail");
   const chats = written.filter((i) => i.channel === "chat");
@@ -182,80 +176,102 @@ export function DraftSummary({
       ))}
     </ul>
   );
-  const skipped = run.items.filter((i) => i.outcome === "skipped");
+  const failed = run.status === "failed" && run.error !== null;
+  // A failed run keeps the Gmail card, so it says plainly that no drafts were written.
+  const mailCard = drafts.length > 0 || failed;
+  const chatProblem = run.chat !== null && run.chat !== "ok";
+  const chatCard = chats.length > 0 || chatProblem;
   return (
     <div className="brief drafts">
-      <div className="brief-head">
-        <LargeTitle>Reply drafts</LargeTitle>
-        <p className="brief-generated">
-          {run.trigger === "manual" ? "Run by you" : "Scheduled run"}, {dated ? runDate(run.startedAt) : runTime(run.startedAt)}
-        </p>
-      </div>
-      {run.status === "failed" && run.error && (
+      {failed && run.error && (
         <div className="notice" role="alert">
           <AlertIcon /> {RUN_FAILURES[run.error]}
         </div>
       )}
-      <section className="brief-section">
-        <h3>
-          <span className="brief-section-icon" data-tone="red">
-            <MailIcon />
-          </span>
-          <AppLink href="https://mail.google.com/mail/u/0/#drafts" app="Gmail">
-            Drafts in Gmail
-          </AppLink>
-          <Count n={drafts.length} />
-        </h3>
-        {drafts.length === 0 ? (
-          <p className="brief-empty">No drafts in this run.</p>
-        ) : (
-          list(drafts)
-        )}
-      </section>
-      {run.chat && (
+      {mailCard && (
+        <section className="brief-section">
+          <h3>
+            <span className="brief-section-icon" data-tone="red">
+              <MailIcon />
+            </span>
+            <AppLink href="https://mail.google.com/mail/u/0/#drafts" app="Gmail">
+              Drafts in Gmail
+            </AppLink>
+            {drafts.length > 0 && <Count n={drafts.length} />}
+          </h3>
+          {drafts.length === 0 ? <p className="brief-empty">No drafts in this run.</p> : list(drafts)}
+        </section>
+      )}
+      {chatCard && (
         <section className="brief-section">
           <h3>
             <span className="brief-section-icon" data-tone="green">
               <ChatIcon />
             </span>
             Replies for Google Chat
-            <Count n={chats.length} />
+            {chats.length > 0 && <Count n={chats.length} />}
           </h3>
-          {run.chat !== "ok" ? <p className="brief-empty failed">{CHAT_PROBLEMS[run.chat]}</p> : chats.length === 0 ? <p className="brief-empty">No replies in this run.</p> : list(chats)}
+          {run.chat && run.chat !== "ok" ? <p className="brief-empty failed">{CHAT_PROBLEMS[run.chat]}</p> : list(chats)}
         </section>
       )}
-      {skipped.length > 0 && (
-        // Folded by default: the reasons are there to check, not to read every run.
-        <details className="brief-section fold-section">
-          <summary>
-            <h3>
-              <span className="brief-section-icon">
-                <SkipIcon />
-              </span>
-              Skipped
-              <Count n={skipped.length} />
-              <span className="fold-chevron">
-                <ChevronDownIcon />
-              </span>
-            </h3>
-          </summary>
-          <ul className="skip-list">
-            {skipped.map((s) => (
-              <li key={s.id}>
-                <div>
-                  <strong>{senderName(s.sender)}</strong> ·{" "}
-                  <AppLink href={s.channel === "chat" ? s.link : mailThreadUrl(s.threadId)} app={s.channel === "chat" ? "Google Chat" : "Gmail"}>
-                    {s.subject || "(no subject)"}
-                  </AppLink>
-                </div>
-                <div className="muted">{s.reason}</div>
-              </li>
-            ))}
-          </ul>
-        </details>
+      {!mailCard && !chatCard && (
+        <section className="brief-section drafts-empty">
+          <span className="brief-section-icon" data-tone="green">
+            <CheckIcon />
+          </span>
+          <p>Nothing needed a reply in this run.</p>
+        </section>
       )}
     </div>
   );
+}
+
+/** The threads a run skipped, with reasons. Folded by default: the reasons are there to check, not to read every run. */
+export function SkippedFold({ run }: { run: DraftRun }) {
+  const skipped = run.items.filter((i) => i.outcome === "skipped");
+  if (skipped.length === 0) return null;
+  return (
+    <details className="brief-section fold-section">
+      <summary>
+        <h3>
+          <span className="brief-section-icon">
+            <SkipIcon />
+          </span>
+          Skipped
+          <Count n={skipped.length} />
+          <span className="fold-chevron">
+            <ChevronDownIcon />
+          </span>
+        </h3>
+      </summary>
+      <ul className="skip-list">
+        {skipped.map((s) => (
+          <li key={s.id}>
+            <div>
+              <strong>{senderName(s.sender)}</strong> ·{" "}
+              <AppLink href={s.channel === "chat" ? s.link : mailThreadUrl(s.threadId)} app={s.channel === "chat" ? "Google Chat" : "Gmail"}>
+                {s.subject || "(no subject)"}
+              </AppLink>
+            </div>
+            <div className="muted">{s.reason}</div>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/**
+ * The line under the title: which run is on screen and, on the latest one, when the next run starts.
+ * An earlier run may be from another week, so it carries its date.
+ */
+export function draftsSubtitle(latest: DraftsLatest | null, run: DraftRun | null, earlier: boolean): string {
+  if (!latest) return "";
+  if (run && earlier) return `${run.trigger === "manual" ? "Run by you" : "Scheduled run"}, ${runDate(run.startedAt)}`;
+  const last = run ? `${run.trigger === "manual" ? "Run by you" : "Last run"} ${runTime(run.startedAt)}` : null;
+  if (!latest.enabled) return [last, "drafting is off"].filter(Boolean).join(" · ");
+  const next = latest.nextRunAt === null ? null : `${last ? "next" : "Next run"} ${runTime(latest.nextRunAt)}`;
+  return [last, next].filter(Boolean).join(" · ");
 }
 
 /** The drafts page: the latest run (or the one in `runId`), with "Run now" and the earlier runs. */
@@ -359,7 +375,13 @@ export function DraftsPageView({
   return (
     <div className="page">
       <LiveDraftsTabs current="drafts" />
-      <DraftsToolbar latest={latest} starting={starting} onRunNow={onRunNow} />
+      <div className="drafts-head">
+        <div className="brief-head">
+          <LargeTitle>Reply drafts</LargeTitle>
+          <DraftsNote lead={<p className="brief-generated">{draftsSubtitle(latest, missing ? null : run, earlier)}</p>} />
+        </div>
+        <DraftsToolbar latest={latest} starting={starting} onRunNow={onRunNow} />
+      </div>
       {err && (
         <p className="notice" role="alert">
           {err}
@@ -373,19 +395,22 @@ export function DraftsPageView({
           This run could not be found.
         </p>
       ) : run ? (
-        <DraftSummary run={run} dated={earlier} {...(onFeedback ? { onFeedback } : {})} />
+        <DraftSummary run={run} {...(onFeedback ? { onFeedback } : {})} />
       ) : latest ? (
         <p className="muted">No drafting runs yet.</p>
       ) : null}
-      <EarlierRuns runs={runs} current={run?.id ?? null} latestId={latestId} />
-      <DraftsNote />
+      {/* The parts to check now and then, in one quieter card. */}
+      <div className="fold-group">
+        {run && !missing && <SkippedFold run={run} />}
+        <EarlierRuns runs={runs} current={run?.id ?? null} latestId={latestId} />
+      </div>
     </div>
   );
 }
 
-/** How drafts reach me, folded behind an info button at the foot of the page. */
-export const DraftsNote = ({ open = false }: { open?: boolean }) => (
-  <InfoNote label="How drafts work" open={open}>
+/** How drafts reach me, folded behind an info button beside the line under the title. */
+export const DraftsNote = ({ open = false, lead }: { open?: boolean; lead?: ReactNode }) => (
+  <InfoNote label="How drafts work" open={open} {...(lead ? { lead } : {})}>
     steward never sends. Review each draft in Gmail, or paste a reply in Google Chat, and send it yourself. Feedback becomes a rule in{" "}
     <a href="/style" onClick={link}>
       Writing style
@@ -418,6 +443,9 @@ export function EarlierRuns({ runs, current, latestId }: { runs: DraftRunRow[]; 
     <details className="brief-section fold-section">
       <summary>
         <h3>
+          <span className="brief-section-icon">
+            <HistoryIcon />
+          </span>
           Earlier runs
           <Count n={rows.length} />
           <span className="fold-chevron">
@@ -457,19 +485,15 @@ export function EarlierRuns({ runs, current, latestId }: { runs: DraftRunRow[]; 
 }
 
 export function DraftsToolbar({ latest, starting, onRunNow }: { latest: DraftsLatest | null; starting: boolean; onRunNow: () => void }) {
-  if (!latest) return null;
-  if (!latest.enabled) return <p className="muted">Reply drafting is off.</p>;
-  return (
-    <div className="row drafts-toolbar">
-      {latest.running ? (
-        <p className="muted" role="status">
-          A run is in progress…
-        </p>
-      ) : (
-        <button type="button" onClick={onRunNow} disabled={starting}>
-          Run now
-        </button>
-      )}
-    </div>
+  // With drafting off, the line under the title says so and there is nothing to run.
+  if (!latest?.enabled) return null;
+  return latest.running ? (
+    <p className="muted drafts-toolbar" role="status">
+      Running…
+    </p>
+  ) : (
+    <button type="button" className="drafts-toolbar" onClick={onRunNow} disabled={starting}>
+      Run now
+    </button>
   );
 }
