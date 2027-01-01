@@ -1,7 +1,8 @@
 # Atlas sign-in for a service (add-atlas-sync task 1.1)
 
-**Status: laptop and pod passed (2026-12-29); idle-lifetime check pending.** Fill in the last pod row after a few idle days. If any row fails, stop `add-atlas-sync`
-and ask the Atlas team for a supported way in (design D5).
+**Status: laptop and pod passed (2026-12-29); the lifetime check failed (2027-01-01).** The gateway refreshes on its own, but
+Atlas ends the grant after about two days, and only a new browser sign-in brings it back. steward pushes "Atlas needs a new
+sign-in" when that happens. How long a grant lasts, and what ends it, is the open question for the Atlas team.
 
 The question: can steward's gateway stay signed in to Atlas without me, using the MCP SDK's OAuth
 client under an honest name, through access token expiry and pod restarts?
@@ -99,8 +100,22 @@ Notes:
 | Imported grant connects | Separate grant (own client registration), imported over stdin to `/data`; laptop copy deleted | Pass |
 | Refresh after real expiry | The imported access token had expired (`ageSeconds` 1186 of 900); the first `check` refreshed by itself, `tokenSaves: 1` | Pass |
 | Connects after `rollout restart` | New pod, `check`: `tokenSaves: 0`, 22 tools | Pass |
-| Still signed in after __ days idle | | Not run |
+| Still signed in after two days | Secret created 2026-12-30 11:52 UTC, refreshed about every 15 minutes by the sync. At 2027-01-01 08:45 UTC, one refresh was refused (`invalid_grant`) and the gateway wiped its tokens; the access token from 08:30 still worked seconds before. No overlapping calls, restart or earlier failed refresh; the cause is on Atlas's side | Fail |
 
 ### Conclusion
 
-(Pass: continue with task 1.2. Fail: what failed, and the question for the Atlas team.)
+Fail, with a workaround. A grant lasted about 45 hours, however often the gateway refreshed it, and
+nothing on steward's side explains the end. Either Atlas caps a grant's lifetime, ties it to the browser session it came
+from, or something in Atlas ended it (a sign-out, a password change, removing the app under Connected apps).
+
+What steward does about it: the first Atlas sync that finds the sign-in gone pushes "Atlas needs a new sign-in" once,
+and again only after a sync has worked. The fix is a new `auth:atlas`, a replaced `gateway-atlas` Secret and a gateway
+restart.
+
+Question for the Atlas team: how long does an OAuth grant for a connected app last, what ends it early, and is there a
+longer-lived grant or a service credential for a single-user integration like this?
+
+Why the gateway can't keep refreshing past it: the access token is a 15-minute day pass and the refresh token a voucher
+that buys the next one. Each trade gives a new voucher and voids the old. Like a hotel key card, the desk reprograms it
+whenever asked, but only until checkout, and checkout was set at check-in. A new stay needs me in person: a browser
+sign-in, which steward deliberately can't do because it never holds my password.

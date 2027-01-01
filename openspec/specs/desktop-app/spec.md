@@ -44,7 +44,7 @@ The "Recent" heading, in the sidebar and in the drawer, SHALL fold and unfold th
 - **THEN** the latest seven are listed, and "Show all" lists the rest
 
 ### Requirement: Sidebar contents
-The sidebar SHALL hold the same entries as the menu drawer. The top SHALL hold the steward brand, which opens the home page, and a new-chat button. The destinations SHALL be Today's brief and Reply drafts, followed by recent chats and then a row of labelled icons for Activity and Settings. Writing style SHALL be a tab of Reply drafts, and Conflicts SHALL open from the conflict badges on today's brief. Reply drafts SHALL show how many proposed style rules wait for my decision. The Activity icon SHALL carry the unseen-refusals badge and accessible name under the same rule as the drawer.
+The sidebar SHALL hold the same entries as the menu drawer. The top SHALL hold the steward brand, which opens the home page, and a new-chat button. The destinations SHALL be Today's brief, Tasks and Reply drafts, followed by recent chats and then a row of labelled icons for Activity and Settings. Writing style SHALL be a tab of Reply drafts, and Conflicts SHALL open from the conflict badges on today's brief. Reply drafts SHALL show how many proposed style rules wait for my decision. The Activity icon SHALL carry the unseen-refusals badge and accessible name under the same rule as the drawer.
 
 #### Scenario: Unseen refusal
 - **WHEN** something was refused since I last opened Activity
@@ -57,6 +57,10 @@ The sidebar SHALL hold the same entries as the menu drawer. The top SHALL hold t
 #### Scenario: Proposed rules waiting
 - **WHEN** two proposed style rules wait for my decision
 - **THEN** the Reply drafts entry and its Writing style tab show "2", and their accessible names say what is counted
+
+#### Scenario: Open tasks from the sidebar
+- **WHEN** I press "Tasks" in the sidebar
+- **THEN** the Tasks page opens, and its sidebar entry is marked as current
 
 ### Requirement: Current view marked in sidebar
 The sidebar SHALL mark the entry for the current view: the open conversation, or the section I am in, including its sub-pages. Today's brief SHALL be marked for any open brief, the list of briefs and Conflicts, and Reply drafts for Writing style.
@@ -88,7 +92,7 @@ In the sidebar layout, conversations, the message box and other pages SHALL be l
 - **THEN** the messages sit in a column no wider than 760px, not stretched across the window
 
 ### Requirement: Keyboard shortcuts
-The app SHALL respond to these keys when focus is not in a text field, no dialog is open and no modifier key (⌘, Ctrl, Alt) is held: `n` opens a new chat, `/` focuses the message box when one is shown, `b` hides or shows the sidebar in a wide window, `?` opens the shortcut list, and `g` followed within 1.5 seconds by `b`, `d`, `w`, `c`, `a` or `s` opens Today's brief, Reply drafts, Writing style, Conflicts, Activity or Settings.
+The app SHALL respond to these keys when focus is not in a text field, no dialog is open and no modifier key (⌘, Ctrl, Alt) is held: `n` opens a new chat, `/` focuses the message box when one is shown, `b` hides or shows the sidebar in a wide window, `?` opens the shortcut list, and `g` followed within 1.5 seconds by `b`, `t`, `d`, `w`, `c`, `a` or `s` opens Today's brief, Tasks, Reply drafts, Writing style, Conflicts, Activity or Settings.
 
 #### Scenario: New chat from keyboard
 - **WHEN** I press `n` while reading a conversation
@@ -109,6 +113,14 @@ The app SHALL respond to these keys when focus is not in a text field, no dialog
 #### Scenario: Sequence times out
 - **WHEN** I press `g`, wait two seconds, and press `a`
 - **THEN** nothing happens
+
+#### Scenario: Go to Tasks
+- **WHEN** I press `g` and then `t`
+- **THEN** the Tasks page opens
+
+#### Scenario: Typing in a task
+- **WHEN** I type "n" in the capture box or a task field
+- **THEN** the letter goes into that field and nothing else happens
 
 ### Requirement: Leave the message box
 Pressing `Esc` in the message box SHALL move focus out of it without clearing the typed text, so the single-key shortcuts work again.
@@ -136,8 +148,12 @@ The shortcut list SHALL be a dialog listing every shortcut. `Esc` or a click out
 - **THEN** the shortcut list opens, then closes, and focus returns to the element that had it
 
 ### Requirement: Window title per view
-The document title SHALL name the current view: "steward" on the intro chat, "steward · <conversation title>" in a conversation (falling back to "Morning brief" or "New chat" as the sidebar does), and "steward · <section>" in Reply drafts, Writing style, Conflicts, Activity and Settings.
+The document title SHALL name the current view: "steward" on the intro chat, "steward · <conversation title>" in a conversation (falling back to "Morning brief" or "New chat" as the sidebar does), and "steward · <section>" in Tasks, Reply drafts, Writing style, Conflicts, Activity and Settings.
 
 #### Scenario: Window menu
 - **WHEN** I open the Activity timeline in the installed Mac app
 - **THEN** the window title, and its entry in the Window menu, read "steward · Activity"
+
+#### Scenario: Tasks window title
+- **WHEN** I open the Tasks page, with or without filters
+- **THEN** the window title reads "steward · Tasks"

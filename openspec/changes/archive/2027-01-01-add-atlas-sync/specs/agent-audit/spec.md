@@ -9,6 +9,10 @@ A task capture SHALL be recorded as an agent run with trigger `capture`. Each ti
 - **WHEN** a capture finishes
 - **THEN** one run record exists with trigger `capture`, its outcome, tokens and cost, and no pasted text or task title
 
+#### Scenario: Time block check without the model
+- **WHEN** a scheduled time block check finishes
+- **THEN** one job record exists with its outcome, and no run record, because no model was called
+
 #### Scenario: Sync without the model
 - **WHEN** a scheduled Atlas sync finishes
 - **THEN** one job record exists with its outcome, and no run record, because no model was called

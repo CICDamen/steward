@@ -22,6 +22,8 @@ Notifications SHALL use only these templates:
 - `brief_ready`: "Your morning brief is ready"
 - `calendar_conflict`: "You have overlapping events today"
 - `drafts_ready`: "New reply drafts are ready"
+- `google_signin`: "Google needs a new sign-in"
+- `atlas_signin`: "Atlas needs a new sign-in"
 - `test`: "Notifications are working"
 
 No template SHALL include event titles, names, senders, subjects, draft counts or model output.
@@ -35,7 +37,7 @@ No template SHALL include event titles, names, senders, subjects, draft counts o
 - **THEN** it shows no sender, subject or count, and opens the latest run summary in the app
 
 ### Requirement: Calendar conflict alert
-The system SHALL check today's calendar for overlapping events on a configured schedule (default every 30 minutes, 06:00 to 22:00 local time). It SHALL send `calendar_conflict` when it finds a conflict that has not yet been notified. All-day events, declined events and events marked free SHALL be excluded.
+The system SHALL check today's calendar for overlapping events on a configured schedule (default every 30 minutes, 06:00 to 22:00 local time). It SHALL send `calendar_conflict` when it finds a conflict that has not yet been notified. All-day events, declined events, events marked free and steward's own time blocks SHALL be excluded.
 
 #### Scenario: New conflict
 - **WHEN** a newly accepted meeting overlaps an existing meeting today
@@ -47,6 +49,10 @@ The system SHALL check today's calendar for overlapping events on a configured s
 
 #### Scenario: Declined overlap
 - **WHEN** an overlapping event is one I declined
+- **THEN** no conflict is reported
+
+#### Scenario: Meeting over a time block
+- **WHEN** a meeting overlaps one of steward's time blocks
 - **THEN** no conflict is reported
 
 ### Requirement: Conflicts visible in app
@@ -62,3 +68,53 @@ Conflict detection SHALL be computed from calendar data by deterministic code, w
 #### Scenario: Model unavailable
 - **WHEN** the model API is unreachable during a scheduled check
 - **THEN** conflict detection and notification still work
+
+### Requirement: Google sign-in alert
+When a scheduled calendar read (the conflict check or the time-block check) fails because Google access has expired or was revoked, the system SHALL send `google_signin` once. It SHALL NOT send it again until a later scheduled calendar read succeeds. If the push can't be delivered, the next failing read SHALL try again. The check SHALL NOT involve the model.
+
+#### Scenario: Sign-in expires
+- **WHEN** the conflict check finds that Google access has expired
+- **THEN** one `google_signin` push is sent, and tapping it opens Settings
+
+#### Scenario: Still expired at the next check
+- **WHEN** the next conflict check or time-block check still finds Google access expired
+- **THEN** no further `google_signin` push is sent
+
+#### Scenario: Signed in again
+- **WHEN** I sign in to Google again, a scheduled calendar read succeeds, and access later expires again
+- **THEN** one new `google_signin` push is sent
+
+#### Scenario: Other calendar failures
+- **WHEN** a scheduled calendar read fails because Google couldn't be reached or rate-limited the request
+- **THEN** no `google_signin` push is sent
+
+#### Scenario: Push not delivered
+- **WHEN** the `google_signin` push fails to send
+- **THEN** the next scheduled read that finds Google access expired sends it again
+
+### Requirement: Atlas sign-in alert
+When an Atlas sync, scheduled or started from the Tasks page, fails because the Atlas sign-in is gone (`auth_expired`), the system SHALL send `atlas_signin` once. It SHALL NOT send it again until a later Atlas sync succeeds. If the push can't be delivered, the next failing sync SHALL try again. The Atlas alert and the Google sign-in alert SHALL each keep their own state. The check SHALL NOT involve the model.
+
+#### Scenario: Sign-in lost
+- **WHEN** an Atlas sync fails with `auth_expired`
+- **THEN** one `atlas_signin` push is sent, and tapping it opens the Tasks page
+
+#### Scenario: Still lost at the next sync
+- **WHEN** the next Atlas sync still fails with `auth_expired`
+- **THEN** no further `atlas_signin` push is sent
+
+#### Scenario: Signed in again
+- **WHEN** I sign in to Atlas again, a sync succeeds, and the sign-in is later lost again
+- **THEN** one new `atlas_signin` push is sent
+
+#### Scenario: Other Atlas failures
+- **WHEN** an Atlas sync fails because Atlas couldn't be reached or answered unexpectedly
+- **THEN** no `atlas_signin` push is sent
+
+#### Scenario: Push not delivered
+- **WHEN** the `atlas_signin` push fails to send
+- **THEN** the next sync that fails with `auth_expired` sends it again
+
+#### Scenario: Separate from Google
+- **WHEN** the Google sign-in alert has been sent and an Atlas sync succeeds
+- **THEN** the Google alert stays suppressed, and the Atlas alert is unaffected by Google reads

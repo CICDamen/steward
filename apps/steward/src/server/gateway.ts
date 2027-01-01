@@ -4,7 +4,7 @@ import type { UserAction } from "./user-action.js";
 
 export type ToolResult = { ok: true; data: unknown } | { ok: false; message: string };
 export type ApproveResult = { ok: true; approvalId: string; expiresAt: string } | { ok: false; message: string };
-export type PushTemplate = "brief_ready" | "drafts_ready" | "calendar_conflict" | "google_signin" | "test";
+export type PushTemplate = "brief_ready" | "drafts_ready" | "calendar_conflict" | "google_signin" | "atlas_signin" | "test";
 
 export interface GatewayClient {
   /** Calls one gateway tool directly (no model), under the given session id. Never throws. */
