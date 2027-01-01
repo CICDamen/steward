@@ -23,6 +23,7 @@ import { createStore } from "./store.js";
 import { createTaskStore } from "./tasks.js";
 import { createTimeBlocks, debounce } from "./time-blocks.js";
 import { atlasSyncJob, createAtlasSync } from "./atlas-sync.js";
+import { createSigninAlert } from "./signin-alert.js";
 import { createStyleStore, pruneStyle } from "./style.js";
 
 function main(): void {
@@ -87,7 +88,8 @@ function main(): void {
   const signinAlert = createGoogleSigninAlert({ db, gateway, log });
   const blocksJob = blocks ? () => timeBlocksJob({ audit, alert: signinAlert, log, blocks }) : undefined;
   const atlas = config.atlas.enabled ? createAtlasSync({ db, tasks, gateway, ownerEmails: config.owner.emails }) : null;
-  const atlasJob = atlas ? atlasSyncJob(audit, atlas, log) : undefined;
+  const atlasSigninAlert = createSigninAlert({ db, gateway, key: "atlas_signin_alerted", template: "atlas_signin", name: "atlas sign-in", log });
+  const atlasJob = atlas ? atlasSyncJob(audit, atlas, log, atlasSigninAlert) : undefined;
   const captureDeps = { tasks, audit, runtime, queryFn, captureDir, log };
   const app = createServer({
     db,

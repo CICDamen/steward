@@ -5,6 +5,7 @@ import { type CalendarFailure, withReason } from "./calendar-failure.js";
 import { CONFLICT_SESSION, type ConflictCheck, checkConflicts } from "./conflicts.js";
 import type { DB } from "./db.js";
 import type { GatewayClient } from "./gateway.js";
+import { createSigninAlert } from "./signin-alert.js";
 import { BLOCKS_SESSION, type BlocksOutcome, type createTimeBlocks } from "./time-blocks.js";
 
 const ALERTED = "google_signin_alerted";
@@ -17,31 +18,11 @@ export interface GoogleSigninAlert {
   observe(read: CalendarRead): Promise<void>;
 }
 
-/**
- * The Google sign-in alert. Plain code, no model. The row in `preferences` is claimed before the push
- * is sent, so two jobs failing together push once; a push that can't be sent gives the row back.
- */
+/** The Google sign-in alert: a calendar read that finds access expired counts as a lost sign-in. */
 export function createGoogleSigninAlert(deps: { db: DB; gateway: GatewayClient; log?: (m: string) => void; now?: () => number }): GoogleSigninAlert {
-  const { db, gateway } = deps;
-  const log = deps.log ?? console.error;
-  const now = deps.now ?? Date.now;
-  const claim = db.prepare("INSERT INTO preferences (key, value, updated_at) VALUES (?, 'sent', ?) ON CONFLICT (key) DO NOTHING");
-  const release = db.prepare("DELETE FROM preferences WHERE key = ?");
+  const alert = createSigninAlert({ ...deps, key: ALERTED, template: "google_signin", name: "google sign-in" });
   return {
-    async observe(read) {
-      if (read.ok) {
-        release.run(ALERTED);
-        return;
-      }
-      if (read.reason !== "auth_expired") return;
-      if (claim.run(ALERTED, now()).changes === 0) return;
-      if (await gateway.sendPush("google_signin")) {
-        log("google sign-in: expired, notification sent");
-      } else {
-        release.run(ALERTED);
-        log("google sign-in: expired, notification failed; trying again at the next check");
-      }
-    },
+    observe: (read) => alert.observe(read.ok ? "ok" : read.reason === "auth_expired" ? "expired" : "other"),
   };
 }
 

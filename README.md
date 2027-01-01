@@ -64,6 +64,11 @@ To turn it on:
 3. Give both pods Atlas's address as `STEWARD_ATLAS_URL` from a Secret, set `atlas.enabled: true` in `steward.yaml`, and
    restart both pods.
 
+When Atlas ends the sign-in, which has happened after about two days, the Tasks page says so and steward pushes
+"Atlas needs a new sign-in" once. To fix it, run `auth:atlas` again, replace the `gateway-atlas` Secret and restart the
+gateway, as in [apps/gateway/README.md](apps/gateway/README.md#atlas-tools). Why it ends:
+[docs/spike-atlas-signin.md](docs/spike-atlas-signin.md#conclusion).
+
 Details: [apps/steward/README.md](apps/steward/README.md#atlas-sync).
 
 ## Capabilities

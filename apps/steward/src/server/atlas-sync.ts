@@ -16,6 +16,7 @@ import {
 } from "./atlas-fields.js";
 import type { AuditLog } from "./audit/log.js";
 import { recordJob } from "./audit/record.js";
+import type { SigninAlert } from "./signin-alert.js";
 import type { DB } from "./db.js";
 import type { GatewayClient } from "./gateway.js";
 import { type Task, type TaskInput, type TaskStore, cleanLine, nameKey } from "./tasks.js";
@@ -549,6 +550,12 @@ export function createAtlasSync(deps: AtlasSyncDeps) {
 
 export type AtlasSync = ReturnType<typeof createAtlasSync>;
 
-/** One sync recorded as an `atlas_sync` job; a failed read is an error with its category as detail. */
-export const atlasSyncJob = (audit: AuditLog, atlas: AtlasSync, log?: (m: string) => void) => () =>
-  recordJob(audit, "atlas_sync", ATLAS_SESSION, atlas.sync, (r) => ({ outcome: r.ok ? "ok" : "error", detail: r.ok ? null : r.error }), log);
+/**
+ * One sync recorded as an `atlas_sync` job; a failed read is an error with its category as detail.
+ * The sign-in alert hears of every finished sync: only `auth_expired` counts as a lost sign-in.
+ */
+export const atlasSyncJob = (audit: AuditLog, atlas: AtlasSync, log?: (m: string) => void, alert?: SigninAlert) => async () => {
+  const r = await recordJob(audit, "atlas_sync", ATLAS_SESSION, atlas.sync, (r) => ({ outcome: r.ok ? "ok" : "error", detail: r.ok ? null : r.error }), log);
+  await alert?.observe(r.ok ? "ok" : r.error === "auth_expired" ? "expired" : "other");
+  return r;
+};

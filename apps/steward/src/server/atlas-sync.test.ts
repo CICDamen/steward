@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createAuditLog } from "./audit/log.js";
 import { atlasErrorCode, atlasSyncJob, createAtlasSync } from "./atlas-sync.js";
 import { type DB, openDb } from "./db.js";
+import { createSigninAlert } from "./signin-alert.js";
 import { type TaskStore, createTaskStore } from "./tasks.js";
 import { BOARD, boardTask, fakeAtlas, personal } from "../test/atlas-fake.js";
 
@@ -264,6 +265,63 @@ describe("recording", () => {
       { job: "atlas_sync", session_id: "scheduler:atlas_sync", outcome: "error", detail: "unavailable" },
     ]);
     expect(sync.lastSuccessAt()).toEqual(expect.any(Number));
+  });
+});
+
+describe("Atlas sign-in alert", () => {
+  const EXPIRED = "auth_expired: Atlas needs a new sign-in.";
+  function alerted(works = { value: true }) {
+    const sent: string[] = [];
+    const gateway = { sendPush: async (t: "atlas_signin") => (works.value ? (sent.push(t), true) : false) };
+    const alert = createSigninAlert({ db, gateway, key: "atlas_signin_alerted", template: "atlas_signin", name: "atlas sign-in", log: () => {} });
+    return { sent, job: atlasSyncJob(createAuditLog(db), sync, () => {}, alert) };
+  }
+
+  it("pushes once when a sync finds the sign-in gone, not again while it stays gone", async () => {
+    const { sent, job } = alerted();
+    fake.atlas.fail = { atlas_my_tasks: EXPIRED };
+    await job();
+    await job();
+    expect(sent).toEqual(["atlas_signin"]);
+  });
+
+  it("pushes again after a sync worked and the sign-in was lost again", async () => {
+    const { sent, job } = alerted();
+    fake.atlas.fail = { atlas_my_tasks: EXPIRED };
+    await job();
+    fake.atlas.fail = {};
+    await job();
+    fake.atlas.fail = { atlas_my_tasks: EXPIRED };
+    await job();
+    expect(sent).toEqual(["atlas_signin", "atlas_signin"]);
+  });
+
+  it.each(["unavailable: Atlas could not be reached.", "unexpected_result: Atlas answered in an unexpected shape."])("never pushes for %s", async (failure) => {
+    const { sent, job } = alerted();
+    fake.atlas.fail = { atlas_my_tasks: failure };
+    await job();
+    expect(sent).toEqual([]);
+  });
+
+  it("tries again at the next failing sync when the push could not be sent", async () => {
+    const works = { value: false };
+    const { sent, job } = alerted(works);
+    fake.atlas.fail = { atlas_my_tasks: EXPIRED };
+    await job();
+    works.value = true;
+    await job();
+    expect(sent).toEqual(["atlas_signin"]);
+  });
+
+  it("keeps its own flag, apart from the Google alert", async () => {
+    const { sent, job } = alerted();
+    db.prepare("INSERT INTO preferences (key, value, updated_at) VALUES ('google_signin_alerted', 'sent', 0)").run();
+    fake.atlas.fail = { atlas_my_tasks: EXPIRED };
+    await job();
+    fake.atlas.fail = {};
+    await job();
+    expect(sent).toEqual(["atlas_signin"]);
+    expect(db.prepare("SELECT key FROM preferences WHERE key LIKE '%_signin_alerted'").all()).toEqual([{ key: "google_signin_alerted" }]);
   });
 });
 
