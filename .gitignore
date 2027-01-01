@@ -16,6 +16,3 @@ google-refresh-token
 
 # Atlas sign-in written by auth:atlas (a refresh token)
 atlas-credential.json
-# Atlas sign-in check state (tokens), docs/spike-atlas-signin.md
-atlas-*state.json
-atlas-*state.json.tmp
