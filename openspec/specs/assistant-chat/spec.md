@@ -141,7 +141,7 @@ A finished assistant reply SHALL keep a compact row of icons for the tools used 
 - **THEN** no tool row is shown
 
 ### Requirement: Hamburger navigation
-The header SHALL show only a menu button, the steward brand, a settings button with a gear icon and a new-chat button, with no text links. The menu button SHALL open a drawer that holds the steward brand, New chat, Today's brief, Reply drafts, the recent chats, Activity and Settings. The drawer SHALL close when I pick an entry, tap outside it, or press Escape.
+The header SHALL show only a menu button, the steward brand, a settings button with a gear icon and a new-chat button, with no text links. The menu button SHALL open a drawer that holds the steward brand, New chat, Today's brief, Tasks, Reply drafts, the recent chats, Activity and Settings. The drawer SHALL close when I pick an entry, tap outside it, or press Escape.
 
 #### Scenario: Open a recent conversation
 - **WHEN** I tap the menu button and then a recent conversation
@@ -154,6 +154,10 @@ The header SHALL show only a menu button, the steward brand, a settings button w
 #### Scenario: Accessible menu button
 - **WHEN** a screen reader reads the menu button
 - **THEN** it announces a "Menu" label and whether the drawer is expanded
+
+#### Scenario: Open tasks
+- **WHEN** I open the menu and tap "Tasks"
+- **THEN** the drawer closes and the Tasks page opens without a full page reload
 
 ### Requirement: Intro chat on the home page
 The home page SHALL open as a conversation. It shows a greeting from steward that fits the time of day in the configured time zone, and uses the owner's first name when one is configured. Under the greeting are tappable suggestions and a message composer. Showing the greeting SHALL NOT call the model.

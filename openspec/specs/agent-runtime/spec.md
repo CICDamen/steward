@@ -7,7 +7,7 @@ Defines how steward runs the Claude agent: isolated from local Claude Code confi
 ## Requirements
 
 ### Requirement: Gateway tools only
-The agent SHALL have no built-in tools such as shell, file access, web fetch or web search. Its only tools SHALL be those the gateway exposes over MCP, plus the SDK's `StructuredOutput` tool on runs that set an output schema. `StructuredOutput` runs nothing; it only returns the run's JSON to steward.
+The agent SHALL have no built-in tools such as shell, file access, web fetch or web search. Its only tools SHALL be those the gateway offers to the agent over MCP, plus the SDK's `StructuredOutput` tool on runs that set an output schema. `StructuredOutput` runs nothing; it only returns the run's JSON to steward.
 
 #### Scenario: Built-in tool unavailable
 - **WHEN** the model attempts to call a built-in tool such as Bash, Read, WebFetch or WebSearch
@@ -23,7 +23,11 @@ The agent SHALL have no built-in tools such as shell, file access, web fetch or 
 
 #### Scenario: Gateway tools available
 - **WHEN** a chat session starts
-- **THEN** the agent's tool list contains exactly the gateway's registered tools
+- **THEN** the agent's tool list contains exactly the tools the gateway offers to the agent, and none of its app-only tools
+
+#### Scenario: Capture run
+- **WHEN** a task capture run starts
+- **THEN** it isn't connected to the gateway's tools, and it can only return its structured output
 
 ### Requirement: No ambient configuration
 The agent SHALL NOT load user, project or local Claude Code settings, CLAUDE.md files, auto memory, plugins, claude.ai connectors or `.mcp.json`.

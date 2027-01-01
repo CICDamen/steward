@@ -11,7 +11,7 @@
 
 - [x] 2.1 Add the `/tasks` route, a Tasks entry with its own icon in `MenuPanel`, `g` then `t` in `SHORTCUTS`, and "Tasks" in `sectionLabel` (design D10). Verify with tests for the entry in the drawer and the sidebar, the shortcut, the title, and a deep link to `/tasks` returning the app shell.
 - [x] 2.2 Build the grouped list with ordering, the overdue mark, finish with Undo, and filters kept in the address. Verify with component tests for grouping, ordering, overdue in the configured time zone, and filters after a reload.
-- [ ] 2.3 Build the task form (all fields, project and label pickers, delete with confirmation) and project and label management. Verify with component tests, and by hand at 360, 900 and 1280 px in light and dark mode, and in the installed Mac app.
+- [x] 2.3 Build the task form (all fields, project and label pickers, delete with confirmation) and project and label management. Verify with component tests, and by hand at 360, 900 and 1280 px in light and dark mode, and in the installed Mac app.
 - [x] 2.4 Group the list by when tasks are due, with a switch to projects, and add a task from its title alone. Verify with tests for the group edges, the row's project and the address.
 - [x] 2.5 Suggest free times for a task and open Google Calendar with the event filled in. Verify with tests for gaps, weekends, days off, a clock change, the due date and an unreadable calendar.
 
@@ -22,8 +22,8 @@
 - [x] 3.3 Implement the capture run (design D5): prompt, output schema, no tools, `persistSession: false`, temporary config directory removed afterwards and at startup, and checks on projects, labels, dates and count. Verify with stubbed runs for messy notes, no tasks, an unknown project, a relative date, over 20 drafts and an embedded instruction.
 - [x] 3.4 Add `POST /api/tasks/capture` with limits on size, count and image signature, and `POST /api/tasks/batch` to save reviewed drafts in one transaction. Verify with route tests for each limit, each error kind, and a failed save that stores nothing.
 - [x] 3.5 Add a test that searches the data directory, database and logs for the text and image bytes of a capture, after both a success and a failure. Verify that it finds nothing.
-- [ ] 3.6 Build the capture box (paste, drop, file and camera picker, scaling in the browser) and the review list. Verify with component tests that failed captures keep the input and both switches start off, with a unit test that a paste into a field starts no capture, and by hand with a real screenshot on a phone and in the installed Mac app.
-- [ ] 3.7 Run ten real captures (Dutch and English, text and screenshots) and tune the prompt. Verify that no draft has an invented due date or project, and document capture in `apps/steward/README.md`.
+- [x] 3.6 Build the capture box (paste, drop, file and camera picker, scaling in the browser) and the review list. Verify with component tests that failed captures keep the input and both switches start off, with a unit test that a paste into a field starts no capture, and by hand with a real screenshot on a phone and in the installed Mac app.
+- [x] 3.7 Run ten real captures (Dutch and English, text and screenshots) and tune the prompt. Verify that no draft has an invented due date or project, and document capture in `apps/steward/README.md`.
 
 ## 4. App-only tools in the gateway
 
@@ -52,8 +52,8 @@
 
 ## 8. Rollout
 
-- [ ] 8.1 Add the app token Secret and the `timeBlocks` config to `homelab-k3s`, and deploy with time blocking off. Verify that `/readyz` is OK on both pods, and that adding and capturing tasks works on my phone.
-- [ ] 8.2 Run `auth:google` again, replace the Secret and enable time blocking. Verify over two working days that blocks avoid meetings, that one moves when I accept a meeting over it, that a colleague sees only "busy", and that no one gets an invitation or update.
+- [x] 8.1 Add the app token Secret and the `timeBlocks` config to `homelab-k3s`, and deploy with time blocking off. Verify that `/readyz` is OK on both pods, and that adding and capturing tasks works on my phone.
+- [x] 8.2 Run `auth:google` again, replace the Secret and enable time blocking. Verify over two working days that blocks avoid meetings, that one moves when I accept a meeting over it, that a colleague sees only "busy", and that no one gets an invitation or update.
 
 ## Workflow follow-up
 
