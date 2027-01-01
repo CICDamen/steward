@@ -262,7 +262,7 @@ describe("capture", () => {
 
   it("is a dialog that opens with the pasted text", () => {
     const h = html(<CaptureDialog initial={{ text: "buy paint", files: [] }} projects={projects} labels={labels} onSave={later} onManual={noop} onClose={noop} />);
-    expect(h).toMatch(/^<dialog class="modal"/);
+    expect(h).toMatch(/^<dialog class="modal full-screen"/);
     expect(h).toContain("buy paint</textarea>");
   });
 
