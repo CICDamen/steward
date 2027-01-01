@@ -12,7 +12,7 @@ const mailHandler = vi.fn(async () => [{ subject: "hi" }]);
 const sendHandler = vi.fn(async () => ({ sent: true }));
 const blockHandler = vi.fn(async () => ({ placed: true }));
 const brokenHandler = vi.fn(async (): Promise<unknown> => {
-  throw new ToolError("auth_expired", "Google access needs to be re-authorized.");
+  throw new ToolError("auth_expired", "Google access needs to be re-authorized.", "refresh refused: 400 invalid_grant");
 });
 
 const tools = [
@@ -185,12 +185,12 @@ describe("MCP endpoint", () => {
     await b.close();
   });
 
-  it("returns a categorised error for a failing tool and audits the outcome", async () => {
+  it("returns a categorised error for a failing tool and audits the outcome with its detail, which the caller never sees", async () => {
     const c = await client("s3");
     const r = await c.callTool({ name: "broken", arguments: {} });
     expect(r.isError).toBe(true);
     expect(text(r)).toBe("auth_expired: Google access needs to be re-authorized.");
-    expect(auditRows(gw.db).at(-1)).toMatchObject({ kind: "tool_outcome", outcome: "error:auth_expired" });
+    expect(auditRows(gw.db).at(-1)).toMatchObject({ kind: "tool_outcome", outcome: "error:auth_expired", detail: "refresh refused: 400 invalid_grant" });
     await c.close();
   });
 

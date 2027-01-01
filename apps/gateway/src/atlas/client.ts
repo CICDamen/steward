@@ -1,7 +1,7 @@
 // The gateway's only way to reach Atlas (design D5). `call` is the one function that sends an Atlas
 // operation: it refuses anything outside ATLAS_OPERATIONS before a request is made, parses every
 // answer with the caller's schema and turns failures into safe tool error categories. Atlas content
-// never appears in an error message.
+// never appears in an error message; only the audit log keeps why Atlas refused a token refresh.
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -31,8 +31,31 @@ const MESSAGES: Record<AtlasErrorCategory, string> = {
   operation_refused: "That Atlas operation is not one steward may use.",
 };
 
-export function atlasError(category: AtlasErrorCategory): ToolError {
-  return new ToolError(category, MESSAGES[category]);
+export function atlasError(category: AtlasErrorCategory, detail?: string): ToolError {
+  return new ToolError(category, MESSAGES[category], detail);
+}
+
+const isRefresh = (init: RequestInit | undefined): boolean =>
+  typeof init?.body === "string" || init?.body instanceof URLSearchParams
+    ? new URLSearchParams(init.body).get("grant_type") === "refresh_token"
+    : false;
+
+/**
+ * Why Atlas refused a token refresh, for the audit log: the HTTP status, the OAuth error code and at
+ * most 200 characters of its description, with anything token-shaped removed.
+ */
+export function refusalDetail(status: number, body: unknown): string {
+  const b = (typeof body === "object" && body !== null ? body : {}) as { error?: unknown; error_description?: unknown };
+  const code = typeof b.error === "string" && /^[a-z_]{1,64}$/.test(b.error) ? b.error : "unknown_error";
+  const text =
+    typeof b.error_description === "string"
+      ? b.error_description
+          .replace(/[^\x20-\x7e]/g, " ")
+          .replace(/[A-Za-z0-9._~+/=-]{24,}/g, "[removed]")
+          .slice(0, 200)
+          .trim()
+      : "";
+  return `refresh refused: ${status} ${code}${text ? ` (${text})` : ""}`;
 }
 
 /** Sorts an error Atlas wrote in plain text. Only the category leaves this function, never the text. */
@@ -65,13 +88,21 @@ const signInLost = (e: unknown): boolean =>
 
 export function createAtlasClient(opts: AtlasClientOptions): AtlasClient {
   let connecting: Promise<Client> | undefined;
+  // The SDK drops Atlas's answer when a refresh is refused; this fetch keeps why, for the audit log.
+  let refusal: string | undefined;
+  const base: FetchLike = opts.fetchFn ?? fetch;
+  const watched: FetchLike = async (url, init) => {
+    const res = await base(url, init);
+    if (!res.ok && isRefresh(init)) refusal = refusalDetail(res.status, await res.clone().json().catch(() => undefined));
+    return res;
+  };
 
   const connect = (): Promise<Client> => {
     connecting ??= (async () => {
       const client = new Client({ name: CLIENT_NAME, version: "0.1.0" });
       const transport = new StreamableHTTPClientTransport(new URL(opts.url), {
         authProvider: opts.credentials,
-        ...(opts.fetchFn ? { fetch: opts.fetchFn } : {}),
+        fetch: watched,
       });
       await client.connect(transport);
       return client;
@@ -97,6 +128,7 @@ export function createAtlasClient(opts: AtlasClientOptions): AtlasClient {
       if (opts.credentials.status().state !== "signed_in") throw atlasError("auth_expired");
 
       let result: Awaited<ReturnType<Client["callTool"]>>;
+      refusal = undefined;
       try {
         const client = await connect();
         result = await client.callTool({ name: op, arguments: args }, undefined, {
@@ -105,7 +137,7 @@ export function createAtlasClient(opts: AtlasClientOptions): AtlasClient {
         });
       } catch (e) {
         await drop();
-        throw atlasError(signInLost(e) ? "auth_expired" : "unavailable");
+        throw signInLost(e) ? atlasError("auth_expired", refusal) : atlasError("unavailable");
       }
 
       const text = (result.content as { type: string; text?: string }[] | undefined)?.find((c) => c.type === "text")?.text ?? "";
