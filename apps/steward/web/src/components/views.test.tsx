@@ -59,14 +59,27 @@ describe("BriefView", () => {
     expect(h).toContain('<span class="agenda-title">Dentist</span>');
   });
 
-  it("opens mail and chat items, and their apps from the headings", () => {
+  it("opens mail and chat items, and their apps from the folded rows", () => {
     const mail = [{ sender: "Alex", gist: "Contract", link: "https://mail.google.com/mail/u/0/#all/t1" }, { sender: "Sam", gist: "Slides" }];
     const chat = [{ sender: "Jo", space: "Direct message", gist: "Lunch?", link: "https://chat.google.com/dm/x" }];
     const h = html(<BriefView brief={{ ...BRIEF, mail, chat }} />);
     expect(h).toMatch(/href="https:\/\/mail\.google\.com\/mail\/u\/0\/#all\/t1"[^>]*title="Open in Gmail">Alex</);
     expect(h).toMatch(/href="https:\/\/chat\.google\.com\/dm\/x"[^>]*title="Open in Google Chat">Jo</);
     expect(h).toContain("<strong>Sam</strong>");
-    expect(h).toMatch(/#inbox"[^>]*>Mail</);
+    expect(h).toMatch(/#inbox"[^>]*>Open in Gmail</);
+  });
+
+  it("folds mail and chat into rows that name who is waiting, and keeps empty ones as rows that don't open", () => {
+    const mail = [{ sender: "Alex", gist: "Contract" }, { sender: "Sam", gist: "Slides" }, { sender: "Alex", gist: "Invoice" }];
+    const h = html(<BriefView brief={{ ...BRIEF, mail, chat: [] }} now={MORNING} />);
+    expect(h).toContain('<div class="fold-group"><details class="brief-section fold-section"><summary>');
+    expect(h).toMatch(/fold-preview">Alex, Sam</);
+    expect(h).toMatch(/brief-count">3</);
+    expect(h).toContain('<section class="brief-section fold-static" data-state="empty">');
+    expect(h).not.toContain("<details open");
+    const failed = html(<BriefView brief={{ ...BRIEF, mail, sourceErrors: ["mail"] }} now={MORNING} />);
+    expect(failed).toContain('data-state="failed"');
+    expect(failed).not.toContain("fold-preview");
   });
 
   it("renders every section, events in order, conflicts marked", () => {
@@ -88,6 +101,16 @@ describe("BriefView", () => {
     expect(s).toContain("AlexWants the review moved to Thursday");
     expect(s).toContain("Nothing waiting."); // empty chat section is shown, not omitted
     expect(s.indexOf("Reply to Alex before standup.")).toBeLessThan(s.indexOf("Today"));
+  });
+
+  it("folds all-day events into one closed row that previews the accepted ones", () => {
+    const day = (id: string, title: string, declined = false) => ({ ...event(id, title, "00:00", "00:00"), start: "2026-12-28", end: "2026-12-29", allDay: true, declined });
+    const brief = { ...BRIEF, events: [day("h", "Holiday"), day("o", "Office closed"), day("k", "Koen away", true), ...BRIEF.events.slice(1)] };
+    const out = html(<BriefView brief={brief} now={MORNING} />);
+    expect(out).toContain('<details class="all-day"><summary>');
+    expect(out).toMatch(/all-day-count">3</);
+    expect(out).toMatch(/all-day-preview">Holiday · Office closed</);
+    expect(out.match(/<li data-state="declined">/g)).toHaveLength(1);
   });
 
   it("dims finished events and shows events that cross midnight", () => {
