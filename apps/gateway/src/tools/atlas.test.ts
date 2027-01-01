@@ -1,7 +1,7 @@
 import { parseConfig } from "@steward/config";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { ATLAS_OPERATION_REFUSED, type AtlasClient, createAtlasClient } from "../atlas/client.js";
+import { ATLAS_OPERATION_REFUSED, type AtlasClient, createAtlasClient, refusalDetail } from "../atlas/client.js";
 import { AtlasCredentials, type AtlasSecret } from "../atlas/credential.js";
 import { ATLAS_TASKS, type FakeAtlas, startFakeAtlas } from "../atlas/fixtures.js";
 import { signInToAtlas } from "../atlas/sign-in.js";
@@ -153,12 +153,27 @@ describe("Atlas tools", () => {
     await run("atlas_my_tasks", {});
     atlas.revokeRefreshTokens();
     atlas.clock.now += 3600_000; // the access token expired too
-    expect((await failure(run("atlas_my_tasks", {}))).category).toBe("auth_expired");
+    const lost = await failure(run("atlas_my_tasks", {}));
+    expect(lost.category).toBe("auth_expired");
+    expect(lost.detail).toBe("refresh refused: 400 invalid_grant (refresh token revoked)");
+    expect(lost.message).not.toContain("revoked");
     const callsBefore = atlas.calls.length;
     const grantsBefore = atlas.refreshGrants;
-    expect((await failure(run("atlas_task", { id: PERSONAL.id }))).category).toBe("auth_expired");
+    const later = await failure(run("atlas_task", { id: PERSONAL.id }));
+    expect(later.category).toBe("auth_expired");
+    expect(later.detail).toBeUndefined();
     expect(atlas.calls.length).toBe(callsBefore);
     expect(atlas.refreshGrants).toBe(grantsBefore);
+  });
+
+  it("keeps only the error code and a short description of a refused refresh, with nothing token-shaped", () => {
+    const token = "rt_4f9a2b7c1d8e3f6a0b5c9d2e7f1a4b8c";
+    expect(refusalDetail(400, { error: "invalid_grant", error_description: `refresh token ${token} expired` })).toBe(
+      "refresh refused: 400 invalid_grant (refresh token [removed] expired)",
+    );
+    expect(refusalDetail(401, { error: `bad ${token}` })).toBe("refresh refused: 401 unknown_error");
+    expect(refusalDetail(503, undefined)).toBe("refresh refused: 503 unknown_error");
+    expect(refusalDetail(400, { error: "invalid_grant", error_description: "x ".repeat(300) }).length).toBeLessThanOrEqual(240);
   });
 
   it("without a Secret, the Atlas tools answer auth_expired and Atlas is never contacted", async () => {

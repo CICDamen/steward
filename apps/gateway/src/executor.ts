@@ -111,6 +111,7 @@ export function createExecutor({ db, registry, now = Date.now, log = console.err
           argsHash: hash,
           outcome: `error:${category}`,
           tainted: d.session.tainted,
+          detail: e instanceof ToolError ? (e.detail ?? null) : null,
         });
         const message = e instanceof ToolError ? e.message : "The tool failed unexpectedly.";
         return { ok: false, verdict: "error", message: `${category}: ${message}` };

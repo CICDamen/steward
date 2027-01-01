@@ -11,6 +11,8 @@ export class ToolError extends Error {
   constructor(
     public readonly category: string,
     message: string,
+    /** Non-sensitive detail for the audit log only; the caller never sees it. */
+    public readonly detail?: string,
   ) {
     super(message);
     this.name = "ToolError";
