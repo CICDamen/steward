@@ -62,6 +62,12 @@ describe("Atlas on the task list", () => {
     expect(h).toMatch(/^Atlas needs a new sign-in\. Run auth:atlas .*Tasks keep working in steward meanwhile\. Last synced with Atlas:/);
     expect(html(<AtlasLine status={{ ...atlas, problem: "unavailable" }} />)).toContain('role="alert"');
   });
+
+  it("offers Sync now, also after a failed sync, and only when the page can sync", () => {
+    expect(text(html(<AtlasLine status={atlas} onSync={later} />))).toMatch(/Last synced with Atlas: .* Sync now$/);
+    expect(text(html(<AtlasLine status={{ ...atlas, problem: "unavailable" }} onSync={later} />))).toMatch(/Sync now$/);
+    expect(html(<AtlasLine status={atlas} />)).not.toContain("Sync now");
+  });
 });
 
 describe("share to Atlas board", () => {

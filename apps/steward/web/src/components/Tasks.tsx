@@ -294,14 +294,28 @@ export function BlocksLine({ status }: { status: TimeBlockStatus }) {
   return text ? <p className="notice">{text}</p> : null;
 }
 
-export function AtlasLine({ status }: { status: NonNullable<AtlasStatus> }) {
+/** The Atlas line, with Sync now: it brings in what changed in Atlas without waiting for the next sync. */
+export function AtlasLine({ status, onSync }: { status: NonNullable<AtlasStatus>; onSync?: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
   const text = atlasSyncText(status.lastSyncAt, status.problem);
+  const sync = onSync && (
+    <>
+      {" "}
+      <button type="button" className="link" disabled={busy} onClick={() => (setBusy(true), void onSync().finally(() => setBusy(false)))}>
+        {busy ? "Syncing…" : "Sync now"}
+      </button>
+    </>
+  );
   return status.problem ? (
     <p className="notice" role="alert">
       {text}
+      {sync}
     </p>
   ) : (
-    <p className="muted small">{text}</p>
+    <p className="muted small">
+      {text}
+      {sync}
+    </p>
   );
 }
 
@@ -534,7 +548,7 @@ export function TasksPage({ search }: { search: string }) {
         <>
           <TaskFilterBar filters={filters} projects={data.projects} labels={data.labels} atlas={!!data.atlas} onChange={(f) => navigate(`/tasks${filterQuery(f)}`)} />
           <BlocksLine status={data.timeBlocks} />
-          {data.atlas && <AtlasLine status={data.atlas} />}
+          {data.atlas && <AtlasLine status={data.atlas} onSync={() => syncAtlas()} />}
           <TaskGroups
             {...data}
             filtered={query !== ""}
