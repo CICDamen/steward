@@ -59,14 +59,27 @@ describe("BriefView", () => {
     expect(h).toContain('<span class="agenda-title">Dentist</span>');
   });
 
-  it("opens mail and chat items, and their apps from the headings", () => {
+  it("opens mail and chat items, and their apps from the folded rows", () => {
     const mail = [{ sender: "Alex", gist: "Contract", link: "https://mail.google.com/mail/u/0/#all/t1" }, { sender: "Sam", gist: "Slides" }];
     const chat = [{ sender: "Jo", space: "Direct message", gist: "Lunch?", link: "https://chat.google.com/dm/x" }];
     const h = html(<BriefView brief={{ ...BRIEF, mail, chat }} />);
     expect(h).toMatch(/href="https:\/\/mail\.google\.com\/mail\/u\/0\/#all\/t1"[^>]*title="Open in Gmail">Alex</);
     expect(h).toMatch(/href="https:\/\/chat\.google\.com\/dm\/x"[^>]*title="Open in Google Chat">Jo</);
     expect(h).toContain("<strong>Sam</strong>");
-    expect(h).toMatch(/#inbox"[^>]*>Mail</);
+    expect(h).toMatch(/#inbox"[^>]*>Open in Gmail</);
+  });
+
+  it("folds mail and chat into rows that name who is waiting, and keeps empty ones as rows that don't open", () => {
+    const mail = [{ sender: "Alex", gist: "Contract" }, { sender: "Sam", gist: "Slides" }, { sender: "Alex", gist: "Invoice" }];
+    const h = html(<BriefView brief={{ ...BRIEF, mail, chat: [] }} now={MORNING} />);
+    expect(h).toContain('<div class="fold-group"><details class="brief-section fold-section"><summary>');
+    expect(h).toMatch(/fold-preview">Alex, Sam</);
+    expect(h).toMatch(/brief-count">3</);
+    expect(h).toContain('<section class="brief-section fold-static" data-state="empty">');
+    expect(h).not.toContain("<details open");
+    const failed = html(<BriefView brief={{ ...BRIEF, mail, sourceErrors: ["mail"] }} now={MORNING} />);
+    expect(failed).toContain('data-state="failed"');
+    expect(failed).not.toContain("fold-preview");
   });
 
   it("renders every section, events in order, conflicts marked", () => {

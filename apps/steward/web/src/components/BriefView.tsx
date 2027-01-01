@@ -157,6 +157,60 @@ function Person({ name, sub, gist, link, app }: { name: string; sub?: string; gi
   );
 }
 
+/**
+ * Mail or chat as one row of a folded card: closed, it names who is waiting; a tap lists them.
+ * An empty or unreadable source stays a dimmed row that doesn't open, so the page keeps its shape.
+ */
+function SourceFold({ icon, tone, title, app, href, failed, empty, people, senders }: {
+  icon: ReactNode;
+  tone: Tone;
+  title: string;
+  app: string;
+  href: string;
+  failed: ReactNode;
+  empty: string;
+  people: ReactNode[];
+  senders: string[];
+}) {
+  const head = (extra: ReactNode) => (
+    <h3>
+      <span className="brief-section-icon" data-tone={tone}>
+        {icon}
+      </span>
+      {title}
+      {extra}
+    </h3>
+  );
+  if (failed || people.length === 0) {
+    return (
+      <section className="brief-section fold-static" data-state={failed ? "failed" : "empty"}>
+        {head(failed || <p className="brief-empty">{empty}</p>)}
+      </section>
+    );
+  }
+  return (
+    <details className="brief-section fold-section">
+      <summary>
+        {head(
+          <>
+            <span className="fold-preview">{[...new Set(senders)].join(", ")}</span>
+            <span className="brief-count">{people.length}</span>
+            <span className="fold-chevron" aria-hidden="true">
+              <ChevronDownIcon />
+            </span>
+          </>,
+        )}
+      </summary>
+      <ul className="people">{people}</ul>
+      <p className="fold-open-app">
+        <AppLink href={href} app={app}>
+          Open in {app}
+        </AppLink>
+      </p>
+    </details>
+  );
+}
+
 /** All-day events fold into one line, so the timed agenda leads; a tap lists them all. */
 function AllDay({ events }: { events: Brief["events"] }) {
   const accepted = events.filter((e) => !e.declined);
@@ -249,51 +303,34 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
         {!failed.has("calendar") && !brief.firstFreeBlock && <p className="brief-empty">No free block of an hour today.</p>}
       </Section>
 
-      <Section
-        icon={<MailIcon />}
-        tone="red"
-        title={
-          <AppLink href="https://mail.google.com/mail/u/0/#inbox" app="Gmail">
-            Mail
-          </AppLink>
-        }
-        count={failed.has("mail") ? 0 : brief.mail.length}
-      >
-        {failed.has("mail") ? (
-          <Unavailable source="mail" />
-        ) : brief.mail.length === 0 ? (
-          <p className="brief-empty">Nothing important.</p>
-        ) : (
-          <ul className="people">
-            {brief.mail.map((m, i) => (
-              <Person key={i} name={m.sender} gist={m.gist} link={m.link} app="Gmail" />
-            ))}
-          </ul>
-        )}
-      </Section>
-
-      <Section
-        icon={<ChatIcon />}
-        tone="green"
-        title={
-          <AppLink href="https://chat.google.com/" app="Google Chat">
-            Chat
-          </AppLink>
-        }
-        count={failed.has("chat") ? 0 : brief.chat.length}
-      >
-        {failed.has("chat") ? (
-          <Unavailable source="chat" />
-        ) : brief.chat.length === 0 ? (
-          <p className="brief-empty">Nothing waiting.</p>
-        ) : (
-          <ul className="people">
-            {brief.chat.map((m, i) => (
-              <Person key={i} name={m.sender} sub={m.space} gist={m.gist} link={m.link} app="Google Chat" />
-            ))}
-          </ul>
-        )}
-      </Section>
+      <div className="fold-group">
+        <SourceFold
+          icon={<MailIcon />}
+          tone="red"
+          title="Mail"
+          app="Gmail"
+          href="https://mail.google.com/mail/u/0/#inbox"
+          failed={failed.has("mail") && <Unavailable source="mail" />}
+          empty="Nothing important."
+          people={brief.mail.map((m, i) => (
+            <Person key={i} name={m.sender} gist={m.gist} link={m.link} app="Gmail" />
+          ))}
+          senders={brief.mail.map((m) => m.sender)}
+        />
+        <SourceFold
+          icon={<ChatIcon />}
+          tone="green"
+          title="Chat"
+          app="Google Chat"
+          href="https://chat.google.com/"
+          failed={failed.has("chat") && <Unavailable source="chat" />}
+          empty="Nothing waiting."
+          people={brief.chat.map((m, i) => (
+            <Person key={i} name={m.sender} sub={m.space} gist={m.gist} link={m.link} app="Google Chat" />
+          ))}
+          senders={brief.chat.map((m) => m.sender)}
+        />
+      </div>
     </article>
   );
 }
