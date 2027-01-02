@@ -39,6 +39,22 @@ export interface BriefEvent {
   free: boolean;
   /** Opens the event in Google Calendar. Not every stored brief has it. */
   link?: string | null;
+  /** The task this event is steward's planned time for. Not every stored brief has it. */
+  taskId?: string | null;
+}
+/** A task as the brief shows it. */
+export interface BriefTask {
+  id: string;
+  title: string;
+  /** YYYY-MM-DD */
+  dueDate: string | null;
+  priority: "low" | "medium" | "high" | "urgent" | null;
+  done: boolean;
+}
+export interface BriefTasks {
+  items: BriefTask[];
+  /** Qualifying open tasks left out of `items`. */
+  more: number;
 }
 export interface Brief {
   date: string;
@@ -52,6 +68,8 @@ export interface Brief {
   chat: { sender: string; space: string; gist: string; link?: string | null }[];
   suggestion: string;
   sourceErrors: ("calendar" | "mail" | "chat")[];
+  /** The tasks that needed attention when it was written. Briefs stored before tasks were added have none. */
+  tasks?: BriefTasks;
 }
 export interface ConflictEvent {
   id: string;

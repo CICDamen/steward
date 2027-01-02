@@ -1,8 +1,10 @@
-import type { ReactNode } from "react";
-import { CalendarIcon, ChatIcon, ChevronDownIcon, MailIcon, SunIcon, type Tone } from "../icons.js";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { api } from "../api.js";
+import { CalendarIcon, ChatIcon, ChevronDownIcon, MailIcon, SunIcon, TasksIcon, type Tone } from "../icons.js";
 import { link } from "../links.js";
+import { dueText } from "../tasks.js";
 import { useWide } from "../ui-prefs.js";
-import type { Brief, BriefEvent } from "../types.js";
+import type { Brief, BriefEvent, BriefTask, BriefTasks } from "../types.js";
 import { LargeTitle } from "../topbar.js";
 
 /** "2026-12-28T09:30:00+01:00" → "09:30" (times are already in steward's zone). */
@@ -93,7 +95,14 @@ function EventRow({ e, date, past, today }: { e: BriefEvent; date: string; past:
       </div>
       <div className="agenda-body">
         <span className="agenda-title">
-          <EventTitle e={e} />
+          {/* Planned time opens its task in steward, not the block in Google Calendar. */}
+          {e.taskId ? (
+            <a className="app-link" href={taskHref(e.taskId)} onClick={link} title="Open the task">
+              {e.title}
+            </a>
+          ) : (
+            <EventTitle e={e} />
+          )}
         </span>
         <span className="agenda-meta">
           {meta}
@@ -108,6 +117,7 @@ function EventRow({ e, date, past, today }: { e: BriefEvent; date: string; past:
             ))}
           {e.declined && <span className="badge soft">declined</span>}
           {e.free && !e.declined && <span className="badge soft">free</span>}
+          {e.taskId && <span className="badge soft">task</span>}
         </span>
       </div>
     </li>
@@ -148,15 +158,18 @@ function Person({ name, sub, gist, link, app }: { name: string; sub?: string; gi
  * It starts open when asked (on wide windows, where there is room). An empty or unreadable source
  * stays a dimmed row that doesn't open, so the page keeps its shape.
  */
-function SourceFold({ icon, tone, title, app, href, failed, empty, count, preview, open, children }: {
+function SourceFold({ icon, tone, title, footer, failed, empty, count, badge = count, preview, open, children }: {
   icon: ReactNode;
   tone: Tone;
   title: string;
-  app: string;
-  href: string;
+  /** The link under the opened list, to the app the items come from. */
+  footer: ReactNode;
   failed: ReactNode;
   empty: string;
+  /** How many items the opened list has; none makes a row that doesn't open. */
   count: number;
+  /** The number on the row, when it counts something other than the listed items. */
+  badge?: number;
   preview: string;
   open: boolean;
   children: ReactNode;
@@ -183,7 +196,7 @@ function SourceFold({ icon, tone, title, app, href, failed, empty, count, previe
         {head(
           <>
             <span className="fold-preview">{preview}</span>
-            <span className="brief-count">{count}</span>
+            <Count n={badge} />
             <span className="fold-chevron" aria-hidden="true">
               <ChevronDownIcon />
             </span>
@@ -191,11 +204,7 @@ function SourceFold({ icon, tone, title, app, href, failed, empty, count, previe
         )}
       </summary>
       {children}
-      <p className="fold-open-app">
-        <AppLink href={href} app={app}>
-          Open in {app}
-        </AppLink>
-      </p>
+      <p className="fold-open-app">{footer}</p>
     </details>
   );
 }
@@ -219,6 +228,73 @@ export function calendarPreview(brief: Brief, now: number): string {
   const allDay = brief.events.filter((e) => e.allDay);
   const accepted = allDay.filter((e) => !e.declined);
   return (accepted.length > 0 ? accepted : allDay).map((e) => e.title).join(" · ");
+}
+
+/** Opens a task in steward; the same link steward's calendar blocks carry. */
+export const taskHref = (id: string) => `/tasks?task=${encodeURIComponent(id)}`;
+
+/** What the folded tasks row says, e.g. "2 overdue · 3 today · 1 high priority". Finished tasks don't count. */
+export function tasksPreview(tasks: BriefTasks, date: string): string {
+  const open = tasks.items.filter((t) => !t.done);
+  const overdue = open.filter((t) => t.dueDate !== null && t.dueDate < date).length;
+  const today = open.filter((t) => t.dueDate === date).length;
+  const priority = open.length - overdue - today;
+  const parts = [
+    overdue > 0 && `${overdue} overdue`,
+    today > 0 && `${today} today`,
+    priority > 0 && `${priority} high priority`,
+    tasks.more > 0 && `${tasks.more} more`,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : "All done";
+}
+
+function TaskLine({ t, date }: { t: BriefTask; date: string }) {
+  const due = t.dueDate ? dueText(t.dueDate, date) : null;
+  return (
+    <li data-state={t.done ? "done" : undefined}>
+      <a className="app-link" href={taskHref(t.id)} onClick={link}>
+        {t.title}
+      </a>
+      <span className="brief-task-meta">
+        {t.done && <span className="sr-only">done, </span>}
+        {due && <span className={due.overdue && !t.done ? "overdue" : undefined}>{due.text}</span>}
+        {(t.priority === "urgent" || t.priority === "high") && <span className="badge soft">{t.priority}</span>}
+      </span>
+    </li>
+  );
+}
+
+/**
+ * The tasks as they are now, for today's brief only. Null (keep the stored list) on an earlier brief, a brief
+ * stored without tasks, a failed load, or when the server's day is no longer the brief's.
+ */
+export async function loadLiveTasks(brief: Brief, now: number, load: () => Promise<{ date: string } & BriefTasks> = api.briefTasks): Promise<BriefTasks | null> {
+  if (!brief.tasks || localDay(now, brief.timezone) !== brief.date) return null;
+  try {
+    const r = await load();
+    return r.date === brief.date ? { items: r.items, more: r.more } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Loads the live list when the brief opens and again whenever the app comes back into view. */
+function useLiveTasks(brief: Brief): BriefTasks | null {
+  const [live, setLive] = useState<BriefTasks | null>(null);
+  const current = useRef(brief);
+  current.current = brief;
+  useEffect(() => {
+    let alive = true;
+    const refresh = () => void loadLiveTasks(current.current, Date.now()).then((t) => alive && t && setLive(t));
+    const onVisible = () => document.visibilityState === "visible" && refresh();
+    refresh();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      alive = false;
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [brief.date]);
+  return live;
 }
 
 /** All-day events fold into one line, so the timed agenda leads; a tap lists them all. */
@@ -249,10 +325,14 @@ function AllDay({ events }: { events: Brief["events"] }) {
 /**
  * The morning brief. On a phone its sources start folded, so the day fits on one screen; on a wide
  * window they start open, since there is room and the brief is read through once. `wide` overrides the window.
+ * On today's brief the tasks are the current ones; `live` sets them in place of loading.
  */
-export function BriefView({ brief, now = Date.now(), wide }: { brief: Brief; now?: number; wide?: boolean }) {
+export function BriefView({ brief, now = Date.now(), wide, live }: { brief: Brief; now?: number; wide?: boolean; live?: BriefTasks | null }) {
   const wideWindow = useWide();
   const open = wide ?? wideWindow;
+  const loaded = useLiveTasks(brief);
+  // A brief stored before tasks were added has no tasks section, even on its own day.
+  const tasks = brief.tasks && (live ?? loaded ?? brief.tasks);
   const failed = new Set(brief.sourceErrors);
   const allDay = brief.events.filter((e) => e.allDay);
   const rows = agendaRows(brief, now);
@@ -277,8 +357,11 @@ export function BriefView({ brief, now = Date.now(), wide }: { brief: Brief; now
           icon={<CalendarIcon />}
           tone="blue"
           title="Today"
-          app="Google Calendar"
-          href={calendarDayUrl(brief.date)}
+          footer={
+            <AppLink href={calendarDayUrl(brief.date)} app="Google Calendar">
+              Open in Google Calendar
+            </AppLink>
+          }
           failed={failed.has("calendar") && <Unavailable source="calendar" />}
           empty="Nothing on the calendar today."
           count={brief.events.length}
@@ -317,8 +400,11 @@ export function BriefView({ brief, now = Date.now(), wide }: { brief: Brief; now
           icon={<MailIcon />}
           tone="red"
           title="Mail"
-          app="Gmail"
-          href="https://mail.google.com/mail/u/0/#inbox"
+          footer={
+            <AppLink href="https://mail.google.com/mail/u/0/#inbox" app="Gmail">
+              Open in Gmail
+            </AppLink>
+          }
           failed={failed.has("mail") && <Unavailable source="mail" />}
           empty="Nothing important."
           count={brief.mail.length}
@@ -335,8 +421,11 @@ export function BriefView({ brief, now = Date.now(), wide }: { brief: Brief; now
           icon={<ChatIcon />}
           tone="green"
           title="Chat"
-          app="Google Chat"
-          href="https://chat.google.com/"
+          footer={
+            <AppLink href="https://chat.google.com/" app="Google Chat">
+              Open in Google Chat
+            </AppLink>
+          }
           failed={failed.has("chat") && <Unavailable source="chat" />}
           empty="Nothing waiting."
           count={brief.chat.length}
@@ -349,6 +438,37 @@ export function BriefView({ brief, now = Date.now(), wide }: { brief: Brief; now
             ))}
           </ul>
         </SourceFold>
+        {tasks && (
+          <SourceFold
+            icon={<TasksIcon />}
+            tone="violet"
+            title="Tasks"
+            footer={
+              <a href="/tasks" onClick={link}>
+                Open Tasks
+              </a>
+            }
+            failed={false}
+            empty="Nothing due today."
+            count={tasks.items.length + tasks.more}
+            badge={tasks.items.filter((t) => !t.done).length + tasks.more}
+            preview={tasksPreview(tasks, brief.date)}
+            open={open}
+          >
+            <ul className="brief-tasks">
+              {tasks.items.map((t) => (
+                <TaskLine key={t.id} t={t} date={brief.date} />
+              ))}
+            </ul>
+            {tasks.more > 0 && (
+              <p className="brief-more">
+                <a href="/tasks" onClick={link}>
+                  and {tasks.more} more
+                </a>
+              </p>
+            )}
+          </SourceFold>
+        )}
       </div>
     </article>
   );

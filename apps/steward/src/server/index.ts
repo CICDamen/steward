@@ -65,7 +65,8 @@ function main(): void {
   const queryFn = query as QueryFn;
   const log = (m: string) => console.error(m);
 
-  const briefDeps = { db, store, audit, gateway, runtime, queryFn, log };
+  const tasks = createTaskStore(db);
+  const briefDeps = { db, store, tasks, audit, gateway, runtime, queryFn, log };
   const style = createStyleStore(db);
   if (closeInterruptedRuns(db) > 0) log("drafts: closed a run left open by a restart");
   const learn = () =>
@@ -83,7 +84,6 @@ function main(): void {
     }), log);
   const captureDir = `${dataDir}/capture`;
   sweepCaptureDir(captureDir);
-  const tasks = createTaskStore(db);
   const blocks = config.timeBlocks.enabled ? createTimeBlocks({ db, config, tasks, gateway }) : null;
   const signinAlert = createGoogleSigninAlert({ db, gateway, log });
   const blocksJob = blocks ? () => timeBlocksJob({ audit, alert: signinAlert, log, blocks }) : undefined;
