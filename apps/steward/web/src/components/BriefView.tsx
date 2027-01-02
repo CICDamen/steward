@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { CalendarIcon, ChatIcon, ChevronDownIcon, MailIcon, SunIcon, type Tone } from "../icons.js";
 import { link } from "../links.js";
+import { useWide } from "../ui-prefs.js";
 import type { Brief, BriefEvent } from "../types.js";
 import { LargeTitle } from "../topbar.js";
 
@@ -144,9 +145,10 @@ function Person({ name, sub, gist, link, app }: { name: string; sub?: string; gi
 
 /**
  * Calendar, mail or chat as one row of a folded card: closed, it previews what's there; a tap lists it.
- * An empty or unreadable source stays a dimmed row that doesn't open, so the page keeps its shape.
+ * It starts open when asked (on wide windows, where there is room). An empty or unreadable source
+ * stays a dimmed row that doesn't open, so the page keeps its shape.
  */
-function SourceFold({ icon, tone, title, app, href, failed, empty, count, preview, children }: {
+function SourceFold({ icon, tone, title, app, href, failed, empty, count, preview, open, children }: {
   icon: ReactNode;
   tone: Tone;
   title: string;
@@ -156,6 +158,7 @@ function SourceFold({ icon, tone, title, app, href, failed, empty, count, previe
   empty: string;
   count: number;
   preview: string;
+  open: boolean;
   children: ReactNode;
 }) {
   const head = (extra: ReactNode) => (
@@ -175,7 +178,7 @@ function SourceFold({ icon, tone, title, app, href, failed, empty, count, previe
     );
   }
   return (
-    <details className="brief-section fold-section">
+    <details className="brief-section fold-section" open={open}>
       <summary>
         {head(
           <>
@@ -243,7 +246,13 @@ function AllDay({ events }: { events: Brief["events"] }) {
   );
 }
 
-export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: number }) {
+/**
+ * The morning brief. On a phone its sources start folded, so the day fits on one screen; on a wide
+ * window they start open, since there is room and the brief is read through once. `wide` overrides the window.
+ */
+export function BriefView({ brief, now = Date.now(), wide }: { brief: Brief; now?: number; wide?: boolean }) {
+  const wideWindow = useWide();
+  const open = wide ?? wideWindow;
   const failed = new Set(brief.sourceErrors);
   const allDay = brief.events.filter((e) => e.allDay);
   const rows = agendaRows(brief, now);
@@ -274,6 +283,7 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
           empty="Nothing on the calendar today."
           count={brief.events.length}
           preview={calendarPreview(brief, now)}
+          open={open}
         >
           {allDay.length > 0 && <AllDay events={allDay} />}
           {rows.length > 0 && (
@@ -313,6 +323,7 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
           empty="Nothing important."
           count={brief.mail.length}
           preview={[...new Set(brief.mail.map((m) => m.sender))].join(", ")}
+          open={open}
         >
           <ul className="people">
             {brief.mail.map((m, i) => (
@@ -330,6 +341,7 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
           empty="Nothing waiting."
           count={brief.chat.length}
           preview={[...new Set(brief.chat.map((m) => m.sender))].join(", ")}
+          open={open}
         >
           <ul className="people">
             {brief.chat.map((m, i) => (

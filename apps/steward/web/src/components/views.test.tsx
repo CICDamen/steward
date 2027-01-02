@@ -93,6 +93,18 @@ describe("BriefView", () => {
     expect(failed).toMatch(/data-state="failed"><h3>.*?Today<p class="brief-empty failed">Calendar could not be read\.</);
   });
 
+  it("starts the sources open on a wide window and folded on a phone, leaving empty ones as plain rows", () => {
+    const chat = [{ sender: "Jo", space: "Direct message", gist: "Lunch?" }];
+    const opened = (h: string) => h.match(/<details class="brief-section fold-section" open="">/g)?.length ?? 0;
+    expect(opened(html(<BriefView brief={{ ...BRIEF, chat }} now={MORNING} wide />))).toBe(3);
+    expect(opened(html(<BriefView brief={{ ...BRIEF, chat }} now={MORNING} />))).toBe(0);
+    const wideEmpty = html(<BriefView brief={BRIEF} now={MORNING} wide />);
+    expect(opened(wideEmpty)).toBe(2);
+    expect(wideEmpty).toContain('<section class="brief-section fold-static" data-state="empty">');
+    // The all-day line inside the calendar stays folded: closed, it already names the events.
+    expect(wideEmpty).toContain('<details class="all-day"><summary>');
+  });
+
   it("previews the event under way or next to come, then the free block, then the all-day events", () => {
     expect(calendarPreview(BRIEF, MORNING)).toBe("Next 09:00 Standup");
     expect(calendarPreview(BRIEF, at("09:40"))).toBe("Now Dentist");

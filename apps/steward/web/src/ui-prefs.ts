@@ -41,3 +41,19 @@ function subscribe(l: () => void) {
 export function usePref(pref: UiPref): boolean {
   return useSyncExternalStore(subscribe, () => getPref(pref), () => false);
 }
+
+/** Windows wide enough for the sidebar (styles.css uses the same width): room for more detail at once. */
+export const WIDE = "(min-width: 900px)";
+
+const wideQuery = () => (typeof matchMedia === "function" ? matchMedia(WIDE) : null);
+
+function subscribeWide(l: () => void) {
+  const q = wideQuery();
+  q?.addEventListener("change", l);
+  return () => q?.removeEventListener("change", l);
+}
+
+/** Whether the window is wide; follows resizing. Off where there is no window, as in tests. */
+export function useWide(): boolean {
+  return useSyncExternalStore(subscribeWide, () => wideQuery()?.matches ?? false, () => false);
+}
