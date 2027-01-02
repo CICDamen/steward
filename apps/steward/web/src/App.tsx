@@ -20,7 +20,7 @@ import { refreshPendingRules, usePendingRules } from "./style-pending.js";
 import { useDocumentTitle } from "./title.js";
 import { LargeTitle, useCollapsedTitle, useScrolled } from "./topbar.js";
 import type { ConflictPair, Thread } from "./types.js";
-import { setPref, togglePref, usePref } from "./ui-prefs.js";
+import { WIDE, setPref, togglePref, usePref } from "./ui-prefs.js";
 import { Skeleton } from "./components/Skeleton.js";
 
 function refreshNav() {
@@ -114,7 +114,7 @@ function runShortcut(action: ShortcutAction) {
   }
   else if (action === "toggle-sidebar") {
     // Narrow windows have no sidebar, so the key would change something I can't see.
-    if (matchMedia("(min-width: 900px)").matches) togglePref("sidebar-hidden");
+    if (matchMedia(WIDE).matches) togglePref("sidebar-hidden");
   } else if (action === "new-chat") {
     if (location.pathname !== "/") navigate("/");
     requestAnimationFrame(() => focusComposer());
