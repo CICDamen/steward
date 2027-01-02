@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { openDb } from "./db.js";
 import type { GatewayClient } from "./gateway.js";
 import { appRoutes, partOfDay } from "./routes.js";
+import { taskRoutes } from "./tasks-routes.js";
+import { createTaskStore } from "./tasks.js";
 
 const base = { gateway: { url: "http://gateway:8080", proxyUrl: "http://gateway:3128" } };
 const AMS = "Europe/Amsterdam";
@@ -53,5 +55,25 @@ describe("GET /home", () => {
     h.db.prepare("INSERT INTO threads (id, kind, created_at, updated_at) VALUES ('b1', 'brief', 0, 0)").run();
     h.db.prepare("INSERT INTO briefs (local_date, thread_id, status, created_at) VALUES ('2026-12-28', 'b1', 'ready', 0)").run();
     expect((await h.get()).brief).toEqual({ status: "ready", threadId: "b1" });
+  });
+});
+
+describe("GET /briefs/today/tasks", () => {
+  it("returns today's date and the tasks as they are now, with a task finished today marked done", async () => {
+    let clock = at("07:00");
+    const db = openDb(":memory:");
+    const tasks = createTaskStore(db, () => clock);
+    const config = parseConfig(base);
+    const app = taskRoutes({ config, tasks, gateway: {} as GatewayClient, capture: async () => ({ ok: false, kind: "failed" }), now: () => clock });
+    const get = async () => (await app.request("/briefs/today/tasks")).json() as Promise<{ date: string; items: { title: string; done: boolean }[]; more: number }>;
+    const report = tasks.add({ title: "Report", dueDate: "2026-12-28" });
+    tasks.add({ title: "Later", dueDate: "2027-01-20" });
+    expect(await get()).toEqual({ date: "2026-12-28", items: [expect.objectContaining({ title: "Report", done: false })], more: 0 });
+    clock = at("10:00");
+    tasks.update(report.id, { status: "done" });
+    expect((await get()).items).toEqual([expect.objectContaining({ title: "Report", done: true })]);
+    // After midnight it is a new day: yesterday's finished task is gone, and the date says so.
+    clock = at("10:00") + 86_400_000;
+    expect(await get()).toEqual({ date: "2026-12-29", items: [], more: 0 });
   });
 });

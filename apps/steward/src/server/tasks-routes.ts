@@ -3,6 +3,7 @@ import { type CalendarEvent, addDays, formatInZone, freeSlots, localDate } from 
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
+import { briefTasks } from "./brief-tasks.js";
 import { CAPTURE_LIMITS, type CaptureInput, type CaptureResult, isRealDate, sniffImage } from "./capture.js";
 import type { GatewayClient } from "./gateway.js";
 import { turnErrorText } from "./chat.js";
@@ -118,6 +119,12 @@ export function taskRoutes(deps: TaskRouteDeps): Hono {
     if (!parsed.success) throw new TaskError("not_found");
     return parsed.data;
   };
+
+  /** Today's brief shows my tasks as they are now; the same choice as the brief stored at 07:00. Read-only. */
+  app.get("/briefs/today/tasks", (c) => {
+    const date = localDate(now(), deps.config.timezone);
+    return c.json({ date, ...briefTasks(tasks, date, deps.config.timezone) });
+  });
 
   app.get("/tasks", (c) => {
     const f = Filter.safeParse(c.req.query());

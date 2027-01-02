@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { Brief, ConflictPair } from "../types.js";
-import { BriefView, agendaRows, calendarPreview, duration, longDate } from "./BriefView.js";
+import type { Brief, BriefTask, BriefTasks, ConflictPair } from "../types.js";
+import { BriefView, agendaRows, calendarPreview, duration, loadLiveTasks, longDate, tasksPreview } from "./BriefView.js";
 import { ConflictList } from "./ConflictList.js";
 import { MessageView } from "./MessageView.js";
 import { DeviceList, FAILURES } from "./Settings.js";
@@ -202,5 +202,87 @@ describe("DeviceList", () => {
   });
   it("keeps every failure message free of HTTP codes and server wording", () => {
     for (const m of Object.values(FAILURES)) expect(m).not.toMatch(/HTTP|\d{3}|not found|error/i);
+  });
+});
+
+const task = (id: string, title: string, extra: Partial<BriefTask> = {}): BriefTask => ({ id, title, dueDate: null, priority: null, done: false, ...extra });
+const TASKS: BriefTasks = {
+  items: [
+    task("t1", "Send invoice", { dueDate: "2026-12-24" }),
+    task("t2", "Review contract", { dueDate: "2026-12-28", priority: "high" }),
+    task("t3", "Book venue", { priority: "urgent" }),
+    task("t4", "Call plumber", { dueDate: "2026-12-28", done: true }),
+  ],
+  more: 0,
+};
+const WITH_TASKS: Brief = { ...BRIEF, tasks: TASKS };
+
+describe("tasks in the brief", () => {
+  it("folds into a row after chat that counts the open tasks and previews why they're there", () => {
+    const h = html(<BriefView brief={WITH_TASKS} now={MORNING} />);
+    expect(h.indexOf(">Chat<")).toBeLessThan(h.indexOf(">Tasks<"));
+    expect(h).toMatch(/Tasks<span class="fold-preview">1 overdue · 1 today · 1 high priority<\/span><span class="brief-count">3</);
+    expect(tasksPreview({ ...TASKS, more: 4 }, BRIEF.date)).toBe("1 overdue · 1 today · 1 high priority · 4 more");
+    expect(tasksPreview({ items: [task("d", "Done", { dueDate: BRIEF.date, done: true })], more: 0 }, BRIEF.date)).toBe("All done");
+  });
+
+  it("opens each task in steward, marks the finished ones and links to the Tasks page", () => {
+    const h = html(<BriefView brief={WITH_TASKS} now={MORNING} wide />);
+    expect(h).toContain('<a class="app-link" href="/tasks?task=t2">Review contract</a>');
+    expect(h).toMatch(/<li data-state="done"><a class="app-link" href="\/tasks\?task=t4">Call plumber<\/a><span class="brief-task-meta"><span class="sr-only">done, <\/span><span>Today</);
+    expect(h).toMatch(/href="\/tasks\?task=t1">Send invoice<\/a><span class="brief-task-meta"><span class="overdue">Overdue, Thu 24 Dec</);
+    expect(h).toContain('<span class="badge soft">urgent</span>');
+    expect(h).toMatch(/<p class="fold-open-app"><a href="\/tasks">Open Tasks<\/a><\/p><\/details><\/div>/);
+    expect(h).not.toContain("and 0 more");
+    const more = html(<BriefView brief={{ ...BRIEF, tasks: { ...TASKS, more: 4 } }} now={MORNING} />);
+    expect(more).toContain('<a href="/tasks">and 4 more</a>');
+    expect(more).toMatch(/brief-count">7</);
+  });
+
+  it("starts open on a wide window and folded on a phone", () => {
+    const opened = (h: string) => /<details class="brief-section fold-section" open=""><summary><h3><span class="brief-section-icon" data-tone="violet">/.test(h);
+    expect(opened(html(<BriefView brief={WITH_TASKS} now={MORNING} wide />))).toBe(true);
+    expect(opened(html(<BriefView brief={WITH_TASKS} now={MORNING} />))).toBe(false);
+  });
+
+  it("says nothing is due when no task qualifies, and has no row on a brief stored before tasks", () => {
+    const empty = html(<BriefView brief={{ ...BRIEF, tasks: { items: [], more: 0 } }} now={MORNING} />);
+    expect(empty).toMatch(/fold-static" data-state="empty"><h3>.*?Tasks<p class="brief-empty">Nothing due today\.</);
+    expect(html(<BriefView brief={BRIEF} now={MORNING} />)).not.toContain(">Tasks<");
+    // Even a live list doesn't add the row to a brief that was stored without one.
+    expect(html(<BriefView brief={BRIEF} now={MORNING} live={TASKS} />)).not.toContain(">Tasks<");
+  });
+
+  it("shows the live list in place of the stored one", () => {
+    const live = { items: [task("t9", "New today", { dueDate: BRIEF.date })], more: 0 };
+    const h = html(<BriefView brief={WITH_TASKS} now={MORNING} live={live} wide />);
+    expect(h).toContain("New today");
+    expect(h).not.toContain("Send invoice");
+  });
+
+  it("loads the current tasks only for today's brief, and keeps the stored ones if that fails or the day has moved on", async () => {
+    const fresh = { items: [task("t9", "New today")], more: 2 };
+    const calls: string[] = [];
+    const load = (date: string, fail = false) => async () => {
+      calls.push(date);
+      if (fail) throw new Error("unavailable");
+      return { date, ...fresh };
+    };
+    expect(await loadLiveTasks(WITH_TASKS, at("10:00"), load(BRIEF.date))).toEqual(fresh);
+    expect(await loadLiveTasks(WITH_TASKS, at("10:00") + 86_400_000, load("2026-12-29"))).toBeNull();
+    expect(calls).toEqual([BRIEF.date]); // an earlier brief never asks
+    expect(await loadLiveTasks(BRIEF, at("10:00"), load(BRIEF.date))).toBeNull(); // stored without tasks: doesn't ask either
+    expect(calls).toHaveLength(1);
+    expect(await loadLiveTasks(WITH_TASKS, at("10:00"), load(BRIEF.date, true))).toBeNull();
+    expect(await loadLiveTasks(WITH_TASKS, at("23:59"), load("2026-12-29"))).toBeNull(); // the server is past midnight
+  });
+
+  it("marks planned time as a task and opens the task instead of the calendar event", () => {
+    const planned = { ...event("p", "Write report", "14:00", "15:00"), link: "https://www.google.com/calendar/event?eid=p", taskId: "t7" };
+    const h = html(<BriefView brief={{ ...BRIEF, events: [...BRIEF.events, planned] }} now={MORNING} />);
+    expect(h).toContain('<a class="app-link" href="/tasks?task=t7" title="Open the task">Write report</a>');
+    expect(h).not.toContain("eid=p");
+    expect(h).toMatch(/1 h<span class="badge soft">task<\/span>/);
+    expect(h.match(/badge soft">task</g)).toHaveLength(1);
   });
 });

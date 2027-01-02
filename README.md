@@ -11,7 +11,9 @@ of them the same way.
 
 - **"What's next?":** ask in the chat and it answers from my calendar, mail and chat.
 - **Morning brief at 07:00 (Europe/Amsterdam):** today's events and conflicts, the first free hour, important unread
-  mail, Chat messages that need me, and one suggestion of what to pick up. A push notification says it's ready.
+  mail, Chat messages that need me, the tasks that are overdue, due today or high priority, and one suggestion of what
+  to pick up, which can be one of those tasks. Time steward planned for a task is marked as such and opens the task.
+  On today's brief the tasks stay current, so a task I finish shows as done. A push notification says it's ready.
 - **Conflict alerts:** every 30 minutes from 06:00 to 22:30 it checks today's calendar and sends one push per new
   overlap. This check never involves the model.
 
