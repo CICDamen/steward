@@ -344,7 +344,6 @@ export function BriefView({ brief, now = Date.now(), wide, live }: { brief: Brie
           <SunIcon /> Morning brief
         </p>
         <LargeTitle>{longDate(brief.date)}</LargeTitle>
-        <p className="brief-generated">Ready at {hhmm(brief.generatedAt)}</p>
       </header>
 
       <section className="brief-callout">

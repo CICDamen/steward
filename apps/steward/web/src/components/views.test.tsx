@@ -120,7 +120,7 @@ describe("BriefView", () => {
     const out = html(<BriefView brief={BRIEF} now={MORNING} />);
     const s = text(<BriefView brief={BRIEF} now={MORNING} />);
     expect(s).toContain("Monday 28 December");
-    expect(s).toContain("Ready at 07:00");
+    expect(s).not.toContain("07:00"); // no "written at" line under the date
     expect(s.indexOf("All day Holiday")).toBeLessThan(s.indexOf("09:00 to 09:30"));
     expect(s.indexOf("Standup")).toBeLessThan(s.indexOf("Dentist"));
     expect(s.indexOf("Dentist")).toBeLessThan(s.indexOf("Free until 12:00"));
