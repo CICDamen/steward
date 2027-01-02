@@ -113,21 +113,6 @@ function EventRow({ e, date, past, today }: { e: BriefEvent; date: string; past:
   );
 }
 
-function Section({ icon, tone, title, count, children }: { icon: ReactNode; tone: Tone; title: ReactNode; count?: number; children: ReactNode }) {
-  return (
-    <section className="brief-section">
-      <h3>
-        <span className="brief-section-icon" data-tone={tone}>
-          {icon}
-        </span>
-        {title}
-        {count ? <span className="brief-count">{count}</span> : null}
-      </h3>
-      {children}
-    </section>
-  );
-}
-
 const SOURCE_NAMES = { calendar: "Calendar", mail: "Gmail", chat: "Google Chat" } as const;
 
 function Unavailable({ source }: { source: keyof typeof SOURCE_NAMES }) {
@@ -158,10 +143,10 @@ function Person({ name, sub, gist, link, app }: { name: string; sub?: string; gi
 }
 
 /**
- * Mail or chat as one row of a folded card: closed, it names who is waiting; a tap lists them.
+ * Calendar, mail or chat as one row of a folded card: closed, it previews what's there; a tap lists it.
  * An empty or unreadable source stays a dimmed row that doesn't open, so the page keeps its shape.
  */
-function SourceFold({ icon, tone, title, app, href, failed, empty, people, senders }: {
+function SourceFold({ icon, tone, title, app, href, failed, empty, count, preview, children }: {
   icon: ReactNode;
   tone: Tone;
   title: string;
@@ -169,8 +154,9 @@ function SourceFold({ icon, tone, title, app, href, failed, empty, people, sende
   href: string;
   failed: ReactNode;
   empty: string;
-  people: ReactNode[];
-  senders: string[];
+  count: number;
+  preview: string;
+  children: ReactNode;
 }) {
   const head = (extra: ReactNode) => (
     <h3>
@@ -181,7 +167,7 @@ function SourceFold({ icon, tone, title, app, href, failed, empty, people, sende
       {extra}
     </h3>
   );
-  if (failed || people.length === 0) {
+  if (failed || count === 0) {
     return (
       <section className="brief-section fold-static" data-state={failed ? "failed" : "empty"}>
         {head(failed || <p className="brief-empty">{empty}</p>)}
@@ -193,15 +179,15 @@ function SourceFold({ icon, tone, title, app, href, failed, empty, people, sende
       <summary>
         {head(
           <>
-            <span className="fold-preview">{[...new Set(senders)].join(", ")}</span>
-            <span className="brief-count">{people.length}</span>
+            <span className="fold-preview">{preview}</span>
+            <span className="brief-count">{count}</span>
             <span className="fold-chevron" aria-hidden="true">
               <ChevronDownIcon />
             </span>
           </>,
         )}
       </summary>
-      <ul className="people">{people}</ul>
+      {children}
       <p className="fold-open-app">
         <AppLink href={href} app={app}>
           Open in {app}
@@ -209,6 +195,27 @@ function SourceFold({ icon, tone, title, app, href, failed, empty, people, sende
       </p>
     </details>
   );
+}
+
+/**
+ * What the folded calendar row says: the event under way or next to come, else the free block, else the all-day events.
+ * On an older brief nothing has passed yet, so its first event leads.
+ */
+export function calendarPreview(brief: Brief, now: number): string {
+  const today = localDay(now, brief.timezone) === brief.date;
+  const next = brief.events
+    .filter((e) => !e.allDay && !e.declined && !(today && Date.parse(e.end) <= now))
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0];
+  if (next) {
+    if (today && Date.parse(next.start) <= now) return `Now ${next.title}`;
+    // An event carried over from the night before has no start time on this day.
+    return next.start.slice(0, 10) < brief.date ? `Next ${next.title}` : `Next ${hhmm(next.start)} ${next.title}`;
+  }
+  const f = brief.firstFreeBlock;
+  if (f) return `Free until ${hhmm(f.end)}`;
+  const allDay = brief.events.filter((e) => e.allDay);
+  const accepted = allDay.filter((e) => !e.declined);
+  return (accepted.length > 0 ? accepted : allDay).map((e) => e.title).join(" · ");
 }
 
 /** All-day events fold into one line, so the timed agenda leads; a tap lists them all. */
@@ -256,54 +263,46 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
         <p>{brief.suggestion}</p>
       </section>
 
-      <Section
-        icon={<CalendarIcon />}
-        tone="blue"
-        title={
-          <AppLink href={calendarDayUrl(brief.date)} app="Google Calendar">
-            Today
-          </AppLink>
-        }
-        count={failed.has("calendar") ? 0 : brief.events.length}
-      >
-        {failed.has("calendar") ? (
-          <Unavailable source="calendar" />
-        ) : brief.events.length === 0 ? (
-          <p className="brief-empty">Nothing on the calendar today.</p>
-        ) : (
-          <>
-            {allDay.length > 0 && <AllDay events={allDay} />}
-            {rows.length > 0 && (
-              <ol className="agenda">
-                {rows.map((r) =>
-                  r.kind === "event" ? (
-                    <EventRow key={r.e.id} e={r.e} date={brief.date} past={today && Date.parse(r.e.end) <= now} today={today} />
-                  ) : r.kind === "free" ? (
-                    <li key="free" className="agenda-item" data-state="open">
-                      <div className="agenda-time">
-                        <time className="start" dateTime={r.start}>
-                          {hhmm(r.start)}
-                        </time>
-                      </div>
-                      <div className="agenda-body">
-                        <span className="agenda-title">Free until {hhmm(r.end)}</span>
-                        <span className="agenda-meta">{duration(r.minutes)} · your first free block</span>
-                      </div>
-                    </li>
-                  ) : (
-                    <li key="now" className="agenda-now">
-                      <span className="sr-only">Now</span>
-                    </li>
-                  ),
-                )}
-              </ol>
-            )}
-          </>
-        )}
-        {!failed.has("calendar") && !brief.firstFreeBlock && <p className="brief-empty">No free block of an hour today.</p>}
-      </Section>
-
       <div className="fold-group">
+        <SourceFold
+          icon={<CalendarIcon />}
+          tone="blue"
+          title="Today"
+          app="Google Calendar"
+          href={calendarDayUrl(brief.date)}
+          failed={failed.has("calendar") && <Unavailable source="calendar" />}
+          empty="Nothing on the calendar today."
+          count={brief.events.length}
+          preview={calendarPreview(brief, now)}
+        >
+          {allDay.length > 0 && <AllDay events={allDay} />}
+          {rows.length > 0 && (
+            <ol className="agenda">
+              {rows.map((r) =>
+                r.kind === "event" ? (
+                  <EventRow key={r.e.id} e={r.e} date={brief.date} past={today && Date.parse(r.e.end) <= now} today={today} />
+                ) : r.kind === "free" ? (
+                  <li key="free" className="agenda-item" data-state="open">
+                    <div className="agenda-time">
+                      <time className="start" dateTime={r.start}>
+                        {hhmm(r.start)}
+                      </time>
+                    </div>
+                    <div className="agenda-body">
+                      <span className="agenda-title">Free until {hhmm(r.end)}</span>
+                      <span className="agenda-meta">{duration(r.minutes)} · your first free block</span>
+                    </div>
+                  </li>
+                ) : (
+                  <li key="now" className="agenda-now">
+                    <span className="sr-only">Now</span>
+                  </li>
+                ),
+              )}
+            </ol>
+          )}
+          {!brief.firstFreeBlock && <p className="brief-empty">No free block of an hour today.</p>}
+        </SourceFold>
         <SourceFold
           icon={<MailIcon />}
           tone="red"
@@ -312,11 +311,15 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
           href="https://mail.google.com/mail/u/0/#inbox"
           failed={failed.has("mail") && <Unavailable source="mail" />}
           empty="Nothing important."
-          people={brief.mail.map((m, i) => (
-            <Person key={i} name={m.sender} gist={m.gist} link={m.link} app="Gmail" />
-          ))}
-          senders={brief.mail.map((m) => m.sender)}
-        />
+          count={brief.mail.length}
+          preview={[...new Set(brief.mail.map((m) => m.sender))].join(", ")}
+        >
+          <ul className="people">
+            {brief.mail.map((m, i) => (
+              <Person key={i} name={m.sender} gist={m.gist} link={m.link} app="Gmail" />
+            ))}
+          </ul>
+        </SourceFold>
         <SourceFold
           icon={<ChatIcon />}
           tone="green"
@@ -325,11 +328,15 @@ export function BriefView({ brief, now = Date.now() }: { brief: Brief; now?: num
           href="https://chat.google.com/"
           failed={failed.has("chat") && <Unavailable source="chat" />}
           empty="Nothing waiting."
-          people={brief.chat.map((m, i) => (
-            <Person key={i} name={m.sender} sub={m.space} gist={m.gist} link={m.link} app="Google Chat" />
-          ))}
-          senders={brief.chat.map((m) => m.sender)}
-        />
+          count={brief.chat.length}
+          preview={[...new Set(brief.chat.map((m) => m.sender))].join(", ")}
+        >
+          <ul className="people">
+            {brief.chat.map((m, i) => (
+              <Person key={i} name={m.sender} sub={m.space} gist={m.gist} link={m.link} app="Google Chat" />
+            ))}
+          </ul>
+        </SourceFold>
       </div>
     </article>
   );

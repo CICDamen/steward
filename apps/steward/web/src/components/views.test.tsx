@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Brief, ConflictPair } from "../types.js";
-import { BriefView, agendaRows, duration, longDate } from "./BriefView.js";
+import { BriefView, agendaRows, calendarPreview, duration, longDate } from "./BriefView.js";
 import { ConflictList } from "./ConflictList.js";
 import { MessageView } from "./MessageView.js";
 import { DeviceList, FAILURES } from "./Settings.js";
@@ -54,7 +54,7 @@ describe("BriefView", () => {
   it("opens events and the day in Google Calendar, and shows events stored without a link as text", () => {
     const events = BRIEF.events.map((e) => (e.id === "a" ? { ...e, link: "https://www.google.com/calendar/event?eid=a" } : e));
     const h = html(<BriefView brief={{ ...BRIEF, events }} />);
-    expect(h).toMatch(/href="https:\/\/calendar\.google\.com\/calendar\/r\/day\/2026\/12\/28" target="_blank" rel="noopener noreferrer"[^>]*>Today</);
+    expect(h).toMatch(/href="https:\/\/calendar\.google\.com\/calendar\/r\/day\/2026\/12\/28" target="_blank" rel="noopener noreferrer"[^>]*>Open in Google Calendar</);
     expect(h).toMatch(/href="https:\/\/www\.google\.com\/calendar\/event\?eid=a" target="_blank" rel="noopener noreferrer"[^>]*>Standup</);
     expect(h).toContain('<span class="agenda-title">Dentist</span>');
   });
@@ -79,7 +79,29 @@ describe("BriefView", () => {
     expect(h).not.toContain("<details open");
     const failed = html(<BriefView brief={{ ...BRIEF, mail, sourceErrors: ["mail"] }} now={MORNING} />);
     expect(failed).toContain('data-state="failed"');
-    expect(failed).not.toContain("fold-preview");
+    expect(failed).not.toMatch(/fold-preview">Alex/);
+  });
+
+  it("folds the calendar into the same group, closed, previewing what comes next", () => {
+    const h = html(<BriefView brief={BRIEF} now={MORNING} />);
+    expect(h).toMatch(/<div class="fold-group"><details class="brief-section fold-section"><summary><h3>.*?Today<span class="fold-preview">Next 09:00 Standup<\/span><span class="brief-count">4</);
+    expect(h).not.toContain("<details open");
+    const empty = html(<BriefView brief={{ ...BRIEF, events: [], firstFreeBlock: null }} now={MORNING} />);
+    expect(empty).toMatch(/fold-static" data-state="empty"><h3>.*?Today<p class="brief-empty">Nothing on the calendar today\.</);
+    expect(empty).not.toContain("No free block");
+    const failed = html(<BriefView brief={{ ...BRIEF, sourceErrors: ["calendar"] }} now={MORNING} />);
+    expect(failed).toMatch(/data-state="failed"><h3>.*?Today<p class="brief-empty failed">Calendar could not be read\.</);
+  });
+
+  it("previews the event under way or next to come, then the free block, then the all-day events", () => {
+    expect(calendarPreview(BRIEF, MORNING)).toBe("Next 09:00 Standup");
+    expect(calendarPreview(BRIEF, at("09:40"))).toBe("Now Dentist");
+    expect(calendarPreview(BRIEF, at("08:30"))).toBe("Next 09:00 Standup");
+    // Only the declined lunch talk is left, so the free block leads; an older brief starts from its first event.
+    expect(calendarPreview(BRIEF, at("10:30"))).toBe("Free until 12:00");
+    expect(calendarPreview(BRIEF, at("10:30") + 86_400_000)).toBe("Next 09:00 Standup");
+    const allDayOnly = { ...BRIEF, events: BRIEF.events.slice(0, 1), firstFreeBlock: null };
+    expect(calendarPreview(allDayOnly, MORNING)).toBe("Holiday");
   });
 
   it("renders every section, events in order, conflicts marked", () => {
